@@ -332,6 +332,12 @@ class TelegramSendVoiceParams(BaseModel):
     caption: Optional[str] = None
 
 
+class VoiceBargeInParams(BaseModel):
+    """Parametri per voice.bargeIn."""
+
+    source: Literal["keyboard", "vad_mic"] = "keyboard"
+
+
 class IPCRouter:
     """Router centrale per il dispatch e l'autenticazione dei messaggi JSON-RPC 2.0."""
 
@@ -650,6 +656,20 @@ class IPCRouter:
             elif request.method == "voice.stopListening":
                 voice_res = await voice_engine.stop_listening()
                 res = JsonRpcResponse(id=request.id, result=voice_res)
+                return res.model_dump_json(), False
+
+            elif request.method == "voice.bargeIn":
+                try:
+                    barge_p = VoiceBargeInParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                barge_res = await voice_engine.barge_in(source=barge_p.source)
+                res = JsonRpcResponse(id=request.id, result=barge_res)
                 return res.model_dump_json(), False
 
             # --- MEDIA CONTROLLER (NOTCH & VINYL STUDIO) ---

@@ -24,6 +24,8 @@ class VoiceEngine:
         self.sample_rate: int = 16000
         self.is_listening: bool = False
         self._event_broadcaster: Optional[Callable[[str, Dict[str, Any]], Any]] = None
+        self._active_tts_proc: Optional[asyncio.subprocess.Process] = None
+        self.last_barge_in_source: Optional[str] = None
 
     def set_broadcaster(self, broadcaster: Callable[[str, Dict[str, Any]], Any]) -> None:
         """Configura il callback per inviare eventi push via WebSocket alla Dynamic Notch."""
@@ -64,6 +66,49 @@ class VoiceEngine:
         await self._emit_state("idle", amplitude=0.0)
 
         return {"listening": False}
+
+    async def barge_in(self, source: Literal["keyboard", "vad_mic"] = "keyboard") -> Dict[str, Any]:
+        """Interrompe immediatamente la sintesi vocale attiva da tastiera o VAD microfono."""
+        logger.info("VoiceEngine: Barge-in attivato da '%s' (stato precedente: %s)", source, self.state)
+
+        if self._active_tts_proc is not None and self._active_tts_proc.returncode is None:
+            try:
+                self._active_tts_proc.terminate()
+            except Exception as exc:
+                logger.error("VoiceEngine: Errore terminazione processo TTS attivo: %s", exc, exc_info=True)
+
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "pkill",
+                "-f",
+                "say -v",
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            await proc.wait()
+        except Exception as exc:
+            logger.error("VoiceEngine: Errore esecuzione pkill su say -v: %s", exc, exc_info=True)
+
+        self.last_barge_in_source = source
+        if source == "vad_mic":
+            self.is_listening = True
+            await self._emit_state("listening", amplitude=0.55)
+        else:
+            self.is_listening = False
+            await self._emit_state("idle", amplitude=0.0)
+
+        payload: Dict[str, Any] = {
+            "interrupted": True,
+            "source": source,
+            "state": self.state,
+        }
+        if self._event_broadcaster:
+            if inspect.iscoroutinefunction(self._event_broadcaster):
+                await self._event_broadcaster("event.voice.bargeIn", payload)
+            else:
+                self._event_broadcaster("event.voice.bargeIn", payload)
+
+        return payload
 
     async def simulate_interaction(self, user_text: str) -> None:
         """Simula una sequenza vocale completa per test e animazione 120 FPS della Notch."""

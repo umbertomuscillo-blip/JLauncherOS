@@ -13,21 +13,20 @@ from core.router import IPCRouter
 async def test_agent_org_chart_and_classification():
     """Verifica l'organigramma degli agenti e il routing zero-token."""
     chart = agent_orchestrator.get_org_chart()
-    assert len(chart) == 6
+    assert len(chart) == 5
     roles = [a["role"] for a in chart]
     assert AgentRole.SYSADMIN.value in roles
     assert AgentRole.SOCIALSCOUT.value in roles
     assert AgentRole.WZBUSINESS.value in roles
     assert AgentRole.UNISTEM.value in roles
     assert AgentRole.CODEDEV.value in roles
-    assert AgentRole.AMBIENTNOTCH.value in roles
 
     # Verifica classificazione zero-token
     assert agent_orchestrator.classify_intent_zero_token("Ho salvato questo reel su tiktok") == AgentRole.SOCIALSCOUT
     assert agent_orchestrator.classify_intent_zero_token("Invia un messaggio su whatsapp al gruppo") == AgentRole.WZBUSINESS
     assert agent_orchestrator.classify_intent_zero_token("Pulisci la cache xcode e spazio disco") == AgentRole.SYSADMIN
     assert agent_orchestrator.classify_intent_zero_token("Spiegami la derivata dell'esame di matematica") == AgentRole.UNISTEM
-    assert agent_orchestrator.classify_intent_zero_token("Fai girare il vinile a 33 giri sul notch") == AgentRole.AMBIENTNOTCH
+    assert agent_orchestrator.classify_intent_zero_token("Fai girare il vinile a 33 giri sul notch") == AgentRole.SYSADMIN
     assert agent_orchestrator.classify_intent_zero_token("Esegui pytest e compila con cargo") == AgentRole.CODEDEV
 
 
@@ -116,7 +115,7 @@ async def test_router_agent_and_social_rpc():
     resp_str, _ = await router.dispatch(req, is_authenticated=True)
     resp = json.loads(resp_str)
     assert "result" in resp
-    assert len(resp["result"]) == 6
+    assert len(resp["result"]) == 5
 
     # 2. social.listIdeas
     req2 = json.dumps({"jsonrpc": "2.0", "id": 2, "method": "social.listIdeas"})
@@ -222,4 +221,29 @@ async def test_router_new_voice_and_collaboration_rpc():
     res_tg_str, _ = await router.dispatch(req_tg_voice, is_authenticated=True)
     res_tg = json.loads(res_tg_str)
     assert res_tg["result"]["channel"] == "telegram"
+
+    # 4. voice.bargeIn (keyboard & vad_mic)
+    req_barge_kbd = json.dumps({
+        "jsonrpc": "2.0",
+        "id": 13,
+        "method": "voice.bargeIn",
+        "params": {"source": "keyboard"}
+    })
+    res_bk_str, _ = await router.dispatch(req_barge_kbd, is_authenticated=True)
+    res_bk = json.loads(res_bk_str)
+    assert res_bk["result"]["interrupted"] is True
+    assert res_bk["result"]["source"] == "keyboard"
+    assert res_bk["result"]["state"] == "idle"
+
+    req_barge_vad = json.dumps({
+        "jsonrpc": "2.0",
+        "id": 14,
+        "method": "voice.bargeIn",
+        "params": {"source": "vad_mic"}
+    })
+    res_bv_str, _ = await router.dispatch(req_barge_vad, is_authenticated=True)
+    res_bv = json.loads(res_bv_str)
+    assert res_bv["result"]["interrupted"] is True
+    assert res_bv["result"]["source"] == "vad_mic"
+    assert res_bv["result"]["state"] == "listening"
 

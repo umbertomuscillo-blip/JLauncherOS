@@ -24,7 +24,6 @@ class AgentRole(str, Enum):
     CODEDEV = "CodeDevAgent"
     SOCIALSCOUT = "SocialScoutAgent"
     WZBUSINESS = "WZBusinessAgent"
-    AMBIENTNOTCH = "AmbientNotchAgent"
 
 
 class AgentModelTier(str, Enum):
@@ -121,14 +120,6 @@ class AgentOrchestrator:
                 max_token_budget=2500,
                 preferred_model=AgentModelTier.FLASH,
             ),
-            AgentRole.AMBIENTNOTCH: AgentSpec(
-                role=AgentRole.AMBIENTNOTCH,
-                name="Ambient & Dynamic Notch Agent",
-                description="Controllo Dynamic Island, Vinyl Studio, orologi, timer e audio focus.",
-                allowed_tools=["notch_set_expanded", "vinyl_control", "focus_manager", "timer_trigger"],
-                max_token_budget=1500,
-                preferred_model=AgentModelTier.LOCAL_M4,
-            ),
         }
         self._tickets: Dict[str, TaskTicket] = {}
         self._collaboration_history: List[InterAgentMessage] = []
@@ -161,12 +152,13 @@ class AgentOrchestrator:
             return AgentRole.SOCIALSCOUT
         if any(w in p_lower for w in ["whatsapp", "wz", "messaggi", "chat wapp", "telefono"]):
             return AgentRole.WZBUSINESS
-        if any(w in p_lower for w in ["disco", "apfs", "pulizia", "cache", "disinstalla", "spazio libero", "leftover"]):
+        if any(
+            w in p_lower
+            for w in ["disco", "apfs", "pulizia", "cache", "disinstalla", "spazio libero", "leftover", "notch", "isola", "vinile", "giradischi", "timer", "orologio", "focus mode"]
+        ):
             return AgentRole.SYSADMIN
         if any(w in p_lower for w in ["studio", "slide", "esame", "fisica", "chimica", "matematica", "stem", "dispensa"]):
             return AgentRole.UNISTEM
-        if any(w in p_lower for w in ["notch", "isola", "vinile", "giradischi", "timer", "orologio", "focus mode"]):
-            return AgentRole.AMBIENTNOTCH
         if any(w in p_lower for w in ["compila", "test", "cargo", "vite", "bug", "codice", "git", "commit"]):
             return AgentRole.CODEDEV
 
@@ -216,28 +208,45 @@ class AgentOrchestrator:
 
         start_time = datetime.datetime.now(datetime.timezone.utc)
         try:
-            # Esecuzione mock/simulata o inoltro ai moduli effettivi
+            # Binding reale ai moduli locali M4 (import pigri per prevenire import circolari)
             if ticket.assigned_to == AgentRole.SYSADMIN:
+                from modules.help_memoria.apfs_monitor import apfs_monitor
+
+                telemetry = apfs_monitor.get_telemetry()
                 ticket.result = {
                     "handled_by": AgentRole.SYSADMIN.value,
                     "status": "success",
                     "action": "system_inspection_ready",
+                    "storage_telemetry": telemetry,
+                }
+            elif ticket.assigned_to == AgentRole.UNISTEM:
+                ticket.result = {
+                    "handled_by": AgentRole.UNISTEM.value,
+                    "status": "academic_ready",
+                    "pipeline_mode": "zero_presunzioni_stem",
                 }
             elif ticket.assigned_to == AgentRole.SOCIALSCOUT:
+                from modules.social_ingest.reel_harvester import reel_harvester
+
                 ticket.result = {
                     "handled_by": AgentRole.SOCIALSCOUT.value,
                     "status": "ready_for_ingest",
                     "available_tools": ["yt-dlp", "whisper_m4", "idea_vault"],
+                    "vault_ideas_count": len(reel_harvester.list_ideas()),
                 }
             elif ticket.assigned_to == AgentRole.WZBUSINESS:
+                from modules.whatsapp_wz.wz_connector import wz_connector
+
                 ticket.result = {
                     "handled_by": AgentRole.WZBUSINESS.value,
                     "status": "wz_bus_connected",
+                    "outbound_queue_size": len(wz_connector.get_outbound_queue()),
                 }
             else:
                 ticket.result = {
                     "handled_by": ticket.assigned_to.value,
                     "status": "executed",
+                    "toolchain": ["cargo", "vite", "pytest"],
                     "message": f"Task completato da {ticket.assigned_to.value}",
                 }
 

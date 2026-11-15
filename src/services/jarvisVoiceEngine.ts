@@ -26,6 +26,25 @@ let cachedFocusStatus: FocusStatus = {
   is_silenced: false,
 };
 
+let isCurrentlySpeaking = false;
+
+export function isJarvisSpeaking(): boolean {
+  return isCurrentlySpeaking;
+}
+
+export function stopJarvisSpeech(
+  source: 'keyboard' | 'vad_mic' = 'keyboard',
+): { interrupted: boolean; source: 'keyboard' | 'vad_mic' } {
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+  isCurrentlySpeaking = false;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('jarvis:barge-in', { detail: { source } }));
+  }
+  return { interrupted: true, source };
+}
+
 /**
  * Aggiorna e ritorna lo stato di Focus / Full Immersion di macOS.
  */
@@ -87,14 +106,17 @@ export async function speakJarvis(
     }
 
     utterance.onend = () => {
+      isCurrentlySpeaking = false;
       resolve({ spoken: true });
     };
 
     utterance.onerror = (err) => {
+      isCurrentlySpeaking = false;
       console.warn('[jarvisVoiceEngine] Errore riproduzione vocale:', err);
       resolve({ spoken: false, reason: 'SPEECH_ERROR' });
     };
 
+    isCurrentlySpeaking = true;
     window.speechSynthesis.speak(utterance);
   });
 }
