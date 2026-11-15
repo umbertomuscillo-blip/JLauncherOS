@@ -192,3 +192,26 @@ Ottimizzare l'intero stack applicativo per l'hardware Apple Silicon M4 e display
 | 3. È gestito correttamente nel Graceful Shutdown (`SIGTERM`/`SIGKILL`)? | **Sì** | `@src-tauri/src/sidecar_manager.rs`, `@backend/main.py` |
 | 4. È configurato negli script di avvio e build del bundle? | **Sì** | `@bin/dev.sh`, `@bin/build_app.sh`, `@src-tauri/tauri.conf.json` |
 | 5. Le variabili e i percorsi sono configurati con path assoluti robusti? | **Sì** | `@backend/config/settings.py` |
+
+---
+
+## 6. Fase 5: Paperclip Multi-Agent Architecture, Social Idea Scout & WhatsApp Business (Completata)
+
+### Obiettivo Primario
+Superare il paradigma a singolo agente centralizzato implementando l'architettura gerarchica "Paperclip" (6 subagenti con ruoli e token budget definiti), l'integrazione nativa dell'ingestione di Reel/TikTok per la raccolta idee in JLauncherOS e il connettore bidirezionale WhatsApp Business.
+
+### File `@` Coinvolti
+- `@backend/core/agent_org.py`
+- `@backend/modules/social_ingest/reel_harvester.py`
+- `@backend/modules/whatsapp_wz/wz_connector.py`
+- `@backend/core/router.py`
+- `@src/components/ideas/IdeaVaultModal.tsx`
+- `@src/components/search/UniversalSearchBar.tsx`
+- `@src/components/grid/LauncherTopBar.tsx`
+- `@docs/sources/JARVIS_v2.3_PAPERCLIP_AGENTS_AND_SOCIAL_HARVESTER.md`
+
+### Deliverables Dettagliati
+1. **Paperclip Agent Org:** 6 subagenti operativi con intent classifier locale M4 a 0 token e TaskTicket con budget massimo garantito.
+2. **Social Idea Scout:** Ingestione automatica da Search Bar (⌘4), parsing note grezze e modale Idea Vault con filtri sottosistema.
+3. **WhatsApp Business Bridge:** Webhook Meta Cloud con messaggi interattivi e auto-forwarding dei link social a `SocialScoutAgent`.
+4. **Test Suite:** 31/31 Pytest, 106/106 Vitest, build Vite e Cargo check superati senza errori.
