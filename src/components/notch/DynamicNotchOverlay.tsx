@@ -148,7 +148,26 @@ function summarizeTicket(t: TicketResultPayload): string {
 }
 
 export const DynamicNotchOverlay: React.FC = () => {
-  const { notchMetrics, lastNotice } = useLauncherState();
+  const { notchMetrics: rawNotchMetrics, lastNotice } = useLauncherState();
+  const isBrowserSim =
+    typeof window !== 'undefined' && !('__TAURI_INTERNALS__' in window);
+  const simParams = isBrowserSim ? new URLSearchParams(window.location.search) : null;
+  const isSimNotch = simParams?.get('simNotch') === '1';
+  const isSimMedia = simParams?.get('simMedia') === '1';
+
+  const notchMetrics: NotchMetrics = isSimNotch
+    ? {
+        hasNotch: true,
+        topInset: 37.5,
+        menuBarHeight: 37.5,
+        notchX: 652,
+        notchWidth: 208,
+        notchHeight: 37.5,
+        screenWidth: 1512,
+        screenHeight: 982,
+      }
+    : rawNotchMetrics;
+
   const { isAnimationPaused } = useVisibilityPause();
   const { call, subscribe, isAuthenticated } = useIPCBridge();
 
@@ -157,7 +176,19 @@ export const DynamicNotchOverlay: React.FC = () => {
   const [transcript, setTranscript] = useState('');
   const [agentStatuses, setAgentStatuses] = useState<Partial<Record<SubagentRole, SubagentStatus>>>({});
 
-  const [mediaInfo, setMediaInfo] = useState<MediaTrackInfo | null>(null);
+  const [mediaInfo, setMediaInfo] = useState<MediaTrackInfo | null>(
+    isSimMedia
+      ? {
+          state: 'playing',
+          title: 'How Deep Is Your Love',
+          artist: 'Calvin Harris & Disciples',
+          album: 'Motion',
+          player: 'spotify',
+          durationSecs: 212,
+          positionSecs: 64,
+        }
+      : null,
+  );
   const [activeAlert, setActiveAlert] = useState<string | null>(null);
   const [isMediaExpanded, setIsMediaExpanded] = useState(false);
   const [activeTab, setActiveTab] = useState<NotchTab>('media');
@@ -269,9 +300,9 @@ export const DynamicNotchOverlay: React.FC = () => {
     }
   }, [lastNotice]);
 
-  // 2. Polling Media nativo: attivo SOLO se le animazioni non sono in pausa (0% CPU)
+  // 2. Polling Media nativo: attivo SOLO se le animazioni non sono in pausa (0% CPU) e non siamo in simMedia
   useEffect(() => {
-    if (isAnimationPaused) return;
+    if (isAnimationPaused || isSimMedia) return;
 
     let isMounted = true;
     const fetchMedia = async () => {
@@ -292,7 +323,7 @@ export const DynamicNotchOverlay: React.FC = () => {
       isMounted = false;
       window.clearInterval(interval);
     };
-  }, [isAnimationPaused]);
+  }, [isAnimationPaused, isSimMedia]);
 
   // Sincronizzazione espansione finestra Cocoa nativa
   useEffect(() => {
