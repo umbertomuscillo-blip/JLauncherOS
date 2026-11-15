@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 pub struct NotchMetrics {
     pub has_notch: bool,
     pub top_inset: f64,
+    pub menu_bar_height: f64,
+    pub notch_x: f64,
     pub notch_width: f64,
     pub notch_height: f64,
     pub screen_width: f64,
@@ -19,6 +21,8 @@ impl NotchMetrics {
         Self {
             has_notch: false,
             top_inset: 0.0,
+            menu_bar_height: 25.0,
+            notch_x: (1920.0 - 180.0) / 2.0,
             notch_width: 180.0,
             notch_height: 32.0,
             screen_width: 1920.0,
@@ -61,27 +65,35 @@ pub fn get_notch_metrics_internal() -> NotchMetrics {
 
     let insets = screen.safeAreaInsets();
     let frame = screen.frame();
+    let visible = screen.visibleFrame();
     let screen_width = frame.size.width;
     let screen_height = frame.size.height;
+    let menu_bar_height = ((frame.origin.y + frame.size.height)
+        - (visible.origin.y + visible.size.height))
+        .max(0.0);
 
     if insets.top > 0.0 {
         let top_left = screen.auxiliaryTopLeftArea();
         let top_right = screen.auxiliaryTopRightArea();
 
-        let notch_width = if top_right.size.width > 0.0 && top_left.size.width > 0.0 {
+        let (notch_x, notch_width) = if top_right.size.width > 0.0 && top_left.size.width > 0.0 {
             let left_boundary = top_left.origin.x + top_left.size.width;
             let right_boundary = top_right.origin.x;
-            (right_boundary - left_boundary).max(0.0)
+            let width = (right_boundary - left_boundary).max(0.0);
+            let rel_x = (left_boundary - frame.origin.x).max(0.0);
+            (rel_x, width)
         } else {
             // Larghezza di riferimento standard MacBook Pro / Air
-            208.0
+            ((screen_width - 208.0) / 2.0, 208.0)
         };
 
-        let notch_height = insets.top;
+        let notch_height = insets.top.max(menu_bar_height);
 
         let metrics = NotchMetrics {
             has_notch: true,
             top_inset: insets.top,
+            menu_bar_height: if menu_bar_height > 0.0 { menu_bar_height } else { insets.top },
+            notch_x,
             notch_width,
             notch_height,
             screen_width,
@@ -92,11 +104,15 @@ pub fn get_notch_metrics_internal() -> NotchMetrics {
         }
         metrics
     } else {
+        let effective_bar = if menu_bar_height > 0.0 { menu_bar_height } else { 25.0 };
+        let notch_width = 180.0;
         let metrics = NotchMetrics {
             has_notch: false,
             top_inset: 0.0,
-            notch_width: 180.0,
-            notch_height: 32.0,
+            menu_bar_height: effective_bar,
+            notch_x: (screen_width - notch_width) / 2.0,
+            notch_width,
+            notch_height: effective_bar,
             screen_width,
             screen_height,
         };
@@ -152,6 +168,8 @@ mod tests {
         let metrics = NotchMetrics {
             has_notch: true,
             top_inset: 37.5,
+            menu_bar_height: 37.5,
+            notch_x: 751.0,
             notch_width: 208.0,
             notch_height: 37.5,
             screen_width: 1710.0,

@@ -323,6 +323,8 @@ export interface AppLeftoverItem {
 export interface NotchMetrics {
   hasNotch: boolean;
   topInset: number;
+  menuBarHeight?: number;
+  notchX?: number;
   notchWidth: number;
   notchHeight: number;
   screenWidth: number;

@@ -48,22 +48,26 @@ export function computeNotchDimensions(
   activeTab: NotchTab = 'media',
 ) {
   const hasNotch = notchMetrics.hasNotch;
+  const barHeight =
+    notchMetrics.menuBarHeight && notchMetrics.menuBarHeight > 0
+      ? notchMetrics.menuBarHeight
+      : notchMetrics.notchHeight;
   switch (visualState) {
     case 'jarvis':
       // Canvas HUD (1.1.E): il Notch si espande verso il basso per ospitare la risposta di JARVIS.
       return {
         width: 500,
-        height: 160,
+        height: 160 + (hasNotch ? barHeight * 0.5 : 0),
         borderRadius: 28,
       };
     case 'alert':
       return {
-        width: 360,
-        height: Math.max(notchMetrics.notchHeight, 44),
+        width: Math.max(notchMetrics.notchWidth + 150, 360),
+        height: Math.max(barHeight, 40),
         borderRadius: 24,
       };
     case 'media-expanded': {
-      const notchPad = hasNotch ? Math.max(notchMetrics.notchHeight - 6, 26) : 0;
+      const notchPad = hasNotch ? barHeight : 0;
       if (activeTab === 'shelf') {
         return {
           width: 500,
@@ -93,15 +97,15 @@ export function computeNotchDimensions(
     }
     case 'media':
       return {
-        width: 390,
-        height: Math.max(notchMetrics.notchHeight, 48),
+        width: Math.max(notchMetrics.notchWidth + 180, 380),
+        height: Math.max(barHeight, 40),
         borderRadius: 24,
       };
     case 'idle':
     default:
       return {
         width: hasNotch ? notchMetrics.notchWidth : 180,
-        height: hasNotch ? notchMetrics.notchHeight : 32,
+        height: hasNotch ? notchMetrics.notchHeight : Math.max(barHeight, 28),
         borderRadius: hasNotch ? 16 : 24,
       };
   }

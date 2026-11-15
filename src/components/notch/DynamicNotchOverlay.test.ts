@@ -47,20 +47,20 @@ describe('DynamicNotchOverlay - Step 6 Dynamic Notch Engine', () => {
 
     it('computes media compact dimensions', () => {
       const notchDim = computeNotchDimensions('media', hardwareNotchMetrics);
-      expect(notchDim.width).toBe(390);
-      expect(notchDim.height).toBe(48);
+      expect(notchDim.width).toBe(388);
+      expect(notchDim.height).toBe(40);
       expect(notchDim.borderRadius).toBe(24);
 
       const extDim = computeNotchDimensions('media', externalMonitorMetrics);
-      expect(extDim.width).toBe(390);
-      expect(extDim.height).toBe(48);
+      expect(extDim.width).toBe(380);
+      expect(extDim.height).toBe(40);
       expect(extDim.borderRadius).toBe(24);
     });
 
     it('computes media expanded micro-player dimensions', () => {
       const notchDim = computeNotchDimensions('media-expanded', hardwareNotchMetrics);
       expect(notchDim.width).toBe(440);
-      expect(notchDim.height).toBe(163.5);
+      expect(notchDim.height).toBe(169.5);
       expect(notchDim.borderRadius).toBe(28);
 
       const extDim = computeNotchDimensions('media-expanded', externalMonitorMetrics);
@@ -72,12 +72,12 @@ describe('DynamicNotchOverlay - Step 6 Dynamic Notch Engine', () => {
     it('computes action alert dimensions', () => {
       const notchDim = computeNotchDimensions('alert', hardwareNotchMetrics);
       expect(notchDim.width).toBe(360);
-      expect(notchDim.height).toBe(44);
+      expect(notchDim.height).toBe(40);
       expect(notchDim.borderRadius).toBe(24);
 
       const extDim = computeNotchDimensions('alert', externalMonitorMetrics);
       expect(extDim.width).toBe(360);
-      expect(extDim.height).toBe(44);
+      expect(extDim.height).toBe(40);
       expect(extDim.borderRadius).toBe(24);
     });
   });

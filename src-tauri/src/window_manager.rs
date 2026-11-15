@@ -241,15 +241,29 @@ fn get_primary_notch_offset_pt() -> f64 {
     0.0
 }
 
-/// Posiziona il notch in alto al centro del monitor primario del Mac.
+/// Posiziona il notch esattamente allineato alle metriche fisiche rilevate da Cocoa (NSScreen).
 pub fn position_notch_on_primary_monitor(app: &AppHandle) -> Result<(), String> {
     let window = get_window(app, NOTCH_LABEL)?;
     let monitor = primary_mac_monitor(app)?;
+    let metrics = crate::notch_detector::get_notch_metrics_internal();
     let (mp, ms) = (monitor.position(), monitor.size());
-    let width_px = (NOTCH_WIDTH * monitor.scale_factor()).round() as i32;
-    let x = mp.x + (i32::try_from(ms.width).unwrap_or(0) - width_px) / 2;
-    let offset_pt = get_primary_notch_offset_pt();
-    let offset_px = (offset_pt * monitor.scale_factor()).round() as i32;
+    let scale = monitor.scale_factor();
+    let width_px = (NOTCH_WIDTH * scale).round() as i32;
+
+    let x = if metrics.has_notch && metrics.notch_width > 0.0 {
+        let notch_center_pt = metrics.notch_x + metrics.notch_width / 2.0;
+        let notch_center_px = (notch_center_pt * scale).round() as i32;
+        mp.x + notch_center_px - width_px / 2
+    } else {
+        mp.x + (i32::try_from(ms.width).unwrap_or(0) - width_px) / 2
+    };
+
+    let offset_pt = if metrics.has_notch {
+        0.0
+    } else {
+        get_primary_notch_offset_pt()
+    };
+    let offset_px = (offset_pt * scale).round() as i32;
     let y = mp.y + offset_px;
     window
         .set_position(PhysicalPosition::new(x, y))
