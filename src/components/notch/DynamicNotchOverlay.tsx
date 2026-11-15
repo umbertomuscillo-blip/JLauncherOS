@@ -410,7 +410,7 @@ export const DynamicNotchOverlay: React.FC = () => {
           borderBottomRightRadius: dim.borderRadius,
         }}
         style={{
-          overflow: 'hidden',
+          overflow: 'visible',
         }}
         transition={springTransition}
         onClick={() => {
@@ -421,7 +421,7 @@ export const DynamicNotchOverlay: React.FC = () => {
             setIsMediaExpanded(false);
           }
         }}
-        className={`relative flex items-center justify-between overflow-hidden transition-colors duration-200 cursor-pointer ${
+        className={`relative transition-colors duration-200 cursor-pointer ${
           // Nessuna ombra sul notch hardware: un'ombra su un elemento fuso con
           // la cornice è la bugia che smaschera l'overlay.
           hasNotch ? 'bg-black text-white' : 'bg-black/90 text-white backdrop-blur-2xl border border-white/10 shadow-2xl shadow-black/80'
@@ -434,6 +434,31 @@ export const DynamicNotchOverlay: React.FC = () => {
               : undefined
         }
       >
+        {/* Raccordi concavi (ear curves) per fondere il Notch con il bordo superiore dello schermo */}
+        {hasNotch && (
+          <>
+            <svg
+              aria-hidden="true"
+              width="14"
+              height="14"
+              viewBox="0 0 14 14"
+              className="pointer-events-none absolute -left-[14px] top-0"
+            >
+              <path d="M 0 0 L 14 0 L 14 14 Q 14 0 0 0 Z" fill="#000000" />
+            </svg>
+            <svg
+              aria-hidden="true"
+              width="14"
+              height="14"
+              viewBox="0 0 14 14"
+              className="pointer-events-none absolute -right-[14px] top-0"
+            >
+              <path d="M 0 0 L 14 0 Q 0 0 0 14 Z" fill="#000000" />
+            </svg>
+          </>
+        )}
+
+        <div className="relative flex items-center justify-between w-full h-full overflow-hidden rounded-[inherit]">
         <AnimatePresence>
           {/* STATO 0: JARVIS CANVAS HUD (risposta espandibile verso il basso) */}
           {visualState === 'jarvis' && jarvisCard && (
@@ -766,6 +791,7 @@ export const DynamicNotchOverlay: React.FC = () => {
             </motion.div>
           )}
         </AnimatePresence>
+        </div>
       </motion.div>
     </div>
   );
