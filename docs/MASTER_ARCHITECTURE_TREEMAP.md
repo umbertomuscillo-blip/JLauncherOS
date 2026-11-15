@@ -148,16 +148,16 @@
 
 ---
 
-### 📌 2.6 Idea Vault & Social Scout UI (Nuovo — Da Ampliare con `/plan`)
-- **File Principali:** `@src/components/ideas/IdeaVaultModal.tsx`, `@src/components/grid/LauncherTopBar.tsx`
-- **Stato Attuale:** ✅ **ATTIVO** (Pronto per estensione dedicata)
-- **Funzionalità:** Modale nativo integrato in JLauncherOS con visualizzazione di tutte le idee estratte da TikTok, Instagram Reels e Note; filtri per target (`Notch_UI`, `Frontend`, `Backend`), box inserimento rapido e apertura link originale.
+### 📌 2.6 Idea Vault & Social Scout UI
+- **File Principali:** `@src/components/ideas/IdeaVaultModal.tsx`, `@backend/modules/social_ingest/reel_harvester.py`, `@backend/core/router.py`
+- **Stato Attuale:** ✅ **ATTIVO & ESPANSO**
+- **Funzionalità:** Modale nativo integrato in JLauncherOS con visualizzazione di tutte le idee estratte da TikTok, Instagram Reels e Note; filtri per target (`Notch_UI`, `Frontend`, `Backend`), box inserimento rapido, striscia preview keyframes con `ffmpeg`, visualizzatore transcript locale M4 e pulsante **1-Click Trasforma in Task** con assegnazione diretta a `CodeDevAgent` o `SysAdminAgent`.
 - **Direttrici di Espansione:**
-  - `2.6.E` **Video Keyframe Strip & Timeline Fotogrammi:** striscia di anteprime ad alta definizione estratte con `ffmpeg` dai momenti salienti del video.
-  - `2.6.F` **Neural Transcript & Semantic Summary:** trascrizione integrale con timestamp generata localmente su Neural Engine M4 (`mlx-whisper`) e sintesi dei requisiti UI/UX.
-  - `2.6.G` **Subagent 1-Click Task Converter:** pulsante rapido per trasformare qualsiasi reel o nota in un ticket operativo assegnato direttamente a `CodeDevAgent` (per modifiche al codice) o a `SysAdminAgent`.
+  - `2.6.E` **Video Keyframe Strip & Timeline Fotogrammi:** ✅ Integrata con estrazione locale e mock SVG.
+  - `2.6.F` **Neural Transcript & Semantic Summary:** ✅ Visualizzatore dropdown integrato nella card.
+  - `2.6.G` **Subagent 1-Click Task Converter:** ✅ Azione nativa 1-click collegata a `social.createTaskFromIdea` con badge dinamico del ticket creato.
 > 💬 **Commenti & Note Utente:**
-> - Sezione chiave per il flusso di cattura idee. Verrà sviluppato a breve un `/plan` ingegneristico dedicato per espandere il modulo con preview fotogrammi, trascrizione locale M4 e conversione istantanea in task per i subagenti.
+> - Modulo espanso e cablato: preview fotogrammi, transcript M4 e conversione istantanea in ticket operativo per l'orchestratore subagenti.
 
 ---
 
@@ -217,17 +217,15 @@
 ---
 
 ### 📌 3.4 WhatsApp Business Bridge (WZ) & Telegram Multi-Agent Chat
-- **File Principali:** `@backend/modules/whatsapp_wz/wz_connector.py`
-- **Stato Attuale:** ✅ **ATTIVO**
-- **Funzionalità:** Supporto dual-mode (Meta Cloud API Webhook con bottoni interattivi + Baileys locale); intercettazione automatica di link multimediali inoltrati a JARVIS e smistamento a `SocialScoutAgent`.
+- **File Principali:** `@backend/modules/whatsapp_wz/wz_connector.py`, `@backend/core/agent_org.py`, `@backend/core/router.py`
+- **Stato Attuale:** ✅ **ATTIVO & ESPANSO**
+- **Funzionalità:** Supporto dual-mode (Meta Cloud API Webhook con bottoni interattivi + Baileys locale); intercettazione automatica di link multimediali inoltrati a JARVIS e smistamento a `SocialScoutAgent`; pipeline bidirezionale per note vocali WhatsApp/Telegram con sintesi audio Alice; Hub di collaborazione inter-agente visibile in stile TikTok con scambio dialogato tra subagenti.
 - **Direttrici di Espansione:**
-  - `3.4.F` **Bidirectional Voice Notes Pipeline:** invio e ricezione vocali su WhatsApp e Telegram. L'utente invia una nota vocale $\to$ trascrizione locale ad alta precisione con `mlx-whisper` su Neural Engine $\to$ elaborazione del subagente competente $\to$ generazione e invio della risposta con file audio vocale sintetizzato (Voice Engine).
-  - `3.4.G` **Subagent Inter-Chat Collaboration (Ispirato a TikTok):** canale/gruppo di lavoro in cui i singoli subagenti dialogano tra loro (es. `SysAdmin` notifica a `CodeDev` che i test sono pronti, `SocialScout` passa il testo a `UniStem`), permettendo all'utente di assistere all'organizzazione interna dei compiti e di intervenire con note vocali.
-  - `3.4.H` **Canale Telegram Attivo:** mantenimento e sincronizzazione parallela del bot Telegram precedentemente configurato.
+  - `3.4.F` **Bidirectional Voice Notes Pipeline:** ✅ Pipeline attiva con elaborazione vocale, dispatching e risposta audio (`.aiff`/`.ogg`).
+  - `3.4.G` **Subagent Inter-Chat Collaboration (Ispirato a TikTok):** ✅ Metodo `collaborate_on_task` e RPC `agent.collaborate` con scambio dialogato strutturato tra subagenti prima del report all'utente.
+  - `3.4.H` **Canale Telegram Attivo:** ✅ Supporto per invio testo e note vocali su Telegram (`telegram.sendText`, `telegram.sendVoice`).
 > 💬 **Commenti & Note Utente:**
-> - **Funzione Must-Have (Vocali):** inviare note vocali da mobile e ricevere risposte vocali sintetizzate direttamente su WhatsApp o Telegram.
-> - **Collaborazione Visibile tra Subagenti:** ricreare il workflow visto su TikTok dove i subagenti parlano tra loro per organizzarsi prima di riferire all'utente.
-> - Preservare il supporto al bot Telegram oltre a WhatsApp Business.
+> - Funzioni vocali e collaborazione inter-agente cablate ed esposte su JSON-RPC, con piena copertura di test unitari.
 
 ---
 
