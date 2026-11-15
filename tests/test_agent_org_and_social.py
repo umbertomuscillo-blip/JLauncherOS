@@ -72,6 +72,18 @@ async def test_reel_harvester_ingest_and_report(tmp_path):
     assert len(imported) == 2
     assert imported[0].platform == "instagram"
 
+    # Test ingest raw notes (URL + descrizione dell'utente)
+    raw_notes = """
+    https://www.tiktok.com/@designer/video/111222333 - Animazione liquida per il Notch quando si clicca il timer
+    https://www.instagram.com/reel/XYZ789/
+    Visualizzatore audio con onde circolari per il Vinyl Studio
+    """
+    notes_cards = harvester.ingest_raw_notes(raw_notes)
+    assert len(notes_cards) == 2
+    assert "Animazione liquida" in notes_cards[0].title
+    assert notes_cards[0].target_subsystem == "Notch_UI"
+    assert "onde circolari" in notes_cards[1].description
+
 
 @pytest.mark.asyncio
 async def test_wz_connector_lifecycle():

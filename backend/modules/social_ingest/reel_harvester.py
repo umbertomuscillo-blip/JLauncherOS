@@ -10,6 +10,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -176,6 +177,75 @@ class ReelHarvester:
                     cards.append(card)
 
         logger.info(f"[reel_harvester] Importate con successo {len(cards)} schede idea da export batch.")
+        return cards
+
+    def ingest_raw_notes(self, raw_text: str) -> List[IdeaCard]:
+        """Importa schede idea da testo libero di Note (URL + descrizione dell'utente)."""
+        url_pattern = re.compile(r"https?://[^\s<>\"'()]+")
+        lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
+
+        cards: List[IdeaCard] = []
+        current_url: Optional[str] = None
+        current_notes: List[str] = []
+
+        def flush_entry(url: str, note_lines: List[str]) -> None:
+            clean_url = url.rstrip(".,;:)")
+            platform = self._detect_platform(clean_url)
+            user_desc = " ".join(note_lines).strip()
+            # Se l'utente ha scritto una nota, usala come titolo e descrizione primaria
+            title = user_desc[:100] if user_desc else f"Reel salvato ({platform.capitalize()})"
+            
+            # Assegnazione euristica del sottosistema target
+            text_eval = f"{title} {user_desc}".lower()
+            target: Literal["JLauncherOS_Frontend", "JLauncherOS_Tauri", "JARVIS_Backend", "Notch_UI", "Prompterrr"] = "Notch_UI"
+            if any(k in text_eval for k in ["launcher", "grid", "icona", "icone", "dock", "desktop", "squircle"]):
+                target = "JLauncherOS_Frontend"
+            elif any(k in text_eval for k in ["notch", "dynamic island", "isola", "vinile", "turntable", "timer"]):
+                target = "Notch_UI"
+            elif any(k in text_eval for k in ["backend", "jarvis", "voce", "audio", "whatsapp", "wz", "daemon"]):
+                target = "JARVIS_Backend"
+            elif any(k in text_eval for k in ["prompt", "llm", "ai", "rag", "critico"]):
+                target = "Prompterrr"
+            elif any(k in text_eval for k in ["rust", "tauri", "finestra", "window", "gestures", "hotkey"]):
+                target = "JLauncherOS_Tauri"
+
+            card_id = hashlib.sha256(clean_url.encode()).hexdigest()[:12]
+            card = IdeaCard(
+                id=card_id,
+                source_url=clean_url,
+                platform=platform,
+                title=title,
+                description=user_desc or "Nessuna nota aggiuntiva",
+                extracted_ideas=[user_desc] if user_desc else [f"Idea da {platform}"],
+                target_subsystem=target,
+                complexity="M",
+            )
+            self._save_card(card)
+            cards.append(card)
+
+        for line in lines:
+            matches = url_pattern.findall(line)
+            if matches:
+                # Se avevamo già un URL in sospeso, salvalo
+                if current_url:
+                    flush_entry(current_url, current_notes)
+                    current_notes = []
+
+                found_url = matches[0]
+                current_url = found_url
+                # Il resto della riga privo dell'URL è la descrizione
+                remainder = line.replace(found_url, "").strip().lstrip("-:•—").strip()
+                if remainder:
+                    current_notes.append(remainder)
+            else:
+                if current_url:
+                    current_notes.append(line.lstrip("-:•—").strip())
+
+        # Salva l'ultimo se presente
+        if current_url:
+            flush_entry(current_url, current_notes)
+
+        logger.info(f"[reel_harvester] Ingerite {len(cards)} idee dal testo delle note.")
         return cards
 
     def _save_card(self, card: IdeaCard) -> None:

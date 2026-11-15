@@ -248,6 +248,12 @@ class SocialExportJsonParams(BaseModel):
     json_data: Union[str, Dict[str, Any], List[Any]]
 
 
+class SocialIngestNotesParams(BaseModel):
+    """Parametri per social.ingestRawNotes."""
+
+    raw_text: str
+
+
 class WzSendTextParams(BaseModel):
     """Parametri per wz.sendText."""
 
@@ -968,6 +974,20 @@ class IPCRouter:
                     return err_resp.model_dump_json(), False
 
                 cards = reel_harvester.ingest_export_json(p.json_data)
+                res = JsonRpcResponse(id=request.id, result=[c.model_dump() for c in cards])
+                return res.model_dump_json(), False
+
+            elif request.method == "social.ingestRawNotes":
+                try:
+                    p = SocialIngestNotesParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                cards = reel_harvester.ingest_raw_notes(p.raw_text)
                 res = JsonRpcResponse(id=request.id, result=[c.model_dump() for c in cards])
                 return res.model_dump_json(), False
 
