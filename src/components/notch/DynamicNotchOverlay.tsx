@@ -157,6 +157,8 @@ export const DynamicNotchOverlay: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NotchTab>('media');
 
   const alertTimerRef = useRef<number | null>(null);
+  const hoverCloseTimerRef = useRef<number | null>(null);
+  const openedByHoverRef = useRef<boolean>(false);
 
   const closeJarvis = useCallback((source: 'keyboard' | 'vad_mic' = 'keyboard') => {
     stopJarvisSpeech(source);
@@ -362,13 +364,33 @@ export const DynamicNotchOverlay: React.FC = () => {
 
   return (
     <div
+      onMouseEnter={() => {
+        if (hoverCloseTimerRef.current !== null) {
+          window.clearTimeout(hoverCloseTimerRef.current);
+          hoverCloseTimerRef.current = null;
+        }
+        if (!isMediaExpanded && !jarvisCard) {
+          openedByHoverRef.current = true;
+          setIsMediaExpanded(true);
+        }
+      }}
+      onMouseLeave={() => {
+        if (openedByHoverRef.current && isMediaExpanded && !jarvisCard) {
+          hoverCloseTimerRef.current = window.setTimeout(() => {
+            openedByHoverRef.current = false;
+            setIsMediaExpanded(false);
+            hoverCloseTimerRef.current = null;
+          }, 220);
+        }
+      }}
       onDragEnter={(e) => {
         e.preventDefault();
+        openedByHoverRef.current = false;
         setActiveTab('shelf');
         setIsMediaExpanded(true);
       }}
       onDragOver={(e) => e.preventDefault()}
-      className={`fixed top-0 left-1/2 -translate-x-1/2 z-50 flex items-start justify-center pointer-events-auto select-none ${
+      className={`fixed top-0 left-1/2 -translate-x-1/2 z-50 flex items-start justify-center px-6 pb-2 pointer-events-auto select-none ${
         !hasNotch ? 'pt-2' : ''
       }`}
     >
@@ -390,7 +412,8 @@ export const DynamicNotchOverlay: React.FC = () => {
         }}
         transition={springTransition}
         onClick={() => {
-          if (visualState === 'media') {
+          openedByHoverRef.current = false;
+          if (visualState === 'idle' || visualState === 'media') {
             setIsMediaExpanded(true);
           } else if (visualState === 'media-expanded') {
             setIsMediaExpanded(false);
