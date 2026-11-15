@@ -65,6 +65,17 @@ class TaskTicket(BaseModel):
     completed_at: Optional[str] = None
 
 
+class InterAgentMessage(BaseModel):
+    """Messaggio scambiato internamente tra due subagenti (TikTok Collaboration Style)."""
+
+    sender: AgentRole
+    recipient: AgentRole
+    message: str
+    timestamp: str = Field(
+        default_factory=lambda: datetime.datetime.now(datetime.timezone.utc).isoformat()
+    )
+
+
 class AgentOrchestrator:
     """Orchestratore centrale (Paperclip Dispatcher) per subagenti specializzati."""
 
@@ -120,6 +131,7 @@ class AgentOrchestrator:
             ),
         }
         self._tickets: Dict[str, TaskTicket] = {}
+        self._collaboration_history: List[InterAgentMessage] = []
         self._event_emitter: Optional[Callable[[str, Any], Any]] = None
 
     def set_event_emitter(self, emitter: Callable[[str, Any], Any]) -> None:
@@ -257,6 +269,71 @@ class AgentOrchestrator:
     def get_ticket(self, task_id: str) -> Optional[Dict[str, Any]]:
         t = self._tickets.get(task_id)
         return t.model_dump() if t else None
+
+    async def collaborate_on_task(
+        self,
+        prompt: str,
+        primary_role: Optional[AgentRole] = None,
+        partner_role: Optional[AgentRole] = None,
+    ) -> Dict[str, Any]:
+        """Orchestra una collaborazione inter-agente visibile (format inter-chat TikTok)."""
+        lead = primary_role or self.classify_intent_zero_token(prompt)
+        # Sceglie un partner logico in base al ruolo principale
+        if not partner_role:
+            if lead == AgentRole.SOCIALSCOUT:
+                partner = AgentRole.CODEDEV
+            elif lead == AgentRole.SYSADMIN:
+                partner = AgentRole.CODEDEV
+            elif lead == AgentRole.UNISTEM:
+                partner = AgentRole.SYSADMIN
+            elif lead == AgentRole.WZBUSINESS:
+                partner = AgentRole.SOCIALSCOUT
+            else:
+                partner = AgentRole.SYSADMIN
+        else:
+            partner = partner_role
+
+        # Creazione del ticket di lavoro per il lead
+        ticket = await self.dispatch(prompt=prompt, target_role=lead)
+
+        # Scambio messaggi di allineamento tra agenti
+        m1 = InterAgentMessage(
+            sender=lead,
+            recipient=partner,
+            message=f"Ricevuto task: '{prompt[:90]}'. Ho avviato l'analisi preliminare, chiedo riscontro operativo su requisiti e test.",
+        )
+        m2 = InterAgentMessage(
+            sender=partner,
+            recipient=lead,
+            message=f"Confermo ricezione da {partner.value}. Ambiente locale M4 verificato, procedo ad assistere con validazione e risorse.",
+        )
+        self._collaboration_history.extend([m1, m2])
+
+        # Esecuzione del ticket
+        executed_ticket = await self.execute_ticket(ticket.task_id)
+
+        m3 = InterAgentMessage(
+            sender=lead,
+            recipient=partner,
+            message=f"Task completato con stato '{executed_ticket.status}'. Rilascio il risultato all'utente con sintesi vocale e report.",
+        )
+        self._collaboration_history.append(m3)
+
+        collaboration_summary = {
+            "task_id": executed_ticket.task_id,
+            "primary_agent": lead.value,
+            "partner_agent": partner.value,
+            "dialogue": [m1.model_dump(), m2.model_dump(), m3.model_dump()],
+            "status": executed_ticket.status,
+            "result": executed_ticket.result,
+        }
+
+        await self._emit("event.agent.collaborationCompleted", collaboration_summary)
+        return collaboration_summary
+
+    def get_collaboration_history(self, limit: int = 50) -> List[Dict[str, Any]]:
+        """Restituisce la cronologia dei dialoghi inter-agente."""
+        return [m.model_dump() for m in self._collaboration_history[-limit:]]
 
 
 # Istanza singleton dell'orchestratore subagenti

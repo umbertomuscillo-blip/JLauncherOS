@@ -8,6 +8,11 @@ import {
   Search,
   Plus,
   Film,
+  Bot,
+  ChevronDown,
+  ChevronUp,
+  FileText,
+  CheckCircle2,
 } from 'lucide-react';
 import { useLauncherDispatch, useLauncherState } from '@/context/LauncherStateContext';
 import { useIPCBridge } from '@/context/IPCBridgeContext';
@@ -20,9 +25,11 @@ export interface IdeaCardItem {
   title: string;
   author?: string;
   description?: string;
+  transcript?: string;
   extracted_ideas: string[];
   target_subsystem: 'JLauncherOS_Frontend' | 'JLauncherOS_Tauri' | 'JARVIS_Backend' | 'Notch_UI' | 'Prompterrr';
   complexity: 'S' | 'M' | 'L';
+  keyframe_paths?: string[];
   created_at: string;
 }
 
@@ -35,6 +42,11 @@ export const IdeaVaultModal: FC = () => {
   const [filterTarget, setFilterTarget] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Stati per espansione keyframes, transcript e conversione task
+  const [openTranscriptId, setOpenTranscriptId] = useState<string | null>(null);
+  const [convertingId, setConvertingId] = useState<string | null>(null);
+  const [taskCreatedBadges, setTaskCreatedBadges] = useState<{ [ideaId: string]: string }>({});
 
   // Box di inserimento rapido note
   const [newNotesInput, setNewNotesInput] = useState<string>('');
@@ -102,6 +114,44 @@ export const IdeaVaultModal: FC = () => {
       window.open(url, '_blank');
     } else {
       void launchApp(url);
+    }
+  };
+
+  const handleConvertToTask = async (idea: IdeaCardItem) => {
+    setConvertingId(idea.id);
+    try {
+      const targetSubagent =
+        idea.target_subsystem === 'JLauncherOS_Frontend' || idea.target_subsystem === 'Notch_UI'
+          ? 'CodeDevAgent'
+          : 'SysAdminAgent';
+
+      const resp = await call<{ task_id: string; assigned_to: string }>('social.createTaskFromIdea', {
+        idea_id: idea.id,
+        target_subagent: targetSubagent,
+      });
+
+      if (resp && resp.result && resp.result.task_id) {
+        setTaskCreatedBadges((prev) => ({
+          ...prev,
+          [idea.id]: `${resp.result.task_id} (${targetSubagent})`,
+        }));
+      }
+    } catch (err) {
+      console.error('[IdeaVaultModal] Errore creazione task da idea:', err);
+    } finally {
+      setConvertingId(null);
+    }
+  };
+
+  const handleExtractKeyframes = async (idea: IdeaCardItem) => {
+    try {
+      await call('social.extractKeyframes', {
+        idea_id: idea.id,
+        count: 4,
+      });
+      await loadIdeas();
+    } catch (err) {
+      console.error('[IdeaVaultModal] Errore estrazione keyframes:', err);
     }
   };
 
@@ -317,6 +367,90 @@ export const IdeaVaultModal: FC = () => {
                       {idea.description}
                     </p>
                   )}
+
+                  {/* Specifiche estratte */}
+                  {idea.extracted_ideas && idea.extracted_ideas.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {idea.extracted_ideas.map((pt, idx) => (
+                        <span
+                          key={idx}
+                          className="text-[10px] bg-white/[0.04] text-white/70 border border-white/10 px-2 py-0.5 rounded-md"
+                        >
+                          • {pt}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Striscia Keyframes Video */}
+                  {idea.keyframe_paths && idea.keyframe_paths.length > 0 && (
+                    <div className="flex items-center gap-2 overflow-x-auto py-1">
+                      {idea.keyframe_paths.map((_kf, kfIdx) => (
+                        <div
+                          key={kfIdx}
+                          className="h-12 w-20 shrink-0 rounded-lg overflow-hidden border border-white/10 bg-black/40 flex items-center justify-center text-[9px] text-white/30"
+                        >
+                          <Film size={12} className="mr-1 opacity-50" />
+                          #{kfIdx + 1}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Transcript Trascrizione M4 Dropdown */}
+                  {idea.transcript && (
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setOpenTranscriptId(openTranscriptId === idea.id ? null : idea.id)}
+                        className="flex items-center gap-1.5 text-[11px] text-white/40 hover:text-white/70 transition-colors"
+                      >
+                        <FileText size={12} />
+                        <span>Trascrizione M4 Whisper</span>
+                        {openTranscriptId === idea.id ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                      </button>
+                      {openTranscriptId === idea.id && (
+                        <p className="mt-1.5 p-2.5 rounded-xl bg-black/30 border border-white/5 text-[11px] text-white/60 font-mono leading-relaxed select-text">
+                          {idea.transcript}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Barra Azioni 1-Click: Trasforma in Task per Subagente */}
+                  <div className="flex items-center justify-between pt-2 border-t border-white/5 mt-1">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={convertingId === idea.id}
+                        onClick={() => handleConvertToTask(idea)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-pink-500/20 to-purple-500/20 hover:from-pink-500/30 hover:to-purple-500/30 border border-pink-500/30 text-pink-300 text-xs font-semibold transition-all shadow-sm disabled:opacity-50"
+                      >
+                        <Bot size={13} />
+                        <span>
+                          {convertingId === idea.id ? 'Assegnazione in corso...' : '1-Click Trasforma in Task'}
+                        </span>
+                      </button>
+
+                      {(!idea.keyframe_paths || idea.keyframe_paths.length === 0) && (
+                        <button
+                          type="button"
+                          onClick={() => handleExtractKeyframes(idea)}
+                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-white/50 text-xs transition-colors"
+                        >
+                          <Film size={12} />
+                          <span>Estrai Keyframes</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {taskCreatedBadges[idea.id] && (
+                      <div className="flex items-center gap-1 text-[11px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-lg animate-in fade-in duration-150">
+                        <CheckCircle2 size={12} />
+                        <span>Task: {taskCreatedBadges[idea.id]}</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
               );
             })

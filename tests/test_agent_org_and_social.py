@@ -136,3 +136,90 @@ async def test_router_agent_and_social_rpc():
     resp3 = json.loads(resp_str3)
     assert "result" in resp3
     assert resp3["result"]["status"] == "queued"
+
+
+@pytest.mark.asyncio
+async def test_social_create_task_and_keyframes():
+    """Verifica la creazione di un task operativo da una IdeaCard e l'estrazione keyframes."""
+    card = await reel_harvester.ingest_url("https://www.tiktok.com/@test/video/99887766")
+    
+    # 1. Estrazione keyframes
+    kfs = reel_harvester.extract_keyframes_local(card.id, count=3)
+    assert len(kfs) == 3
+
+    # 2. Creazione task per CodeDevAgent
+    task = await reel_harvester.create_task_from_idea(
+        idea_id=card.id,
+        target_subagent="CodeDevAgent",
+        custom_instructions="Usa React 18 e Tailwind v4",
+    )
+    assert task["status"] == "completed"
+    assert task["assigned_to"] == "CodeDevAgent"
+
+
+@pytest.mark.asyncio
+async def test_agent_collaboration_and_voice_pipeline():
+    """Verifica la collaborazione inter-agente visibile e la pipeline vocale bidirezionale."""
+    # 1. Collaborazione inter-agente
+    collab = await agent_orchestrator.collaborate_on_task(
+        prompt="Sviluppa nuovo componente animato per il Launcher",
+    )
+    assert collab["status"] == "completed"
+    assert len(collab["dialogue"]) == 3
+    assert collab["dialogue"][0]["sender"] in [r.value for r in AgentRole]
+
+    # 2. Pipeline vocale bidirezionale WZ
+    res = await wz_connector.process_incoming_voice_note(
+        sender="+393400000000",
+        audio_path_or_text="Pulisci la cache xcode sul Mac",
+    )
+    assert "task_id" in res
+    assert res["handled_by"] == AgentRole.SYSADMIN.value
+    assert "reply_text" in res
+    assert "audio_reply_path" in res
+
+    # 3. Canale Telegram
+    tg_res = await wz_connector.send_telegram_text(chat_id="123456", text="Notifica Telegram")
+    assert tg_res["channel"] == "telegram"
+    assert tg_res["status"] == "queued"
+
+
+@pytest.mark.asyncio
+async def test_router_new_voice_and_collaboration_rpc():
+    """Verifica le nuove RPC su router per vocali, Telegram e collaborazione."""
+    router = IPCRouter(expected_auth_token="test_secret")
+
+    # 1. agent.collaborate
+    req_collab = json.dumps({
+        "jsonrpc": "2.0",
+        "id": 10,
+        "method": "agent.collaborate",
+        "params": {"prompt": "Nuovo widget meteo per la Dynamic Island"}
+    })
+    res_str, _ = await router.dispatch(req_collab, is_authenticated=True)
+    res = json.loads(res_str)
+    assert "result" in res
+    assert "dialogue" in res["result"]
+
+    # 2. wz.sendVoiceNote
+    req_voice = json.dumps({
+        "jsonrpc": "2.0",
+        "id": 11,
+        "method": "wz.sendVoiceNote",
+        "params": {"to": "+393400000000", "audio_path": "/tmp/test.aiff"}
+    })
+    res_voice_str, _ = await router.dispatch(req_voice, is_authenticated=True)
+    res_voice = json.loads(res_voice_str)
+    assert res_voice["result"]["type"] == "audio"
+
+    # 3. telegram.sendVoice
+    req_tg_voice = json.dumps({
+        "jsonrpc": "2.0",
+        "id": 12,
+        "method": "telegram.sendVoice",
+        "params": {"chat_id": "999888", "audio_path": "/tmp/test_tg.ogg"}
+    })
+    res_tg_str, _ = await router.dispatch(req_tg_voice, is_authenticated=True)
+    res_tg = json.loads(res_tg_str)
+    assert res_tg["result"]["channel"] == "telegram"
+

@@ -270,6 +270,68 @@ class WzSendButtonsParams(BaseModel):
     header: Optional[str] = None
 
 
+class SocialCreateTaskParams(BaseModel):
+    """Parametri per social.createTaskFromIdea."""
+
+    idea_id: str
+    target_subagent: Optional[str] = None
+    custom_instructions: Optional[str] = None
+
+
+class SocialExtractKeyframesParams(BaseModel):
+    """Parametri per social.extractKeyframes."""
+
+    idea_id: str
+    video_path: Optional[str] = None
+    count: int = 4
+
+
+class AgentCollaborateParams(BaseModel):
+    """Parametri per agent.collaborate."""
+
+    prompt: str
+    primary_role: Optional[str] = None
+    partner_role: Optional[str] = None
+
+
+class WzSendVoiceNoteParams(BaseModel):
+    """Parametri per wz.sendVoiceNote."""
+
+    to: str
+    audio_path: str
+    caption: Optional[str] = None
+
+
+class WzProcessVoiceNoteParams(BaseModel):
+    """Parametri per wz.processVoiceNote."""
+
+    sender: str
+    audio_path_or_text: str
+
+
+class WzCollaborateReportParams(BaseModel):
+    """Parametri per wz.collaborateReport."""
+
+    to_channel: Literal["whatsapp", "telegram"] = "whatsapp"
+    recipient_id: str
+    prompt: str
+
+
+class TelegramSendTextParams(BaseModel):
+    """Parametri per telegram.sendText."""
+
+    chat_id: str
+    text: str
+
+
+class TelegramSendVoiceParams(BaseModel):
+    """Parametri per telegram.sendVoice."""
+
+    chat_id: str
+    audio_path: str
+    caption: Optional[str] = None
+
+
 class IPCRouter:
     """Router centrale per il dispatch e l'autenticazione dei messaggi JSON-RPC 2.0."""
 
@@ -991,7 +1053,69 @@ class IPCRouter:
                 res = JsonRpcResponse(id=request.id, result=[c.model_dump() for c in cards])
                 return res.model_dump_json(), False
 
-            # --- WHATSAPP BUSINESS (WZ CONNECTOR) ---
+            elif request.method == "social.createTaskFromIdea":
+                try:
+                    p = SocialCreateTaskParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                ticket = await reel_harvester.create_task_from_idea(
+                    idea_id=p.idea_id,
+                    target_subagent=p.target_subagent,
+                    custom_instructions=p.custom_instructions,
+                )
+                res = JsonRpcResponse(id=request.id, result=ticket)
+                return res.model_dump_json(), False
+
+            elif request.method == "social.extractKeyframes":
+                try:
+                    p = SocialExtractKeyframesParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                keyframes = reel_harvester.extract_keyframes_local(
+                    idea_id=p.idea_id,
+                    video_path=p.video_path,
+                    count=p.count,
+                )
+                res = JsonRpcResponse(id=request.id, result={"keyframes": keyframes})
+                return res.model_dump_json(), False
+
+            # --- AGENT COLLABORATION ---
+            elif request.method == "agent.collaborate":
+                try:
+                    p = AgentCollaborateParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                prim_role = AgentRole(p.primary_role) if p.primary_role else None
+                part_role = AgentRole(p.partner_role) if p.partner_role else None
+                summary = await agent_orchestrator.collaborate_on_task(
+                    prompt=p.prompt,
+                    primary_role=prim_role,
+                    partner_role=part_role,
+                )
+                res = JsonRpcResponse(id=request.id, result=summary)
+                return res.model_dump_json(), False
+
+            elif request.method == "agent.getCollaborationHistory":
+                history = agent_orchestrator.get_collaboration_history()
+                res = JsonRpcResponse(id=request.id, result=history)
+                return res.model_dump_json(), False
+
+            # --- WHATSAPP BUSINESS & TELEGRAM (WZ CONNECTOR) ---
             elif request.method == "wz.sendText":
                 try:
                     p = WzSendTextParams.model_validate(request.params or {})
@@ -1022,6 +1146,91 @@ class IPCRouter:
                     body=p.body,
                     buttons=btn_objects,
                     header=p.header,
+                )
+                res = JsonRpcResponse(id=request.id, result=out)
+                return res.model_dump_json(), False
+
+            elif request.method == "wz.sendVoiceNote":
+                try:
+                    p = WzSendVoiceNoteParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                out = await wz_connector.send_voice_note(
+                    to=p.to,
+                    audio_path=p.audio_path,
+                    caption=p.caption,
+                )
+                res = JsonRpcResponse(id=request.id, result=out)
+                return res.model_dump_json(), False
+
+            elif request.method == "wz.processVoiceNote":
+                try:
+                    p = WzProcessVoiceNoteParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                out = await wz_connector.process_incoming_voice_note(
+                    sender=p.sender,
+                    audio_path_or_text=p.audio_path_or_text,
+                )
+                res = JsonRpcResponse(id=request.id, result=out)
+                return res.model_dump_json(), False
+
+            elif request.method == "wz.collaborateReport":
+                try:
+                    p = WzCollaborateReportParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                out = await wz_connector.collaborate_and_report_to_chat(
+                    to_channel=p.to_channel,
+                    recipient_id=p.recipient_id,
+                    prompt=p.prompt,
+                )
+                res = JsonRpcResponse(id=request.id, result=out)
+                return res.model_dump_json(), False
+
+            elif request.method == "telegram.sendText":
+                try:
+                    p = TelegramSendTextParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                out = await wz_connector.send_telegram_text(chat_id=p.chat_id, text=p.text)
+                res = JsonRpcResponse(id=request.id, result=out)
+                return res.model_dump_json(), False
+
+            elif request.method == "telegram.sendVoice":
+                try:
+                    p = TelegramSendVoiceParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                out = await wz_connector.send_telegram_voice(
+                    chat_id=p.chat_id,
+                    audio_path=p.audio_path,
+                    caption=p.caption,
                 )
                 res = JsonRpcResponse(id=request.id, result=out)
                 return res.model_dump_json(), False

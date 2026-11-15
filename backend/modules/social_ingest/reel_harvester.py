@@ -291,6 +291,104 @@ class ReelHarvester:
             lines.append(f"| `{idea.id}` | **{idea.platform.upper()}** | {idea.title} | `{idea.target_subsystem}` | {idea.complexity} | {src} |")
         return "\n".join(lines)
 
+    async def create_task_from_idea(
+        self,
+        idea_id: str,
+        target_subagent: Optional[str] = None,
+        custom_instructions: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Converte una IdeaCard in un TaskTicket operativo reale per l'agent orchestrator."""
+        from core.agent_org import AgentRole, agent_orchestrator
+
+        cards = self.list_ideas()
+        card = next((c for c in cards if c.id == idea_id), None)
+        if not card:
+            raise ValueError(f"Idea con ID '{idea_id}' non trovata nel Vault")
+
+        # Mappatura del ruolo target
+        role: AgentRole
+        if target_subagent:
+            try:
+                role = AgentRole(target_subagent)
+            except ValueError:
+                role = AgentRole.CODEDEV
+        else:
+            if card.target_subsystem in ("JLauncherOS_Frontend", "Notch_UI"):
+                role = AgentRole.CODEDEV
+            elif card.target_subsystem in ("JLauncherOS_Tauri", "JARVIS_Backend"):
+                role = AgentRole.SYSADMIN
+            else:
+                role = AgentRole.CODEDEV
+
+        prompt = (
+            f"Implementa feature da Idea Vault '{card.title}' (ID: {card.id}).\n"
+            f"Target: {card.target_subsystem} | Complessità: {card.complexity}\n"
+            f"Specifiche estratte: {'; '.join(card.extracted_ideas)}"
+        )
+        if custom_instructions:
+            prompt += f"\nIstruzioni aggiuntive: {custom_instructions}"
+
+        payload = {
+            "idea_id": card.id,
+            "source_url": card.source_url,
+            "title": card.title,
+            "target_subsystem": card.target_subsystem,
+            "extracted_ideas": card.extracted_ideas,
+            "keyframe_paths": card.keyframe_paths,
+            "transcript": card.transcript,
+        }
+
+        ticket = await agent_orchestrator.dispatch(
+            prompt=prompt,
+            target_role=role,
+            payload=payload,
+        )
+        executed = await agent_orchestrator.execute_ticket(ticket.task_id)
+        logger.info(f"[reel_harvester] Creata ed eseguita task {executed.task_id} per idea {card.id} -> {role.value}")
+        return executed.model_dump()
+
+    def extract_keyframes_local(self, idea_id: str, video_path: Optional[str] = None, count: int = 4) -> List[str]:
+        """Estrae i keyframe salienti del video con ffmpeg o crea anteprime placeholder."""
+        keyframes_dir = self.vault_dir / "keyframes" / idea_id
+        keyframes_dir.mkdir(parents=True, exist_ok=True)
+        extracted: List[str] = []
+
+        if video_path and os.path.exists(video_path) and shutil.which("ffmpeg"):
+            try:
+                cmd = [
+                    "ffmpeg", "-y", "-i", video_path,
+                    "-vf", "fps=1/3,scale=480:-1",
+                    "-vframes", str(count),
+                    str(keyframes_dir / "frame_%02d.jpg"),
+                ]
+                subprocess.run(cmd, capture_output=True, timeout=15)
+                for p in sorted(keyframes_dir.glob("frame_*.jpg")):
+                    extracted.append(str(p))
+            except Exception as e:
+                logger.error(f"[reel_harvester] Errore estrazione ffmpeg per {idea_id}: {e}", exc_info=True)
+
+        if not extracted:
+            for idx in range(1, count + 1):
+                placeholder = keyframes_dir / f"frame_{idx:02d}.svg"
+                if not placeholder.exists():
+                    placeholder.write_text(
+                        f'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180">'
+                        f'<rect width="320" height="180" fill="#18181b" rx="12"/>'
+                        f'<text x="50%" y="45%" fill="#a1a1aa" font-size="14" font-family="sans-serif" text-anchor="middle">Keyframe #{idx}</text>'
+                        f'<text x="50%" y="65%" fill="#71717a" font-size="11" font-family="sans-serif" text-anchor="middle">{idea_id}</text>'
+                        f'</svg>',
+                        encoding="utf-8",
+                    )
+                extracted.append(str(placeholder))
+
+        cards = self.list_ideas()
+        card = next((c for c in cards if c.id == idea_id), None)
+        if card:
+            card.keyframe_paths = extracted
+            self._save_card(card)
+
+        return extracted
+
 
 # Singleton del harvester
 reel_harvester = ReelHarvester()
