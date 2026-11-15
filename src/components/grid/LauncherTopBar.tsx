@@ -7,6 +7,7 @@ import {
   Layers,
   LayoutGrid,
   Palette,
+  Sparkles,
   X,
   Zap,
 } from 'lucide-react';
@@ -84,6 +85,17 @@ export const LauncherTopBar: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'SET_IDEA_VAULT_MODAL_OPEN', open: true })}
+            aria-label="Idea Vault (Reel & TikTok)"
+            className={`${pillBase} lm-pill text-pink-300 border border-pink-500/20`}
+            title="Idea Vault & Social Scout (Reel & TikTok)"
+          >
+            <Sparkles size={13} className="opacity-80 text-pink-400" />
+            <span>Idee</span>
+          </button>
+
           <button
             type="button"
             onClick={() => dispatch({ type: 'OPEN_WORKFLOW_BUILDER' })}

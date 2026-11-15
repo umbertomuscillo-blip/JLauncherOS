@@ -18,6 +18,7 @@ import AppIconCustomizerModal from '@/components/grid/AppIconCustomizerModal';
 import SpaceSwitcherModal from '@/components/spaces/SpaceSwitcherModal';
 import WorkflowBuilderModal from '@/components/spaces/WorkflowBuilderModal';
 import CleanUninstallModal from '@/components/settings/CleanUninstallModal';
+import IdeaVaultModal from '@/components/ideas/IdeaVaultModal';
 import VinylTurntableStudio from '@/components/music/VinylTurntableStudio';
 import { pageCountOf } from '@/lib/gridLayout';
 
@@ -33,6 +34,7 @@ const AppLauncher: FC = () => {
     isThemeModalOpen,
     customizingAppId,
     isSpaceModalOpen,
+    isIdeaVaultModalOpen,
     isWorkflowModalOpen,
     uninstallingAppId,
     spaces,
@@ -171,6 +173,13 @@ const AppLauncher: FC = () => {
           return;
         }
 
+        if (isIdeaVaultModalOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+          dispatch({ type: 'SET_IDEA_VAULT_MODAL_OPEN', open: false });
+          return;
+        }
+
         if (isWorkflowModalOpen) {
           event.preventDefault();
           event.stopPropagation();
@@ -267,6 +276,7 @@ const AppLauncher: FC = () => {
     isThemeModalOpen,
     customizingAppId,
     isSpaceModalOpen,
+    isIdeaVaultModalOpen,
     isWorkflowModalOpen,
     uninstallingAppId,
     isVinylStudioOpen,
@@ -334,6 +344,11 @@ const AppLauncher: FC = () => {
       {/* Modale Spazi di Lavoro (Spaces) */}
       <AnimatePresence>
         {isSpaceModalOpen && <SpaceSwitcherModal />}
+      </AnimatePresence>
+
+      {/* Modale Idea Vault (Social Reel & TikTok Ingest) */}
+      <AnimatePresence>
+        {isIdeaVaultModalOpen && <IdeaVaultModal />}
       </AnimatePresence>
 
       {/* Modale Creazione / Modifica Workflow 1-Click */}

@@ -7,6 +7,7 @@ import {
   Folder,
   Search,
   Smile,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -24,10 +25,12 @@ import { evaluateMathExpression, type MathEvaluationResult } from '@/services/ca
 import AppIcon from '@/components/grid/AppIcon';
 import ClipboardDropdown from './ClipboardDropdown';
 import EmojiSymbolsPicker from './EmojiSymbolsPicker';
+import { useIPCBridge } from '@/context/IPCBridgeContext';
 
 export const UniversalSearchBar: React.FC = () => {
   const dispatch = useLauncherDispatch();
   const { apps, iconRevision } = useLauncherState();
+  const { call } = useIPCBridge();
 
   const [query, setQuery] = useState('');
   const [isFocused, setIsFocused] = useState(false);
@@ -35,6 +38,8 @@ export const UniversalSearchBar: React.FC = () => {
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
   const [fileResults, setFileResults] = useState<FileSearchResult[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [isIngestingSocial, setIsIngestingSocial] = useState(false);
+  const [ingestNotice, setIngestNotice] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -61,6 +66,28 @@ export const UniversalSearchBar: React.FC = () => {
   const mathResult: MathEvaluationResult | null = useMemo(() => {
     return evaluateMathExpression(query);
   }, [query]);
+
+  // Rilevamento link social (TikTok / Reels / YouTube Shorts) per Social Idea Scout
+  const socialUrlMatch = useMemo(() => {
+    const q = query.trim();
+    if (!q) return false;
+    return /(?:tiktok\.com|instagram\.com|instagr\.am|youtube\.com\/shorts)/i.test(q);
+  }, [query]);
+
+  // Ingestione link social nell'Idea Vault nativo
+  const handleIngestSocial = async () => {
+    try {
+      setIsIngestingSocial(true);
+      await call('social.ingestRawNotes', { raw_text: query });
+      setIngestNotice('✨ Idea salvata nell\'Idea Vault di JLauncherOS!');
+      setQuery('');
+      setTimeout(() => setIngestNotice(null), 3000);
+    } catch (err) {
+      console.error('[UniversalSearchBar] Errore ingestione:', err);
+    } finally {
+      setIsIngestingSocial(false);
+    }
+  };
 
   // 2. Filtraggio App in memoria (<1ms)
   const matchedApps: AppItem[] = useMemo(() => {
@@ -92,7 +119,8 @@ export const UniversalSearchBar: React.FC = () => {
   }, [query, mathResult]);
 
   // Totale elementi navigabili da tastiera
-  const totalNavItems = (mathResult ? 1 : 0) + matchedApps.length + fileResults.length;
+  const totalNavItems =
+    (socialUrlMatch ? 1 : 0) + (mathResult ? 1 : 0) + matchedApps.length + fileResults.length;
 
   // Gestione tastiera (Frecce, Invio, Spazio per QuickLook, Esc)
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -109,15 +137,15 @@ export const UniversalSearchBar: React.FC = () => {
       // Ignora spazio vuoto iniziale
     } else if (e.key === ' ' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y')) {
       // Barra spaziatrice o Cmd+Y: apre QuickLook nativo macOS su file o applicazione selezionata
-      const appOffset = mathResult ? 1 : 0;
-      if (selectedIndex >= appOffset && selectedIndex < appOffset + matchedApps.length) {
-        const targetApp = matchedApps[selectedIndex - appOffset];
+      const offset = (socialUrlMatch ? 1 : 0) + (mathResult ? 1 : 0);
+      if (selectedIndex >= offset && selectedIndex < offset + matchedApps.length) {
+        const targetApp = matchedApps[selectedIndex - offset];
         if (targetApp) {
           e.preventDefault();
           void quicklookPreview(targetApp.path);
         }
       } else {
-        const fileIndex = selectedIndex - appOffset - matchedApps.length;
+        const fileIndex = selectedIndex - offset - matchedApps.length;
         const targetFile = fileResults[fileIndex];
         if (fileIndex >= 0 && targetFile) {
           e.preventDefault();
@@ -145,6 +173,15 @@ export const UniversalSearchBar: React.FC = () => {
 
   const handleExecuteSelected = async () => {
     let currentIndex = 0;
+
+    // 0. Social Reel Ingest
+    if (socialUrlMatch) {
+      if (selectedIndex === currentIndex) {
+        await handleIngestSocial();
+        return;
+      }
+      currentIndex++;
+    }
 
     // 1. Math result
     if (mathResult) {
@@ -177,7 +214,9 @@ export const UniversalSearchBar: React.FC = () => {
     }
   };
 
-  const hasDropdownContent = isFocused && (mathResult !== null || matchedApps.length > 0 || fileResults.length > 0);
+  const hasDropdownContent =
+    isFocused &&
+    (Boolean(socialUrlMatch) || mathResult !== null || matchedApps.length > 0 || fileResults.length > 0);
 
   return (
     <div data-search-bar="true" className="relative flex items-center justify-center w-full max-w-xl mx-auto z-30">
@@ -254,9 +293,41 @@ export const UniversalSearchBar: React.FC = () => {
         </div>
       </div>
 
+      {/* Toast Feedback Ingestione Social */}
+      {ingestNotice && (
+        <div className="absolute top-12 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-pink-600/90 border border-pink-400 text-white text-xs font-semibold shadow-lg backdrop-blur-md animate-in fade-in slide-in-from-top-2 duration-150 z-40">
+          {ingestNotice}
+        </div>
+      )}
+
       {/* Dropdown Risultati Polimorfici (Calcolo / App / File) */}
       {hasDropdownContent && (
         <div className="absolute top-12 left-0 right-0 max-h-[460px] overflow-y-auto flex flex-col gap-3 p-3 rounded-3xl bg-neutral-900/95 border border-white/20 shadow-2xl backdrop-blur-2xl text-white select-none animate-in fade-in zoom-in-95 duration-150">
+          {/* Sezione 0: Social Idea Scout (TikTok / Reel Ingest) */}
+          {socialUrlMatch && (
+            <div
+              onClick={handleExecuteSelected}
+              className={`flex items-center justify-between p-3 rounded-2xl border transition-all cursor-pointer ${
+                selectedIndex === 0
+                  ? 'bg-pink-600/30 border-pink-400/50 shadow-md ring-1 ring-pink-400/30'
+                  : 'bg-white/5 border-white/10 hover:bg-white/10'
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-xl bg-gradient-to-tr from-pink-500/20 to-purple-500/20 border border-pink-500/30 text-pink-300">
+                  <Sparkles size={18} />
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-[11px] text-pink-300 font-mono font-semibold">Social Idea Scout</span>
+                  <span className="text-xs font-semibold text-white">
+                    {isIngestingSocial ? 'Salvataggio in corso...' : 'Salva Reel / TikTok nell\'Idea Vault'}
+                  </span>
+                </div>
+              </div>
+              <span className="text-[10px] text-white/50 font-mono">Premi Invio</span>
+            </div>
+          )}
+
           {/* Sezione 1: Risultato Calcolo Matematico */}
           {mathResult && (
             <div

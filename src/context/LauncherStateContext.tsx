@@ -63,6 +63,7 @@ export interface LauncherState {
   isThemeModalOpen: boolean;
   customizingAppId: string | null;
   isSpaceModalOpen: boolean;
+  isIdeaVaultModalOpen: boolean;
   isWorkflowModalOpen: boolean;
   editingWorkflowId: string | null;
   uninstallingAppId: string | null;
@@ -95,6 +96,7 @@ export type LauncherAction =
     }
   | { type: 'DELETE_SPACE'; spaceId: string }
   | { type: 'SET_SPACE_MODAL_OPEN'; open: boolean }
+  | { type: 'SET_IDEA_VAULT_MODAL_OPEN'; open: boolean }
   | { type: 'OPEN_WORKFLOW_BUILDER'; workflowId?: string }
   | { type: 'CLOSE_WORKFLOW_BUILDER' }
   | { type: 'SAVE_WORKFLOW'; workflow: WorkflowItem; targetPlacement?: CellTarget }
@@ -278,6 +280,7 @@ const initialState: LauncherState = {
   isThemeModalOpen: false,
   customizingAppId: null,
   isSpaceModalOpen: false,
+  isIdeaVaultModalOpen: false,
   isWorkflowModalOpen: false,
   editingWorkflowId: null,
   uninstallingAppId: null,
@@ -514,6 +517,9 @@ function launcherReducer(state: LauncherState, action: LauncherAction): Launcher
 
     case 'SET_SPACE_MODAL_OPEN':
       return { ...state, isSpaceModalOpen: action.open };
+
+    case 'SET_IDEA_VAULT_MODAL_OPEN':
+      return { ...state, isIdeaVaultModalOpen: action.open };
 
     case 'OPEN_WORKFLOW_BUILDER':
       return {
