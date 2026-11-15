@@ -97,7 +97,7 @@ export function computeNotchDimensions(
     }
     case 'media':
       return {
-        width: Math.max(notchMetrics.notchWidth + 180, 380),
+        width: hasNotch ? Math.max(notchMetrics.notchWidth + 240, 420) : 380,
         height: Math.max(barHeight, 40),
         borderRadius: 24,
       };
@@ -472,7 +472,10 @@ export const DynamicNotchOverlay: React.FC = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.22 }}
-              className="flex flex-col w-full h-full px-4 pt-3 pb-3 gap-2 text-white"
+              style={{
+                paddingTop: hasNotch ? `${Math.max(notchMetrics.notchHeight - 2, 30)}px` : '12px',
+              }}
+              className="flex flex-col w-full h-full px-4 pb-3 gap-2 text-white"
             >
               <div className="flex items-center justify-between gap-2">
                 <SubagentAvatars statuses={agentStatuses} paused={isAnimationPaused} />
@@ -540,10 +543,10 @@ export const DynamicNotchOverlay: React.FC = () => {
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.92 }}
               transition={{ duration: 0.2 }}
-              className="flex items-center justify-between w-full h-full px-3.5 gap-3"
+              className="flex items-center justify-between w-full h-full px-3 gap-2"
             >
-              {/* Sinistra: Copertina / Icona + Titolo */}
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              {/* Ala Sinistra: Copertina + Titolo (evita sempre la zona centrale del Notch fisico) */}
+              <div className="flex items-center gap-2 min-w-0 flex-1">
                 {mediaInfo.artworkUrl ? (
                   <img
                     src={mediaInfo.artworkUrl}
@@ -556,17 +559,34 @@ export const DynamicNotchOverlay: React.FC = () => {
                   </div>
                 )}
                 <div className="flex flex-col min-w-0 leading-tight">
-                  <span className="text-xs font-semibold text-white/95 truncate">
+                  <span className="text-[11px] font-semibold text-white/95 truncate">
                     {mediaInfo.title}
                   </span>
-                  <span className="text-[10px] text-white/60 truncate">
-                    {mediaInfo.artist || 'In riproduzione'}
-                  </span>
+                  {!hasNotch && (
+                    <span className="text-[10px] text-white/60 truncate">
+                      {mediaInfo.artist || 'In riproduzione'}
+                    </span>
+                  )}
                 </div>
               </div>
 
-              {/* Destra: Equalizzatore Audio animato a 5 barre con gradiente dinamico (0% CPU se isAnimationPaused) */}
-              <div className="flex items-end gap-1 h-3.5 shrink-0 px-1" aria-hidden="true">
+              {/* Zona centrale riservata al Notch fisico della webcam */}
+              {hasNotch && (
+                <div
+                  aria-hidden="true"
+                  style={{ width: notchMetrics.notchWidth }}
+                  className="shrink-0 h-full"
+                />
+              )}
+
+              {/* Ala Destra: Artista compatto (se hasNotch) + Equalizzatore animato */}
+              <div className="flex items-center justify-end gap-2 min-w-0 flex-1">
+                {hasNotch && mediaInfo.artist && (
+                  <span className="text-[10px] text-white/65 truncate max-w-[74px] text-right">
+                    {mediaInfo.artist}
+                  </span>
+                )}
+                <div className="flex items-end gap-1 h-3.5 shrink-0 px-0.5" aria-hidden="true">
                 {[
                   { id: 'b1', h: [4, 14, 6, 12, 4], dur: 0.65 },
                   { id: 'b2', h: [8, 4, 14, 6, 8], dur: 0.55 },
@@ -596,6 +616,7 @@ export const DynamicNotchOverlay: React.FC = () => {
                     className="w-[2.5px] rounded-full shadow-[0_0_8px_rgba(16,185,129,0.5)]"
                   />
                 ))}
+                </div>
               </div>
             </motion.div>
           )}

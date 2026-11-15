@@ -9,7 +9,7 @@ pub const LAUNCHER_LABEL: &str = "launcher";
 pub const NOTCH_LABEL: &str = "notch";
 pub const VISIBILITY_EVENT: &str = "launcher://visibility-changed";
 
-const NOTCH_WIDTH: f64 = 520.0;
+const NOTCH_WIDTH: f64 = 560.0;
 const NOTCH_COMPACT_HEIGHT: f64 = 64.0;
 const NOTCH_EXPANDED_HEIGHT: f64 = 200.0;
 

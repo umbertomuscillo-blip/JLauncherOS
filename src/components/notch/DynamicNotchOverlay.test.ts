@@ -47,7 +47,7 @@ describe('DynamicNotchOverlay - Step 6 Dynamic Notch Engine', () => {
 
     it('computes media compact dimensions', () => {
       const notchDim = computeNotchDimensions('media', hardwareNotchMetrics);
-      expect(notchDim.width).toBe(388);
+      expect(notchDim.width).toBe(448);
       expect(notchDim.height).toBe(40);
       expect(notchDim.borderRadius).toBe(24);
 
