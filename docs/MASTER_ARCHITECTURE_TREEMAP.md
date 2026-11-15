@@ -19,10 +19,11 @@
 - **Stato Attuale:** ✅ **ATTIVO**
 - **Funzionalità:** Mantiene le 2 finestre Cocoa native trasparenti (`launcher` full-screen e `notch` overlay); gestisce il cursore del mouse tra display multipli e il lock atomico anti-spam per la hotkey ⌘4.
 - **Direttrici di Espansione:**
-  - `1.1.E` Finestra olografica leggera JARVIS HUD (per grafici e risposte vocali senza oscurare lo schermo).
-  - `1.1.F` Transizione fisica fluida tra display Retina e monitor esterni UltraWide.
+  - `1.1.E` **Notch-Integrated HUD:** il Notch si espande morbidamente verso il basso creando un canvas informativo per risposte, schede e grafici di JARVIS senza creare finestre terze disgiunte.
+  - `1.1.F` **Display Primario Fisso:** all'attivazione con ⌘4, il Launcher si apre e rimane ancorato sempre sul monitor primario di macOS per garantire coerenza spaziale assoluta.
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui le tue note o preferenze per la gestione delle finestre...)*
+> - **Display di Comparsa (1.1.F):** Sempre e solo sul monitor primario configurato in macOS.
+> - **HUD di JARVIS (1.1.E):** Nessuna finestra fluttuante olografica separata; è il Notch stesso che scende ed espande un canvas verso il basso per proiettare schede, grafici e risposte visive di JARVIS.
 
 ---
 
@@ -31,20 +32,21 @@
 - **Stato Attuale:** ✅ **ATTIVO**
 - **Funzionalità:** Interroga `NSScreen.safeAreaInsets` di AppKit con canale asincrono `tokio::sync::oneshot`; calcola millimetricamente la posizione dell'overlay e gestisce il fallback per Mac desktop senza notch.
 - **Direttrici di Espansione:**
-  - `1.2.E` Rilevamento dinamico dell'auto-hide della Menu Bar di macOS con adattamento in tempo reale.
+  - `1.2.E` **Floating Dynamic Island Fallback:** su monitor esterni desktop o display senza notch fisico (e con Menu Bar nascosta), l'overlay si trasforma in una Dynamic Island fluttuante staccata dai bordi con raccordi squircle morbidi a pillola.
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui le tue note sul posizionamento del Notch...)*
+> - Su monitor esterni senza notch fisico o con Menu Bar a scomparsa automatica deve diventare una vera **Dynamic Island** fluttuante e staccata dai bordi, con design a pillola morbida.
 
 ---
 
-### 📌 1.3 Parallel App Indexer & Cache Rayon
+### 📌 1.3 Parallel App Indexer & Treemap Live Web Viewer
 - **File Principali:** `@src-tauri/src/app_indexer.rs`
 - **Stato Attuale:** ✅ **ATTIVO**
 - **Funzionalità:** Scansione parallela con `rayon` (<80ms) di `/Applications`; estrazione dei bundle `.icns` $\to$ PNG 256px e cache persistente in `~/Library/Caches/com.jarvis.jlauncheros/icons`.
 - **Direttrici di Espansione:**
-  - `1.3.E` Watcher FSEvents (`notify`) per aggiornare la griglia istantaneamente all'installazione di una nuova app.
+  - `1.3.E` **Treemap Live Web Viewer & Project Visualizer:** bridge ultra-rapido con browser. Quando JARVIS deve illustrare l'architettura o discutere dello stato del progetto partendo da un file treemap base, genera o aggiorna al volo una visualizzazione grafica interattiva (HTML/SVG/Mermaid reattivo e leggero) visualizzabile e navigabile istantaneamente nel browser.
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui le tue note sull'indicizzazione delle app...)*
+> - Nessun percorso app non-standard necessario.
+> - **Funzione Chiave richiesta:** Collegamento con browser affinché, quando JARVIS deve mostrare l'architettura o discutere del progetto visualizzando una treemap, partendo dal file base generi e aggiorni al volo una visualizzazione web interattiva (HTML/SVG ultra-rapido) apribile ed esplorabile nel browser.
 
 ---
 
@@ -53,9 +55,11 @@
 - **Stato Attuale:** ✅ **ATTIVO**
 - **Funzionalità:** Hotkey globale ⌘4; supporto multitouch trackpad protetto da `std::panic::catch_unwind`; verifica permessi di accessibilità TCC `AXIsProcessTrustedWithOptions`.
 - **Direttrici di Espansione:**
-  - `1.4.E` Hot Corners fisici per aprire Launcher o Notch sfiorando gli angoli dello schermo.
+  - `1.4.E` **Multitouch 4-Dita, Notch Hover & Corner Player:** gesture a 4 dita per il Launcher; scorrimento del cursore mouse sul Notch in cima allo schermo per farlo discendere immediatamente; Hot Corner attivo su un angolo dedicato per richiamare al volo il super player musicale (Spotify/Vinyl).
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui le tue note su gesture e tasti rapidi...)*
+> - **Gesture Trackpad:** 4 dita per richiamare il Launcher.
+> - **Notch Reveal:** Portando il cursore in alto a ridosso del Notch, l'isola scende ed esce automaticamente.
+> - **Hot Corners:** Configurare un angolo dello schermo per lanciare istantaneamente il player musicale "superfigo" (Spotify / Apple Music / Vinyl).
 
 ---
 
@@ -64,9 +68,9 @@
 - **Stato Attuale:** ✅ **ATTIVO**
 - **Funzionalità:** Avvio del daemon Python con thread di supervisione `python-sidecar-supervisor`, auto-restart in caso di crash e passaggio token effimero crittografico `JLAUNCHER_IPC_SECRET`.
 - **Direttrici di Espansione:**
-  - `1.5.E` Telemetria energetica M4: invio metriche RAM/CPU del processo daemon direttamente al widget del Notch.
+  - `1.5.E` **Widget Modulare Telemetria Daemon M4:** indicatore di stato modulare integrabile tra i widget del Notch o del Launcher (RAM allocata dal daemon, carico Neural Engine M4, stato socket `127.0.0.1:8765`, latenza IPC).
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui le tue note sulla gestione del processo backend...)*
+> - La telemetria energetica e di memoria del daemon Python deve essere disponibile come **widget modulare**, posizionabile liberamente tra i widget del Notch o della TopBar.
 
 ---
 
@@ -75,9 +79,9 @@
 - **Stato Attuale:** ✅ **ATTIVO**
 - **Funzionalità:** Ricerca Spotlight (`mdfind`) e disinstallazione su thread pool `spawn_blocking`; cache della batteria (30s TTL) e stato Spotify/Apple Music (1.5s TTL).
 - **Direttrici di Espansione:**
-  - `1.6.E` Controllo avanzato dei player multimediali (seek temporale e volume fine).
+  - `1.6.E` Controllo avanzato dei player multimediali (seek temporale, volume fine e switch rapido sorgente Spotify/Vinyl).
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui le tue note sulle operazioni file e audio...)*
+> - Sincronizzazione multimediale con controllo istantaneo e integrazione con il player dedicato richiamabile da Hot Corner o Notch.
 
 ---
 
@@ -88,9 +92,9 @@
 - **Stato Attuale:** ✅ **ATTIVO**
 - **Funzionalità:** Smistamento finestre, gestione gerarchica del tasto Escape, arresto immediato dei loop di rendering quando la finestra è nascosta per garantire 0% carico GPU.
 - **Direttrici di Espansione:**
-  - `2.1.E` Sincronizzazione temi in tempo reale tra Launcher e Notch.
+  - `2.1.E` Sincronizzazione temi in tempo reale tra Launcher e Notch con rendering rigoroso a 120 FPS ProMotion.
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui le tue note sul comportamento delle finestre...)*
+> - Zero flickering e conservazione energetica totale: quando il Launcher o il Notch non sono visibili a schermo, tutti i rami React e i canvas di disegno si congelano istantaneamente a 0% GPU.
 
 ---
 
@@ -99,9 +103,13 @@
 - **Stato Attuale:** ✅ **ATTIVO**
 - **Funzionalità:** Ricerca app (<1ms), calcolatrice matematica istantanea, ricerca file Spotlight, rilevamento reel/tiktok con Social Scout, emoji picker e storico appunti.
 - **Direttrici di Espansione:**
-  - `2.2.F` **Prompt Diretto a JARVIS:** riga speciale *"Chiedi a JARVIS"* con sintesi vocale immediata per domande, comandi di sistema o riassunti.
+  - `2.2.F` **Invocazione Vocale & Shortcut ⇧J (Shift+J):** JARVIS può essere richiamato vocalmente (Hotword) oppure aprendo istantaneamente la chat rapida con `⇧J` (`Shift+J`). 
+  - `2.2.G` **Modalità Risposta Ibrida (Scheda / Voce + Overlay Trascrizione):** Se interpellato da tastiera, risponde con una scheda testuale espandibile elegante nella search bar; se interpellato a voce, risponde con audio sintetizzato fluido affiancato da una micro-finestra trasparente di testo con trascrizione in tempo reale (configurabile / disattivabile nelle impostazioni).
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui cosa vorresti poter chiedere o fare dalla barra di ricerca...)*
+> - **Invocazione:** Diretta a voce chiamandolo per nome, oppure rapida da tastiera premendo `⇧J` (`Shift + J`).
+> - **Comportamento Risposta:**
+>   - *Se chiamato/scritto da tastiera:* risponde con scheda a testo espandibile.
+>   - *Se interpellato vocalmente:* risponde a voce e mostra contestualmente una piccola finestra/pannello di testo trasparente con la risposta scritta (opzionale e disattivabile).
 
 ---
 
@@ -111,9 +119,9 @@
 - **Funzionalità:** Nastro esteso con raccordi hardware continui; Pocket Shelf per drag & drop immediato; timer di precisione WebAudio con auto-close; Color Sampling Hub; PixelPet.
 - **Direttrici di Espansione:**
   - `2.3.E` **JARVIS Voice Waveform:** visualizzatore sinusoidale che pulsa nel Notch quando JARVIS parla.
-  - `2.3.F` **Subagent Status Indicator:** mini pillola che mostra l'agente attivo in background (es. *SysAdmin*, *SocialScout*).
+  - `2.3.F` **Subagent Activity Avatars & Mascot:** ogni subagente possiede la propria icona o personaggio animato dedicato che compie attività specifiche (es. piccone per `SysAdmin`, foglio/calcoli per `UniStem`, codice per `CodeDev`, lente/reel per `SocialScout`), rendendo immediatamente comprensibile a colpo d'occhio chi è al lavoro e chi è in standby.
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui le tue idee per l'isola dinamica del Notch...)*
+> - Ogni subagente avrà la sua iconcina o il suo personaggio/mascotte animata nell'isola del Notch, che svolge azioni concrete per far capire all'istante se è attivo o in standby.
 
 ---
 
@@ -123,8 +131,9 @@
 - **Funzionalità:** Disposizione libera con raccordi `.lm-squircle`; navigazione 2D a frecce; isolamento rendering con `React.memo` a 120 FPS; opzione `disableGlassOnIconsForGpu`.
 - **Direttrici di Espansione:**
   - `2.4.E` **Liquid Glass Refraction Shader (Reel DfppPIWo2aB):** effetto ottico di rifrazione e lenti speculari al passaggio del cursore sulle icone.
+  - `2.4.F` **Omni-Layout Multi-Modalità:** supporto fluido e commutabile a tutte le visualizzazioni (griglia compatta auto-categorizzata, cartelle espandibili e modalità Free Canvas con posizionamento libero persistente).
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui le tue preferenze grafiche su griglia e icone...)*
+> - Il layout deve includere e supportare tutte le funzioni (vista ordinata per categorie + canvas libero con drag & drop persistente), integrando lo shader di rifrazione Liquid Glass a 120 FPS ProMotion.
 
 ---
 
@@ -135,19 +144,20 @@
 - **Direttrici di Espansione:**
   - `2.5.E` Sincronizzazione automatica degli Spaces con le modalità Focus di macOS.
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui come organizzi i tuoi Spaces e cartelle...)*
+> - Mantenere profili Spaces dedicati (Studio, Sviluppo, Focus) con attivazione rapida contestuale.
 
 ---
 
-### 📌 2.6 Idea Vault & Social Scout UI (Nuovo)
+### 📌 2.6 Idea Vault & Social Scout UI (Nuovo — Da Ampliare con `/plan`)
 - **File Principali:** `@src/components/ideas/IdeaVaultModal.tsx`, `@src/components/grid/LauncherTopBar.tsx`
-- **Stato Attuale:** ✅ **ATTIVO**
+- **Stato Attuale:** ✅ **ATTIVO** (Pronto per estensione dedicata)
 - **Funzionalità:** Modale nativo integrato in JLauncherOS con visualizzazione di tutte le idee estratte da TikTok, Instagram Reels e Note; filtri per target (`Notch_UI`, `Frontend`, `Backend`), box inserimento rapido e apertura link originale.
 - **Direttrici di Espansione:**
-  - `2.6.E` Visualizzazione thumbnail dei keyframe estratti dal video.
-  - `2.6.F` Pulsante 1-Click *"Trasforma in Task per JARVIS"*.
+  - `2.6.E` **Video Keyframe Strip & Timeline Fotogrammi:** striscia di anteprime ad alta definizione estratte con `ffmpeg` dai momenti salienti del video.
+  - `2.6.F` **Neural Transcript & Semantic Summary:** trascrizione integrale con timestamp generata localmente su Neural Engine M4 (`mlx-whisper`) e sintesi dei requisiti UI/UX.
+  - `2.6.G` **Subagent 1-Click Task Converter:** pulsante rapido per trasformare qualsiasi reel o nota in un ticket operativo assegnato direttamente a `CodeDevAgent` (per modifiche al codice) o a `SysAdminAgent`.
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui le tue note sul vault delle idee...)*
+> - Sezione chiave per il flusso di cattura idee. Verrà sviluppato a breve un `/plan` ingegneristico dedicato per espandere il modulo con preview fotogrammi, trascrizione locale M4 e conversione istantanea in task per i subagenti.
 
 ---
 
@@ -156,10 +166,10 @@
 - **Stato Attuale:** ✅ **ATTIVO**
 - **Funzionalità:** Giradischi con rotazione a 120 FPS guidata da `useRef` e delta-time a 33⅓ o 45 RPM; braccio fonografico con fisica di tracciamento.
 - **Direttrici di Espansione:**
-  - `2.7.D` **Acoustic Room Simulator (Reel DfUAGekJNzI):** simulatore di riverbero e filtri ambientali (*"Club / House dal bagno"*, *"Studio professionale"*, *"Vintage Lo-Fi"*).
-  - `2.7.E` **DJ Deck Mode (Reel DfTZCwYJwo7):** slider di pitch control $\pm 8\%$, cue points e scratch.
+  - `2.7.D` **Acoustic Room Simulator (Reel DfUAGekJNzI):** simulatore di riverbero acustico WebAudio e filtri ambientali commutabili (*"Club / House dal bagno"*, *"Studio professionale"*, *"Vintage Lo-Fi"*).
+  - `2.7.E` **DJ Deck Mode & Scratch Interattivo (Reel DfTZCwYJwo7):** slider di pitch control $\pm 8\%$, cue points, scratch interattivo a 120 FPS e supporto drag & drop di file audio locali (WAV, MP3, FLAC) direttamente sul piatto.
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui le tue idee per il giradischi e la musica...)*
+> - Confermato pienamente: include sia i filtri ambientali dell'Acoustic Room Simulator sia la modalità DJ Deck completa (pitch control, scratch e caricamento tracce locali).
 
 ---
 
@@ -170,20 +180,27 @@
 - **Stato Attuale:** ✅ **ATTIVO**
 - **Funzionalità:** WebSocket server su `127.0.0.1:8765`; validazione rigorosa con schemi Pydantic v2; verifica token segreto effimero; PPID Watchdog anti-zombie.
 - **Direttrici di Espansione:**
-  - `3.1.E` Canale binario per streaming audio PCM a bassissima latenza.
+  - `3.1.E` Canale binario per streaming audio PCM a bassissima latenza per sintesi vocale e barge-in real-time.
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui note su sicurezza o protocolli di comunicazione...)*
+> - Priorità alla latenza minima per lo streaming audio e sicurezza IPC locale protetta da token effimero anti-intercettazione.
 
 ---
 
-### 📌 3.2 Paperclip Multi-Agent Architecture
+### 📌 3.2 Paperclip Multi-Agent Architecture & Ridefinizione Ruoli
 - **File Principali:** `@backend/core/agent_org.py`
 - **Stato Attuale:** ✅ **ATTIVO**
-- **Funzionalità:** Organigramma con 6 subagenti (`SysAdmin`, `UniStem`, `CodeDev`, `SocialScout`, `WZBusiness`, `AmbientNotch`); classificatore intenti deterministico a 0 token; gestione ticket e budget token.
+- **Funzionalità:** Organigramma agentico con smistamento deterministico a 0 token, gestione ticket e budget token controllato.
 - **Direttrici di Espansione:**
   - `3.2.I` Collegamento ai tool di esecuzione reale (pulizia APFS, compilatore, trascrizione) al completamento del ticket.
+  - `3.2.L` **Ridefinizione Architetturale Agenti vs UI:** L'ex modulo animazioni (`AmbientNotch`) viene formalmente riallocato nel core grafico nativo di JLauncherOS (Livello 2 - Presentation Engine). I **4 subagenti primari operativi a massima frequenza** sono:
+    1. 🛠️ **`SysAdminAgent`:** storage APFS, uninstaller, monitoraggio RAM/CPU M4 e manutenzione macOS.
+    2. 🎓 **`UniStemAgent`:** didattica universitaria ad altissima comprensione, dispense "Zero-Presunzioni", formule passo-passo e grafici SVG.
+    3. 🎬 **`SocialScoutAgent`:** ingestione reel/tiktok, download locale, trascrizione M4 Whisper e categorizzazione idee.
+    4. 💬 **`WZBusinessAgent`:** bridge WhatsApp Business & Telegram per notifiche, vocali e dispatching comandi mobili.
+    *(Supportati da `CodeDevAgent` per auto-compilazione, test runner e self-healing del codice).*
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui idee sui compiti che vorresti assegnare ai singoli subagenti...)*
+> - **Chiarimento Architetturale Fondamentale:** le animazioni e la grafica del Notch non sono un subagente, ma costituiscono la base visiva di JLauncherOS (UI nativa).
+> - **Subagenti più utilizzati:** `SysAdminAgent` (1), `UniStemAgent` (2), `SocialScoutAgent` (4) e `WZBusinessAgent` (5).
 
 ---
 
@@ -193,30 +210,35 @@
 - **Funzionalità:** Ingestione da URL (`yt-dlp`), importazione massiva da export JSON ufficiale e parser di note testuali grezze; archiviazione in `~/Library/Application Support/.../idea_vault/`.
 - **Direttrici di Espansione:**
   - `3.3.F` Trascrizione automatica locale su Neural Engine M4 (`mlx-whisper`) ed estrazione fotogrammi con `ffmpeg`.
+  - `3.3.G` Bridge diretto verso il nuovo modale frontend `IdeaVaultModal.tsx` con sincronizzazione in tempo reale.
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui se hai altre piattaforme o fonti di note da supportare...)*
+> - Ingestione video continua da TikTok e Instagram Reels con salvataggio locale dei file multimediali e generazione automatica di note pronte per l'esecuzione.
 
 ---
 
-### 📌 3.4 WhatsApp Business Bridge (WZ)
+### 📌 3.4 WhatsApp Business Bridge (WZ) & Telegram Multi-Agent Chat
 - **File Principali:** `@backend/modules/whatsapp_wz/wz_connector.py`
 - **Stato Attuale:** ✅ **ATTIVO**
 - **Funzionalità:** Supporto dual-mode (Meta Cloud API Webhook con bottoni interattivi + Baileys locale); intercettazione automatica di link multimediali inoltrati a JARVIS e smistamento a `SocialScoutAgent`.
 - **Direttrici di Espansione:**
-  - `3.4.F` Server webhook HTTP asincrono integrato nel daemon per ricezione notifiche in tempo reale.
+  - `3.4.F` **Bidirectional Voice Notes Pipeline:** invio e ricezione vocali su WhatsApp e Telegram. L'utente invia una nota vocale $\to$ trascrizione locale ad alta precisione con `mlx-whisper` su Neural Engine $\to$ elaborazione del subagente competente $\to$ generazione e invio della risposta con file audio vocale sintetizzato (Voice Engine).
+  - `3.4.G` **Subagent Inter-Chat Collaboration (Ispirato a TikTok):** canale/gruppo di lavoro in cui i singoli subagenti dialogano tra loro (es. `SysAdmin` notifica a `CodeDev` che i test sono pronti, `SocialScout` passa il testo a `UniStem`), permettendo all'utente di assistere all'organizzazione interna dei compiti e di intervenire con note vocali.
+  - `3.4.H` **Canale Telegram Attivo:** mantenimento e sincronizzazione parallela del bot Telegram precedentemente configurato.
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui le tue preferenze su WhatsApp e interazione da mobile...)*
+> - **Funzione Must-Have (Vocali):** inviare note vocali da mobile e ricevere risposte vocali sintetizzate direttamente su WhatsApp o Telegram.
+> - **Collaborazione Visibile tra Subagenti:** ricreare il workflow visto su TikTok dove i subagenti parlano tra loro per organizzarsi prima di riferire all'utente.
+> - Preservare il supporto al bot Telegram oltre a WhatsApp Business.
 
 ---
 
-### 📌 3.5 Voice Engine & Audio Focus
+### 📌 3.5 Voice Engine & Dual Barge-In
 - **File Principali:** `@backend/core/voice_engine.py`, `@src/services/jarvisVoiceEngine.ts`
 - **Stato Attuale:** ✅ **ATTIVO**
 - **Funzionalità:** Coda audio asincrona producer-consumer; segmentazione fluida delle frasi; fallback locale nativo macOS (`say -v Alice`); soppressione automatica in modalità Full Immersion.
 - **Direttrici di Espansione:**
-  - `3.5.E` Barge-In elettroacustico: interruzione istantanea del parlato alla pressione di un tasto o al rilevamento della voce utente.
+  - `3.5.E` **Dual Barge-In Elettroacustico Ibrido:** interruzione istantanea del parlato di JARVIS sia mediante input fisico hardware (tasto `Spazio` o `Esc`), sia mediante interruzione acustica continua con Voice Activity Detection (VAD locale da microfono) nel momento esatto in cui l'utente inizia a parlare.
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui note sul tono di voce di JARVIS o sul parlato...)*
+> - **Doppio Barge-In attivo:** interruzione immediata da tasto fisico (Space/Esc) E interruzione vocale fluida tramite VAD su microfono.
 
 ---
 
@@ -227,25 +249,25 @@
 - **Direttrici di Espansione:**
   - `3.6.E` Regolazione automatica della luminosità del wallpaper e dei widget in base allo stato di focus.
 > 💬 **Commenti & Note Utente:**
-> *(Scrivi qui come vorresti che JARVIS si comporti quando studi o lavori...)*
+> - Rispettare rigorosamente gli stati `DEEP_WORK` e `STUDY`: niente interruzioni non sollecitate durante le sessioni intensive di codice o studio.
 
 ---
 
 # 📊 4. RIEPILOGO STATO & VOTI PRIORITÀ
 
-| ID Ramo | Nome Componente | File `@` | Stato | Tua Priorità (1-5) |
-| :--- | :--- | :--- | :---: | :---: |
-| **1.1** | Dual-Window Cocoa Manager | `@src-tauri/src/window_manager.rs` | ✅ Attivo | [ ] |
-| **1.2** | Hardware Notch Detector | `@src-tauri/src/notch_detector.rs` | ✅ Attivo | [ ] |
-| **1.3** | Rayon Parallel App Indexer | `@src-tauri/src/app_indexer.rs` | ✅ Attivo | [ ] |
-| **1.4** | Gestures, Hotkeys ⌘4 & TCC | `@src-tauri/src/gestures_hotkeys.rs` | ✅ Attivo | [ ] |
-| **1.5** | Python Daemon Supervisor | `@src-tauri/src/sidecar_manager.rs` | ✅ Attivo | [ ] |
-| **2.2** | Universal Search Bar 5-in-1 | `@src/components/search/UniversalSearchBar.tsx` | ✅ Attivo | [ ] |
-| **2.3** | Dynamic Notch Island | `@src/components/notch/DynamicNotchOverlay.tsx` | ✅ Attivo | [ ] |
-| **2.4** | Fluid Grid & Squircles | `@src/components/grid/AppIcon.tsx` | ✅ Attivo | [ ] |
-| **2.6** | Idea Vault & Social Scout | `@src/components/ideas/IdeaVaultModal.tsx` | ✅ Attivo | [ ] |
-| **2.7** | Vinyl Studio Turntable | `@src/components/music/VinylTurntableStudio.tsx` | ✅ Attivo | [ ] |
-| **3.2** | Paperclip Multi-Agent Org | `@backend/core/agent_org.py` | ✅ Attivo | [ ] |
-| **3.3** | Social Reel Harvester Engine | `@backend/modules/social_ingest/reel_harvester.py` | ✅ Attivo | [ ] |
-| **3.4** | WhatsApp Business Bridge | `@backend/modules/whatsapp_wz/wz_connector.py` | ✅ Attivo | [ ] |
-| **3.5** | Voice Engine & Barge-in | `@backend/core/voice_engine.py` | ✅ Attivo | [ ] |
+| ID Ramo | Nome Componente | File `@` | Stato | Priorità Utente (1-5) | Note Architetturali |
+| :--- | :--- | :--- | :---: | :---: | :--- |
+| **1.1** | Dual-Window Cocoa Manager | `@src-tauri/src/window_manager.rs` | ✅ Attivo | **5 / 5** | Comparsa fissa su display primario; HUD integrato nel Notch che scende. |
+| **1.2** | Hardware Notch Detector | `@src-tauri/src/notch_detector.rs` | ✅ Attivo | **5 / 5** | Fallback a Dynamic Island a pillola fluttuante su monitor esterni. |
+| **1.3** | Treemap Live Web Viewer | `@src-tauri/src/app_indexer.rs` | ✅ Attivo | **5 / 5** | Generazione rapida treemap HTML/SVG visualizzabile nel browser. |
+| **1.4** | Gestures 4-Dita, Hover & Corner | `@src-tauri/src/gestures_hotkeys.rs` | ✅ Attivo | **5 / 5** | 4 dita per launcher, hover su notch per espansione, hot corner per player. |
+| **1.5** | Python Daemon Supervisor | `@src-tauri/src/sidecar_manager.rs` | ✅ Attivo | **4 / 5** | Telemetria M4 modulare come widget integrabile nel Notch o TopBar. |
+| **2.2** | Universal Search Bar & ⇧J / Voce | `@src/components/search/UniversalSearchBar.tsx` | ✅ Attivo | **5 / 5** | Hotkey `⇧J` o voce; risposta a scheda testuale o voce + overlay trasparente. |
+| **2.3** | Dynamic Notch Island & Avatars | `@src/components/notch/DynamicNotchOverlay.tsx` | ✅ Attivo | **5 / 5** | Personaggi/icone animate per ciascun subagente che lavora. |
+| **2.4** | Fluid Grid, Squircles & Glass | `@src/components/grid/AppIcon.tsx` | ✅ Attivo | **4 / 5** | Supporto a tutte le visualizzazioni (categorie + free canvas) + shader glass. |
+| **2.6** | Idea Vault & Social Scout UI | `@src/components/ideas/IdeaVaultModal.tsx` | ✅ Attivo | **5 / 5** | **Oggetto di prossimo `/plan` dedicato:** keyframes, transcript, 1-click task. |
+| **2.7** | Vinyl Studio Turntable | `@src/components/music/VinylTurntableStudio.tsx` | ✅ Attivo | **4 / 5** | Acoustic room simulator (bagno, club, lofi) + DJ Deck scratch e drag & drop file. |
+| **3.2** | Paperclip Multi-Agent Org | `@backend/core/agent_org.py` | ✅ Attivo | **5 / 5** | Focus su 4 agenti primari (SysAdmin, UniStem, SocialScout, WZBusiness); animazioni a UI. |
+| **3.3** | Social Reel Harvester Engine | `@backend/modules/social_ingest/reel_harvester.py` | ✅ Attivo | **5 / 5** | Ingestione video con M4 Whisper ed estrazione fotogrammi con ffmpeg. |
+| **3.4** | WhatsApp & Telegram Voice Notes | `@backend/modules/whatsapp_wz/wz_connector.py` | ✅ Attivo | **5 / 5** | Vocali bidirezionali + collaborazione inter-chat tra subagenti stile TikTok. |
+| **3.5** | Voice Engine & Dual Barge-in | `@backend/core/voice_engine.py` | ✅ Attivo | **5 / 5** | Doppio barge-in: tasto hardware (Spazio/Esc) + microfono continuo (VAD). |
