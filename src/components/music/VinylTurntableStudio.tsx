@@ -21,6 +21,14 @@ import {
 } from "lucide-react";
 
 type VisualizerMode = "vinyl" | "waves" | "ambient_art";
+type AcousticRoomPreset = "normal" | "bathroom_club" | "studio" | "vintage_lofi";
+
+const ROOM_PRESETS: Array<{ id: AcousticRoomPreset; label: string }> = [
+  { id: "normal", label: "Normale" },
+  { id: "bathroom_club", label: "Club dal bagno" },
+  { id: "studio", label: "Studio" },
+  { id: "vintage_lofi", label: "Vintage Lo-Fi" },
+];
 
 export interface VinylTurntableStudioProps {
   onClose?: () => void;
@@ -45,8 +53,18 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
 
   const [visualizerMode, setVisualizerMode] = useState<VisualizerMode>("vinyl");
   const [rpm, setRpm] = useState<33 | 45>(33);
+  const [roomPreset, setRoomPreset] = useState<AcousticRoomPreset>("normal");
+  const [pitchPercent, setPitchPercent] = useState<number>(0);
+  const [cuePointSec, setCuePointSec] = useState<number | null>(null);
+  const [localAudioUrl, setLocalAudioUrl] = useState<string | null>(null);
+  const [isDraggingAudio, setIsDraggingAudio] = useState<boolean>(false);
+
   const vinylRef = useRef<HTMLDivElement>(null);
   const rotationRef = useRef<number>(0);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const filterNodeRef = useRef<BiquadFilterNode | null>(null);
+  const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
 
   // Chiusura con tasto Escape
   useEffect(() => {
@@ -119,8 +137,8 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
 
     let animFrame: number;
     let lastTime = performance.now();
-    // 33 RPM = 198 deg/s, 45 RPM = 270 deg/s
-    const degPerSec = rpm === 45 ? 270 : 198;
+    // 33 RPM = 198 deg/s, 45 RPM = 270 deg/s, modulati dal Pitch Control DJ Deck (±8%)
+    const degPerSec = (rpm === 45 ? 270 : 198) * (1 + pitchPercent / 100);
 
     const animate = (currentTime: number) => {
       const deltaSec = (currentTime - lastTime) / 1000;
@@ -134,10 +152,115 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
 
     animFrame = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(animFrame);
-  }, [track.is_playing, rpm, isAnimationPaused]);
+  }, [track.is_playing, rpm, pitchPercent, isAnimationPaused]);
 
-  // Controlli Playback con Bridge Nativo macOS
+  // WebAudio Acoustic Room Simulator + Cleanup ObjectURL (zero memory leak)
+  useEffect(() => {
+    const audioEl = audioElRef.current;
+    if (!audioEl || !localAudioUrl) return;
+
+    audioEl.playbackRate = 1 + pitchPercent / 100;
+    if (!audioCtxRef.current) {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        const source = ctx.createMediaElementSource(audioEl);
+        const filter = ctx.createBiquadFilter();
+        source.connect(filter);
+        filter.connect(ctx.destination);
+        audioCtxRef.current = ctx;
+        sourceNodeRef.current = source;
+        filterNodeRef.current = filter;
+      }
+    }
+
+    const filter = filterNodeRef.current;
+    const ctx = audioCtxRef.current;
+    if (filter && ctx) {
+      const now = ctx.currentTime;
+      if (roomPreset === "bathroom_club") {
+        filter.type = "lowpass";
+        filter.frequency.setTargetAtTime(380, now, 0.04);
+        filter.Q.setTargetAtTime(1.4, now, 0.04);
+      } else if (roomPreset === "studio") {
+        filter.type = "highshelf";
+        filter.frequency.setTargetAtTime(5500, now, 0.04);
+        filter.gain.setTargetAtTime(3.0, now, 0.04);
+      } else if (roomPreset === "vintage_lofi") {
+        filter.type = "bandpass";
+        filter.frequency.setTargetAtTime(1100, now, 0.04);
+        filter.Q.setTargetAtTime(0.75, now, 0.04);
+      } else {
+        filter.type = "allpass";
+        filter.frequency.setTargetAtTime(1000, now, 0.04);
+      }
+    }
+  }, [roomPreset, pitchPercent, localAudioUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (localAudioUrl) {
+        URL.revokeObjectURL(localAudioUrl);
+      }
+      if (audioCtxRef.current) {
+        void audioCtxRef.current.close();
+      }
+    };
+  }, [localAudioUrl]);
+
+  const handleLocalAudioDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingAudio(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file || !file.type.startsWith("audio/")) return;
+
+    if (localAudioUrl) {
+      URL.revokeObjectURL(localAudioUrl);
+    }
+    const nextUrl = URL.createObjectURL(file);
+    setLocalAudioUrl(nextUrl);
+    setCuePointSec(0);
+    setTrack((prev) => ({
+      ...prev,
+      title: file.name.replace(/\.[^.]+$/, ""),
+      artist: "Deck Locale (WebAudio M4)",
+      is_playing: true,
+      position_seconds: 0,
+    }));
+    window.setTimeout(() => {
+      const el = audioElRef.current;
+      if (el) {
+        el.src = nextUrl;
+        void el.play().catch((err) => console.warn("[VinylTurntableStudio] Riproduzione locale:", err));
+      }
+    }, 30);
+  };
+
+  const handleCue = () => {
+    if (audioElRef.current && localAudioUrl) {
+      if (cuePointSec === null) {
+        setCuePointSec(Math.floor(audioElRef.current.currentTime));
+      } else {
+        audioElRef.current.currentTime = cuePointSec;
+        setTrack((p) => ({ ...p, position_seconds: cuePointSec }));
+      }
+    } else {
+      setCuePointSec((prev) => (prev === null ? track.position_seconds : prev));
+    }
+  };
+
+  // Controlli Playback con Bridge Nativo macOS o Deck Locale WebAudio
   const handleTogglePlay = async () => {
+    if (localAudioUrl && audioElRef.current) {
+      if (audioElRef.current.paused) {
+        await audioElRef.current.play();
+        setTrack((prev) => ({ ...prev, is_playing: true }));
+      } else {
+        audioElRef.current.pause();
+        setTrack((prev) => ({ ...prev, is_playing: false }));
+      }
+      return;
+    }
     try {
       await mediaPlayPause();
       setTrack((prev) => ({ ...prev, is_playing: !prev.is_playing }));
@@ -186,6 +309,12 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
 
   return (
     <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        setIsDraggingAudio(true);
+      }}
+      onDragLeave={() => setIsDraggingAudio(false)}
+      onDrop={handleLocalAudioDrop}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -199,8 +328,22 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
         fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif",
         userSelect: "none",
         position: "relative",
+        outline: isDraggingAudio ? "2px dashed #bf5af2" : "none",
+        borderRadius: "24px",
       }}
     >
+      <audio
+        ref={audioElRef}
+        onTimeUpdate={(e) => {
+          const el = e.currentTarget;
+          setTrack((prev) => ({
+            ...prev,
+            position_seconds: Math.floor(el.currentTime),
+            duration_seconds: Math.floor(el.duration) || prev.duration_seconds,
+          }));
+        }}
+        style={{ display: "none" }}
+      />
       {/* Top Header Mode Selector */}
       <div
         className="apple-liquid-glass"
@@ -682,6 +825,73 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
             <span style={{ fontSize: "10px", color: "#8e8e93", fontVariantNumeric: "tabular-nums" }}>
               {formatTime(track.duration_seconds)}
             </span>
+          </div>
+        </div>
+
+        {/* Acoustic Room Simulator & DJ Deck Bar */}
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "12px",
+            marginBottom: "8px",
+            padding: "6px 14px",
+            borderRadius: "999px",
+            background: "rgba(255, 255, 255, 0.06)",
+            border: "1px solid rgba(255, 255, 255, 0.12)",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+            {ROOM_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => setRoomPreset(preset.id)}
+                style={{
+                  padding: "4px 10px",
+                  borderRadius: "999px",
+                  border: "none",
+                  background: roomPreset === preset.id ? "#bf5af2" : "rgba(255,255,255,0.08)",
+                  color: "#ffffff",
+                  fontSize: "10px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "10px", color: "#d1d1d6" }}>
+            <span>Pitch {pitchPercent > 0 ? `+${pitchPercent}%` : `${pitchPercent}%`}</span>
+            <input
+              type="range"
+              min={-8}
+              max={8}
+              step={0.5}
+              value={pitchPercent}
+              onChange={(e) => setPitchPercent(parseFloat(e.target.value))}
+              style={{ width: "76px", accentColor: "#bf5af2", cursor: "pointer" }}
+              title="DJ Deck Pitch Control (±8%)"
+            />
+            <button
+              type="button"
+              onClick={handleCue}
+              style={{
+                padding: "3px 8px",
+                borderRadius: "6px",
+                border: "1px solid rgba(255,255,255,0.2)",
+                background: cuePointSec !== null ? "rgba(48,209,88,0.25)" : "rgba(255,255,255,0.08)",
+                color: "#ffffff",
+                fontSize: "10px",
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+              title="Imposta o salta al Cue Point (Trascina file audio locale sul deck)"
+            >
+              CUE
+            </button>
           </div>
         </div>
 

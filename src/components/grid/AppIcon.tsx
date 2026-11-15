@@ -109,7 +109,9 @@ export const AppIcon: React.FC<AppIconProps> = memo(
             backdropFilter: disableGlassOnIconsForGpu ? 'none' : 'blur(12px)',
             WebkitBackdropFilter: disableGlassOnIconsForGpu ? 'none' : 'blur(12px)',
           }}
-          className="flex items-center justify-center rounded-2xl border border-white/25 shadow-lg shadow-black/20 select-none overflow-hidden transition-all"
+          className={`flex items-center justify-center rounded-2xl border border-white/25 shadow-lg shadow-black/20 select-none overflow-hidden transition-all ${
+            disableGlassOnIconsForGpu ? '' : 'lm-liquid-specular'
+          }`}
         >
           {imageElement}
         </div>

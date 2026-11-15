@@ -18,6 +18,7 @@ import WorkflowIcon from '@/components/spaces/WorkflowIcon';
 import MusicWidget from '@/components/widgets/MusicWidget';
 import WeatherWidget from '@/components/widgets/WeatherWidget';
 import HardwareWidget from '@/components/widgets/SystemWidgets/HardwareWidget';
+import DaemonTelemetryWidget from '@/components/widgets/SystemWidgets/DaemonTelemetryWidget';
 import ClockWidget from '@/components/widgets/SystemWidgets/ClockWidget';
 import CalendarWidget from '@/components/widgets/SystemWidgets/CalendarWidget';
 import PixelPetWidget from '@/components/widgets/PixelPetWidget';
@@ -350,6 +351,8 @@ export const GridCell: React.FC<GridCellProps> = memo(
               <CalendarWidget widget={widget} size={widget.size} />
             ) : widget.type === 'pixelpet' || widget.type === 'animations' ? (
               <PixelPetWidget widget={widget} size={widget.size} />
+            ) : widget.type === 'daemon_telemetry' ? (
+              <DaemonTelemetryWidget widget={widget} size={widget.size} />
             ) : null}
           </div>
         ) : placement && (app || folder || workflow) ? (

@@ -142,6 +142,17 @@ body {
   -webkit-corner-smoothing: 60%;
 }
 
+/* Shader ottico Liquid Glass a 120 FPS con compositing GPU dedicato */
+.lm-liquid-specular {
+  transform: translate3d(0, 0, 0);
+  will-change: transform, filter;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 10px 26px rgba(0, 0, 0, 0.32);
+  transition: transform 0.22s var(--ease-apple-spring);
+}
+
 .lm-icon-label {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75), 0 0 8px rgba(0, 0, 0, 0.45);
 }

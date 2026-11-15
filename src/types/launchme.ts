@@ -86,7 +86,8 @@ export type WidgetType =
   | 'gif'
   | 'animations'
   | 'affirmation'
-  | 'pixelpet';
+  | 'pixelpet'
+  | 'daemon_telemetry';
 
 export type MusicWidgetStyle = 'minimal' | 'full_cover' | 'vinyl';
 

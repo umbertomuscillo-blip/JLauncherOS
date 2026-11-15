@@ -247,3 +247,15 @@ async def test_router_new_voice_and_collaboration_rpc():
     assert res_bv["result"]["source"] == "vad_mic"
     assert res_bv["result"]["state"] == "listening"
 
+    # 5. system.openLiveTreemap
+    req_treemap = json.dumps({
+        "jsonrpc": "2.0",
+        "id": 15,
+        "method": "system.openLiveTreemap",
+        "params": {"open_browser": False}
+    })
+    res_tm_str, _ = await router.dispatch(req_treemap, is_authenticated=True)
+    res_tm = json.loads(res_tm_str)
+    assert res_tm["result"]["status"] == "ok"
+    assert res_tm["result"]["agents_count"] == 5
+

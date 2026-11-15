@@ -27,6 +27,7 @@ from modules.system_apps import app_scanner
 from modules.weather import weather_service
 from core.agent_org import AgentRole, agent_orchestrator
 from modules.social_ingest.reel_harvester import reel_harvester
+from modules.treemap_viewer.live_treemap import open_live_treemap
 from modules.whatsapp_wz.wz_connector import WZButtonAction, wz_connector
 
 logger = logging.getLogger("jlauncheros.router")
@@ -336,6 +337,12 @@ class VoiceBargeInParams(BaseModel):
     """Parametri per voice.bargeIn."""
 
     source: Literal["keyboard", "vad_mic"] = "keyboard"
+
+
+class OpenLiveTreemapParams(BaseModel):
+    """Parametri per system.openLiveTreemap."""
+
+    open_browser: bool = True
 
 
 class IPCRouter:
@@ -960,6 +967,20 @@ class IPCRouter:
 
                 preview = await app_scanner.get_uninstall_preview_async(u_params.app_path)
                 res = JsonRpcResponse(id=request.id, result=preview)
+                return res.model_dump_json(), False
+
+            elif request.method == "system.openLiveTreemap":
+                try:
+                    t_params = OpenLiveTreemapParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                treemap_res = open_live_treemap(open_browser=t_params.open_browser)
+                res = JsonRpcResponse(id=request.id, result=treemap_res)
                 return res.model_dump_json(), False
 
             # --- AGENT ORG (PAPERCLIP ARCHITECTURE) ---

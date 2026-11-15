@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Edit3,
   FolderPlus,
+  GitBranch,
   Layers,
   LayoutGrid,
   Palette,
@@ -12,6 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useLauncherDispatch, useLauncherState } from '@/context/LauncherStateContext';
+import { useIPCBridge } from '@/context/IPCBridgeContext';
 import { setLauncherVisibility } from '@/services/tauriBridge';
 import UniversalSearchBar from '@/components/search/UniversalSearchBar';
 
@@ -26,6 +28,7 @@ import UniversalSearchBar from '@/components/search/UniversalSearchBar';
  */
 export const LauncherTopBar: React.FC = () => {
   const dispatch = useLauncherDispatch();
+  const { call } = useIPCBridge();
   const { editMode, theme, lastNotice, persistError, spaces, activeSpaceId } = useLauncherState();
 
   const activeSpace = spaces.find((s) => s.id === activeSpaceId);
@@ -85,6 +88,21 @@ export const LauncherTopBar: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              call('system.openLiveTreemap', { open_browser: true }).catch((err) =>
+                console.error('[LauncherTopBar] openLiveTreemap fallito:', err),
+              );
+            }}
+            aria-label="Apri Treemap Live"
+            className={`${pillBase} lm-pill`}
+            title="Treemap Architetturale Live nel Browser (Ramo 1.3.E)"
+          >
+            <GitBranch size={13} className="opacity-70 text-emerald-300" />
+            <span>Treemap</span>
+          </button>
+
           <button
             type="button"
             onClick={() => dispatch({ type: 'SET_IDEA_VAULT_MODAL_OPEN', open: true })}
