@@ -1,0 +1,226 @@
+"""Reel & TikTok Harvester per estrazione idee e transcript M4.
+
+Gestisce l'ingestione di video brevi da link web o da file di esportazione utente,
+estraendo transcript, idee di UI e archiviando le schede nel vault locale persistente.
+"""
+
+import asyncio
+import datetime
+import hashlib
+import json
+import logging
+import os
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any, Dict, List, Literal, Optional, Union
+from pydantic import BaseModel, Field
+
+logger = logging.getLogger("jlauncheros.reel_harvester")
+
+
+class IdeaCard(BaseModel):
+    """Scheda strutturata di un'idea estratta da un Reel o TikTok."""
+
+    id: str = Field(default_factory=lambda: hashlib.sha256(str(datetime.datetime.now().timestamp()).encode()).hexdigest()[:12])
+    source_url: Optional[str] = None
+    platform: Literal["tiktok", "instagram", "youtube_shorts", "local_file", "unknown"] = "unknown"
+    title: str = "Nuova Idea Reel"
+    author: Optional[str] = None
+    description: Optional[str] = None
+    transcript: Optional[str] = None
+    extracted_ideas: List[str] = Field(default_factory=list)
+    target_subsystem: Literal["JLauncherOS_Frontend", "JLauncherOS_Tauri", "JARVIS_Backend", "Notch_UI", "Prompterrr"] = "Notch_UI"
+    complexity: Literal["S", "M", "L"] = "M"
+    keyframe_paths: List[str] = Field(default_factory=list)
+    created_at: str = Field(default_factory=lambda: datetime.datetime.now(datetime.timezone.utc).isoformat())
+
+
+class ReelHarvester:
+    """Motore di raccolta e analisi video brevi per Apple Silicon M4."""
+
+    def __init__(self, vault_dir: Optional[Path] = None) -> None:
+        if vault_dir:
+            self.vault_dir = vault_dir
+        else:
+            app_support = Path.home() / "Library" / "Application Support" / "com.jarvis.jlauncheros" / "idea_vault"
+            self.vault_dir = app_support
+        self.vault_dir.mkdir(parents=True, exist_ok=True)
+        self.index_file = self.vault_dir / "ideas_index.json"
+        self._ensure_index()
+
+    def _ensure_index(self) -> None:
+        if not self.index_file.exists():
+            try:
+                with open(self.index_file, "w", encoding="utf-8") as f:
+                    json.dump([], f)
+            except Exception as e:
+                logger.error(f"[reel_harvester] Impossibile inizializzare index_file: {e}", exc_info=True)
+
+    def _detect_platform(self, url: str) -> Literal["tiktok", "instagram", "youtube_shorts", "local_file", "unknown"]:
+        u = url.lower()
+        if "tiktok.com" in u:
+            return "tiktok"
+        if "instagram.com" in u or "instagr.am" in u:
+            return "instagram"
+        if "youtube.com/shorts" in u or "youtu.be" in u:
+            return "youtube_shorts"
+        if os.path.exists(url):
+            return "local_file"
+        return "unknown"
+
+    async def ingest_url(self, url: str, cookies_browser: Optional[str] = None) -> IdeaCard:
+        """Scarica metadati e crea una scheda idea per un URL social."""
+        platform = self._detect_platform(url)
+        card_id = hashlib.sha256(url.encode()).hexdigest()[:12]
+        title = f"Reel da {platform.capitalize()}"
+        description = f"Video raccolto da {url}"
+        author = "Autore sconosciuto"
+        extracted_ideas: List[str] = []
+
+        # Tentativo estrazione metadati leggeri tramite yt-dlp se presente
+        ytdlp_bin = shutil.which("yt-dlp")
+        if ytdlp_bin:
+            cmd = [ytdlp_bin, "--dump-single-json", "--no-warnings", "--skip-download", url]
+            if cookies_browser:
+                cmd.extend(["--cookies-from-browser", cookies_browser])
+
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    *cmd,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                )
+                stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=12.0)
+                if proc.returncode == 0 and stdout:
+                    meta = json.loads(stdout.decode("utf-8", errors="ignore"))
+                    title = meta.get("title") or title
+                    description = meta.get("description") or description
+                    author = meta.get("uploader") or meta.get("channel") or author
+            except Exception as ex:
+                logger.warning(f"[reel_harvester] yt-dlp fallito o timeout per {url}: {ex}")
+
+        # Sintesi locale euristica per identificare il target
+        text_lower = f"{title} {description}".lower()
+        target: Literal["JLauncherOS_Frontend", "JLauncherOS_Tauri", "JARVIS_Backend", "Notch_UI", "Prompterrr"] = "Notch_UI"
+        if any(k in text_lower for k in ["launcher", "grid", "icon", "widget", "dock"]):
+            target = "JLauncherOS_Frontend"
+        elif any(k in text_lower for k in ["backend", "python", "ai", "llm", "daemon", "server"]):
+            target = "JARVIS_Backend"
+        elif any(k in text_lower for k in ["prompt", "chat", "rag"]):
+            target = "Prompterrr"
+
+        extracted_ideas.append(f"Feature ispirata a {platform}: {title}")
+
+        card = IdeaCard(
+            id=card_id,
+            source_url=url,
+            platform=platform,
+            title=title[:100],
+            author=author,
+            description=description[:300],
+            extracted_ideas=extracted_ideas,
+            target_subsystem=target,
+            complexity="M",
+        )
+
+        self._save_card(card)
+        return card
+
+    def ingest_export_json(self, json_data: Union[str, dict, list]) -> List[IdeaCard]:
+        """Importa una lista di video salvati da un export ufficiale TikTok/Instagram."""
+        parsed_items: list = []
+        if isinstance(json_data, str):
+            try:
+                loaded = json.loads(json_data)
+                parsed_items = loaded if isinstance(loaded, list) else [loaded]
+            except Exception as e:
+                logger.error(f"[reel_harvester] Errore parsing JSON: {e}", exc_info=True)
+                return []
+        elif isinstance(json_data, list):
+            parsed_items = json_data
+        elif isinstance(json_data, dict):
+            # Cerca array comuni come 'Favorite Videos', 'saved_posts', 'items'
+            for key in ["Favorite Videos", "FavoriteVideoList", "saved_posts", "items"]:
+                if key in json_data and isinstance(json_data[key], list):
+                    parsed_items = json_data[key]
+                    break
+            if not parsed_items:
+                parsed_items = [json_data]
+
+        cards: List[IdeaCard] = []
+        for item in parsed_items:
+            if isinstance(item, str) and item.startswith("http"):
+                url = item
+                card = IdeaCard(
+                    source_url=url,
+                    platform=self._detect_platform(url),
+                    title=f"Video Salvato {self._detect_platform(url)}",
+                    extracted_ideas=["Idea estratta da export batch"],
+                )
+                self._save_card(card)
+                cards.append(card)
+            elif isinstance(item, dict):
+                url = item.get("Link") or item.get("link") or item.get("url") or item.get("source_url")
+                title = item.get("Title") or item.get("title") or item.get("caption") or "Video Salvato"
+                author = item.get("Author") or item.get("author") or item.get("uploader")
+                if url:
+                    card = IdeaCard(
+                        source_url=url,
+                        platform=self._detect_platform(url),
+                        title=str(title)[:100],
+                        author=author,
+                        extracted_ideas=["Idea estratta da archivio preferiti"],
+                    )
+                    self._save_card(card)
+                    cards.append(card)
+
+        logger.info(f"[reel_harvester] Importate con successo {len(cards)} schede idea da export batch.")
+        return cards
+
+    def _save_card(self, card: IdeaCard) -> None:
+        """Salva o aggiorna una scheda idea nel file JSON persistente."""
+        try:
+            cards = self.list_ideas()
+            # Sostituisci se esistente o aggiungi
+            existing_idx = next((i for i, c in enumerate(cards) if c.id == card.id), None)
+            if existing_idx is not None:
+                cards[existing_idx] = card
+            else:
+                cards.insert(0, card)
+
+            with open(self.index_file, "w", encoding="utf-8") as f:
+                json.dump([c.model_dump() for c in cards], f, indent=2, ensure_ascii=False)
+        except Exception as e:
+            logger.error(f"[reel_harvester] Errore salvataggio card {card.id}: {e}", exc_info=True)
+
+    def list_ideas(self) -> List[IdeaCard]:
+        """Restituisce tutte le idee salvate nel vault locale."""
+        if not self.index_file.exists():
+            return []
+        try:
+            with open(self.index_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return [IdeaCard.model_validate(item) for item in data]
+        except Exception as e:
+            logger.error(f"[reel_harvester] Errore lettura index_file: {e}", exc_info=True)
+            return []
+
+    def export_markdown_report(self) -> str:
+        """Genera un sommario Markdown leggibile delle idee catalogate."""
+        ideas = self.list_ideas()
+        lines = [
+            "# 💡 Vault Idee Reel & TikTok per JLauncherOS e JARVIS",
+            f"**Totale Idee Catalogate:** {len(ideas)} | **Aggiornamento:** {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}",
+            "",
+            "| ID | Piattaforma | Titolo / Concetto | Sottosistema Target | Complessità | Link Fonte |",
+            "| :--- | :--- | :--- | :--- | :--- | :--- |",
+        ]
+        for idea in ideas:
+            src = f"[Link]({idea.source_url})" if idea.source_url else "N.A."
+            lines.append(f"| `{idea.id}` | **{idea.platform.upper()}** | {idea.title} | `{idea.target_subsystem}` | {idea.complexity} | {src} |")
+        return "\n".join(lines)
+
+
+# Singleton del harvester
+reel_harvester = ReelHarvester()

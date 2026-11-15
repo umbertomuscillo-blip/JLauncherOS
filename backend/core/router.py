@@ -25,6 +25,9 @@ from modules.shelf import shelf_manager
 from modules.spaces import spaces_manager
 from modules.system_apps import app_scanner
 from modules.weather import weather_service
+from core.agent_org import AgentRole, agent_orchestrator
+from modules.social_ingest.reel_harvester import reel_harvester
+from modules.whatsapp_wz.wz_connector import WZButtonAction, wz_connector
 
 logger = logging.getLogger("jlauncheros.router")
 
@@ -218,6 +221,49 @@ class SystemUninstallPreviewParams(BaseModel):
     app_path: str
 
 
+class AgentDispatchParams(BaseModel):
+    """Parametri per agent.dispatchTask."""
+
+    prompt: str
+    target_role: Optional[str] = None
+    budget_tokens: Optional[int] = None
+
+
+class AgentTicketParams(BaseModel):
+    """Parametri per agent.executeTicket / agent.getTicket."""
+
+    task_id: str
+
+
+class SocialIngestUrlParams(BaseModel):
+    """Parametri per social.ingestUrl."""
+
+    url: str
+    cookies_browser: Optional[str] = None
+
+
+class SocialExportJsonParams(BaseModel):
+    """Parametri per social.ingestExportJson."""
+
+    json_data: Union[str, Dict[str, Any], List[Any]]
+
+
+class WzSendTextParams(BaseModel):
+    """Parametri per wz.sendText."""
+
+    to: str
+    text: str
+
+
+class WzSendButtonsParams(BaseModel):
+    """Parametri per wz.sendButtons."""
+
+    to: str
+    body: str
+    buttons: List[Dict[str, str]]
+    header: Optional[str] = None
+
+
 class IPCRouter:
     """Router centrale per il dispatch e l'autenticazione dei messaggi JSON-RPC 2.0."""
 
@@ -231,6 +277,7 @@ class IPCRouter:
         """Imposta il callback per il push broadcast su WebSocket verso tutti i client autenticati."""
         self._broadcaster = broadcaster
         voice_engine.set_broadcaster(broadcaster)
+        agent_orchestrator.set_event_emitter(self._emit_event)
 
     async def _emit_event(self, method: str, params: Dict[str, Any]) -> None:
         """Invia un evento push asincrono tramite il broadcaster registrato."""
@@ -825,6 +872,143 @@ class IPCRouter:
 
                 preview = await app_scanner.get_uninstall_preview_async(u_params.app_path)
                 res = JsonRpcResponse(id=request.id, result=preview)
+                return res.model_dump_json(), False
+
+            # --- AGENT ORG (PAPERCLIP ARCHITECTURE) ---
+            elif request.method == "agent.getOrgChart":
+                chart = agent_orchestrator.get_org_chart()
+                res = JsonRpcResponse(id=request.id, result=chart)
+                return res.model_dump_json(), False
+
+            elif request.method == "agent.dispatchTask":
+                try:
+                    p = AgentDispatchParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                target_role = AgentRole(p.target_role) if p.target_role else None
+                ticket = await agent_orchestrator.dispatch(
+                    prompt=p.prompt,
+                    target_role=target_role,
+                    budget_tokens=p.budget_tokens,
+                )
+                res = JsonRpcResponse(id=request.id, result=ticket.model_dump())
+                return res.model_dump_json(), False
+
+            elif request.method == "agent.executeTicket":
+                try:
+                    p = AgentTicketParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                ticket = await agent_orchestrator.execute_ticket(p.task_id)
+                res = JsonRpcResponse(id=request.id, result=ticket.model_dump())
+                return res.model_dump_json(), False
+
+            elif request.method == "agent.listTickets":
+                tickets = agent_orchestrator.list_tickets()
+                res = JsonRpcResponse(id=request.id, result=tickets)
+                return res.model_dump_json(), False
+
+            elif request.method == "agent.getTicket":
+                try:
+                    p = AgentTicketParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                t = agent_orchestrator.get_ticket(p.task_id)
+                res = JsonRpcResponse(id=request.id, result=t)
+                return res.model_dump_json(), False
+
+            # --- SOCIAL INGEST (REELS & TIKTOK HARVESTER) ---
+            elif request.method == "social.ingestUrl":
+                try:
+                    p = SocialIngestUrlParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                card = await reel_harvester.ingest_url(p.url, cookies_browser=p.cookies_browser)
+                res = JsonRpcResponse(id=request.id, result=card.model_dump())
+                return res.model_dump_json(), False
+
+            elif request.method == "social.listIdeas":
+                ideas = reel_harvester.list_ideas()
+                res = JsonRpcResponse(id=request.id, result=[i.model_dump() for i in ideas])
+                return res.model_dump_json(), False
+
+            elif request.method == "social.exportReport":
+                report = reel_harvester.export_markdown_report()
+                res = JsonRpcResponse(id=request.id, result={"report": report})
+                return res.model_dump_json(), False
+
+            elif request.method == "social.ingestExportJson":
+                try:
+                    p = SocialExportJsonParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                cards = reel_harvester.ingest_export_json(p.json_data)
+                res = JsonRpcResponse(id=request.id, result=[c.model_dump() for c in cards])
+                return res.model_dump_json(), False
+
+            # --- WHATSAPP BUSINESS (WZ CONNECTOR) ---
+            elif request.method == "wz.sendText":
+                try:
+                    p = WzSendTextParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                out = await wz_connector.send_text(to=p.to, text=p.text)
+                res = JsonRpcResponse(id=request.id, result=out)
+                return res.model_dump_json(), False
+
+            elif request.method == "wz.sendButtons":
+                try:
+                    p = WzSendButtonsParams.model_validate(request.params or {})
+                except ValidationError as exc:
+                    err_resp = JsonRpcErrorResponse(
+                        id=request.id,
+                        error=JsonRpcError(code=INVALID_PARAMS, message=f"Invalid params: {exc}"),
+                    )
+                    return err_resp.model_dump_json(), False
+
+                btn_objects = [WZButtonAction(id=b.get("id", "btn"), title=b.get("title", "Opzione")) for b in p.buttons]
+                out = await wz_connector.send_interactive_buttons(
+                    to=p.to,
+                    body=p.body,
+                    buttons=btn_objects,
+                    header=p.header,
+                )
+                res = JsonRpcResponse(id=request.id, result=out)
+                return res.model_dump_json(), False
+
+            elif request.method == "wz.getOutboundQueue":
+                q = wz_connector.get_outbound_queue()
+                res = JsonRpcResponse(id=request.id, result=q)
                 return res.model_dump_json(), False
 
             else:
