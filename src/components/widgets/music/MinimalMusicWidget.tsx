@@ -76,41 +76,58 @@ export const MinimalMusicWidget: FC<MinimalMusicWidgetProps> = ({
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/20 pointer-events-none" />
 
-      {/* Main horizontal content */}
+      {/* Main header: cover + full-width track & artist */}
       <div className="relative z-10 flex items-center gap-3 w-full">
         {/* Cover thumbnail */}
-        <div className="relative w-12 h-12 rounded-xl overflow-hidden bg-neutral-800/80 border border-white/10 shrink-0 shadow-md">
+        <div className="relative w-11 h-11 rounded-xl overflow-hidden bg-neutral-800/80 border border-white/15 shrink-0 shadow-md">
           {track?.artworkUrl ? (
             <img src={track.artworkUrl} alt={track.album} className="w-full h-full object-cover" />
           ) : (
             <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-indigo-600 to-purple-800 text-white/80">
-              <Music2 size={20} />
+              <Music2 size={18} />
             </div>
           )}
         </div>
 
         {/* Track & Artist Info */}
         <div className="flex-1 min-w-0 flex flex-col justify-center">
-          <p className="text-sm font-semibold truncate text-white drop-shadow-sm">
+          <p className="text-[13px] font-semibold leading-snug truncate text-white drop-shadow-sm">
             {track?.title || 'Inattivo'}
           </p>
-          <p className="text-xs text-white/70 truncate drop-shadow-xs">
+          <p className="text-[11px] leading-snug text-white/70 truncate drop-shadow-xs">
             {track?.artist ? `${track.artist} — ${track.album}` : 'Nessun player attivo'}
           </p>
         </div>
+      </div>
 
-        {/* Controls */}
-        <div className="flex items-center gap-1 shrink-0">
+      {/* Bottom row: progress timeline + compact playback controls */}
+      <div className="relative z-10 w-full mt-2 flex items-center gap-2.5">
+        <div className="flex-1 min-w-0 flex flex-col gap-1">
+          <div className="w-full h-1 bg-white/15 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-white/85 rounded-full transition-all duration-300"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+          {size !== '2x1' && (
+            <div className="flex justify-between text-[10px] text-white/50 font-mono">
+              <span>{formatTime(track?.positionSecs || 0)}</span>
+              <span>{formatTime(track?.durationSecs || 0)}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-0.5 shrink-0">
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               onPrevious();
             }}
-            className="p-1.5 rounded-xl text-white/70 hover:text-white hover:bg-white/15 transition-all active:scale-95 cursor-pointer"
+            className="p-1.5 rounded-lg text-white/75 hover:text-white hover:bg-white/15 transition-all active:scale-95 cursor-pointer"
             title="Precedente"
           >
-            <SkipBack size={15} />
+            <SkipBack size={14} />
           </button>
           <button
             type="button"
@@ -118,10 +135,10 @@ export const MinimalMusicWidget: FC<MinimalMusicWidgetProps> = ({
               e.stopPropagation();
               onPlayPause();
             }}
-            className="p-2 rounded-xl bg-white/20 hover:bg-white/30 text-white shadow-md backdrop-blur-md transition-all active:scale-95 cursor-pointer"
+            className="p-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white shadow-sm backdrop-blur-md transition-all active:scale-95 cursor-pointer"
             title={isPlaying ? 'Pausa' : 'Riproduci'}
           >
-            {isPlaying ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" className="translate-x-0.5" />}
+            {isPlaying ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" className="translate-x-0.5" />}
           </button>
           <button
             type="button"
@@ -129,28 +146,12 @@ export const MinimalMusicWidget: FC<MinimalMusicWidgetProps> = ({
               e.stopPropagation();
               onNext();
             }}
-            className="p-1.5 rounded-xl text-white/70 hover:text-white hover:bg-white/15 transition-all active:scale-95 cursor-pointer"
+            className="p-1.5 rounded-lg text-white/75 hover:text-white hover:bg-white/15 transition-all active:scale-95 cursor-pointer"
             title="Successiva"
           >
-            <SkipForward size={15} />
+            <SkipForward size={14} />
           </button>
         </div>
-      </div>
-
-      {/* Progress timeline bar */}
-      <div className="relative z-10 w-full mt-2 flex flex-col gap-1">
-        <div className="w-full h-1 bg-white/15 rounded-full overflow-hidden">
-          <div
-            className="h-full bg-gradient-to-r from-blue-400 to-indigo-400 rounded-full transition-all duration-300"
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
-        {size !== '2x1' && (
-          <div className="flex justify-between text-[10px] text-white/50 font-mono">
-            <span>{formatTime(track?.positionSecs || 0)}</span>
-            <span>{formatTime(track?.durationSecs || 0)}</span>
-          </div>
-        )}
       </div>
     </div>
   );

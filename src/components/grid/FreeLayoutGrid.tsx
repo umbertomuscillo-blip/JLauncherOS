@@ -186,7 +186,7 @@ export const FreeLayoutGrid: FC<FreeLayoutGridProps> = ({
             gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))`,
             gridTemplateRows: `repeat(${grid.rows}, minmax(0, 1fr))`,
           }}
-          className="w-full h-full max-h-[75vh] gap-3 p-4 select-none touch-none pendulum-container"
+          className="mx-auto w-full max-w-6xl h-full max-h-full gap-3 py-2 select-none touch-none pendulum-container"
         >
           {cells}
         </motion.div>

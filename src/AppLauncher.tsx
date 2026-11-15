@@ -344,7 +344,7 @@ const AppLauncher: FC = () => {
       <LauncherTopBar />
 
       {/* Contenuto principale: Categorie o Griglia Free-Layout */}
-      <main className="flex-1 flex flex-col items-center justify-center relative w-full overflow-hidden px-6">
+      <main className="min-h-0 flex-1 flex flex-col items-center justify-center relative w-full overflow-hidden px-6">
         {isCategoriesView ? (
           <CategoriesView />
         ) : (
@@ -353,7 +353,7 @@ const AppLauncher: FC = () => {
       </main>
 
       {/* Barra inferiore: Switcher di pagina paginato */}
-      <footer className="flex justify-center items-center pb-6 z-20">
+      <footer className="shrink-0 flex justify-center items-center pb-5 pt-2 z-20">
         <PageSwitcher totalPages={totalGridPages} />
       </footer>
 

@@ -535,7 +535,7 @@ export const GridCell: React.FC<GridCellProps> = memo(
             )}
 
             {!hideAppTitles && (
-              <span className="text-xs text-white/90 font-medium text-center truncate max-w-[90px] drop-shadow-md">
+              <span className="text-xs text-white/90 font-medium text-center line-clamp-2 leading-tight max-w-[96px] drop-shadow-md">
                 {itemTitle}
               </span>
             )}

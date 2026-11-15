@@ -65,8 +65,12 @@ export const AppIcon: React.FC<AppIconProps> = memo(
       const bgColor = stringToColor(id);
       return (
         <div
-          style={{ width: sizePx, height: sizePx, backgroundColor: bgColor }}
-          className="flex select-none items-center justify-center rounded-[22%] border border-white/15 text-2xl font-bold text-white/85"
+          style={{
+            width: sizePx,
+            height: sizePx,
+            backgroundImage: `linear-gradient(155deg, ${bgColor}, color-mix(in srgb, ${bgColor} 55%, #090b10))`,
+          }}
+          className="flex select-none items-center justify-center rounded-[22%] border border-white/20 text-xl font-semibold tracking-tight text-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_6px_16px_rgba(0,0,0,0.32)] drop-shadow-sm"
           aria-hidden="true"
         >
           {initials}
