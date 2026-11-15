@@ -60,12 +60,12 @@ describe('DynamicNotchOverlay - Step 6 Dynamic Notch Engine', () => {
     it('computes media expanded micro-player dimensions', () => {
       const notchDim = computeNotchDimensions('media-expanded', hardwareNotchMetrics);
       expect(notchDim.width).toBe(440);
-      expect(notchDim.height).toBe(104);
+      expect(notchDim.height).toBe(163.5);
       expect(notchDim.borderRadius).toBe(28);
 
       const extDim = computeNotchDimensions('media-expanded', externalMonitorMetrics);
       expect(extDim.width).toBe(440);
-      expect(extDim.height).toBe(104);
+      expect(extDim.height).toBe(132);
       expect(extDim.borderRadius).toBe(28);
     });
 

@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, WebviewWindow};
 
 pub const LAUNCHER_LABEL: &str = "launcher";
 pub const NOTCH_LABEL: &str = "notch";
@@ -11,7 +11,7 @@ pub const VISIBILITY_EVENT: &str = "launcher://visibility-changed";
 
 const NOTCH_WIDTH: f64 = 520.0;
 const NOTCH_COMPACT_HEIGHT: f64 = 64.0;
-const NOTCH_EXPANDED_HEIGHT: f64 = 170.0;
+const NOTCH_EXPANDED_HEIGHT: f64 = 200.0;
 
 const TOGGLE_COOLDOWN: Duration = Duration::from_millis(200);
 
@@ -187,10 +187,9 @@ pub fn set_launcher_visibility(app: AppHandle, visible: bool) -> Result<(), Stri
 }
 
 #[cfg(target_os = "macos")]
-/// Distanza dal bordo superiore (pt) della finestra Dynamic Island fluttuante su display senza notch.
-/// Il margine visivo di 8px (`pt-2`) è applicato dal layer React, quindi la finestra parte da y = 0.
+/// Distanza di fallback dal bordo superiore (pt) su display senza notch fisico (sotto la Menu Bar).
 #[cfg(target_os = "macos")]
-const FLOATING_ISLAND_TOP_PT: f64 = 0.0;
+const FLOATING_ISLAND_TOP_PT: f64 = 28.0;
 
 static PRIMARY_NOTCH_OFFSET_PT: std::sync::RwLock<Option<f64>> = std::sync::RwLock::new(None);
 
@@ -209,9 +208,16 @@ fn get_primary_notch_offset_pt() -> f64 {
                 // MacBook con Notch hardware: la finestra si incastona nel notch fisico a y = 0
                 0.0
             } else {
-                // Senza notch fisico: Dynamic Island fluttuante a pillola staccata dai bordi (1.2.E).
-                // Il layer frontend applica il margine top di 8px (`pt-2`).
-                FLOATING_ISLAND_TOP_PT
+                // Senza notch fisico: Dynamic Island fluttuante subito sotto la Menu Bar (1.2.E).
+                let frame = screen.frame();
+                let visible = screen.visibleFrame();
+                let menu_bar_pt = (frame.origin.y + frame.size.height)
+                    - (visible.origin.y + visible.size.height);
+                if menu_bar_pt > 0.0 {
+                    menu_bar_pt + 2.0
+                } else {
+                    FLOATING_ISLAND_TOP_PT
+                }
             };
 
             if let Ok(mut guard) = PRIMARY_NOTCH_OFFSET_PT.write() {
@@ -239,9 +245,9 @@ fn get_primary_notch_offset_pt() -> f64 {
 pub fn position_notch_on_primary_monitor(app: &AppHandle) -> Result<(), String> {
     let window = get_window(app, NOTCH_LABEL)?;
     let monitor = primary_mac_monitor(app)?;
-    let size: PhysicalSize<u32> = window.outer_size().map_err(fail("outer_size notch"))?;
     let (mp, ms) = (monitor.position(), monitor.size());
-    let x = mp.x + (i32::try_from(ms.width).unwrap_or(0) - i32::try_from(size.width).unwrap_or(0)) / 2;
+    let width_px = (NOTCH_WIDTH * monitor.scale_factor()).round() as i32;
+    let x = mp.x + (i32::try_from(ms.width).unwrap_or(0) - width_px) / 2;
     let offset_pt = get_primary_notch_offset_pt();
     let offset_px = (offset_pt * monitor.scale_factor()).round() as i32;
     let y = mp.y + offset_px;

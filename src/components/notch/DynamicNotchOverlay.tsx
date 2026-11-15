@@ -62,33 +62,35 @@ export function computeNotchDimensions(
         height: Math.max(notchMetrics.notchHeight, 44),
         borderRadius: 24,
       };
-    case 'media-expanded':
+    case 'media-expanded': {
+      const notchPad = hasNotch ? Math.max(notchMetrics.notchHeight - 6, 26) : 0;
       if (activeTab === 'shelf') {
         return {
           width: 500,
-          height: 120,
+          height: 142 + notchPad,
           borderRadius: 28,
         };
       }
       if (activeTab === 'timer') {
         return {
           width: 480,
-          height: 120,
+          height: 142 + notchPad,
           borderRadius: 28,
         };
       }
       if (activeTab === 'colors') {
         return {
           width: 460,
-          height: 110,
+          height: 132 + notchPad,
           borderRadius: 28,
         };
       }
       return {
         width: 440,
-        height: 104,
+        height: 132 + notchPad,
         borderRadius: 28,
       };
+    }
     case 'media':
       return {
         width: 390,
@@ -577,7 +579,10 @@ export const DynamicNotchOverlay: React.FC = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 4 }}
               transition={{ duration: 0.22 }}
-              className="flex flex-col justify-between w-full h-full px-3 pt-1.5 pb-2 gap-1"
+              style={{
+                paddingTop: hasNotch ? `${Math.max(notchMetrics.notchHeight - 4, 28)}px` : '8px',
+              }}
+              className="flex flex-col justify-between w-full h-full px-3.5 pb-3 gap-1"
             >
               {/* Header Tab Bar di Navigazione Rapida */}
               <div className="flex items-center justify-between w-full px-1 border-b border-white/10 pb-1">
