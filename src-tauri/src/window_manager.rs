@@ -187,6 +187,11 @@ pub fn set_launcher_visibility(app: AppHandle, visible: bool) -> Result<(), Stri
 }
 
 #[cfg(target_os = "macos")]
+/// Distanza dal bordo superiore (pt) della finestra Dynamic Island fluttuante su display senza notch.
+/// Il margine visivo di 8px (`pt-2`) è applicato dal layer React, quindi la finestra parte da y = 0.
+#[cfg(target_os = "macos")]
+const FLOATING_ISLAND_TOP_PT: f64 = 0.0;
+
 static PRIMARY_NOTCH_OFFSET_PT: std::sync::RwLock<Option<f64>> = std::sync::RwLock::new(None);
 
 /// Calcola l'offset verticale in punti per il Notch: 0 per Mac con notch hardware,
@@ -204,16 +209,9 @@ fn get_primary_notch_offset_pt() -> f64 {
                 // MacBook con Notch hardware: la finestra si incastona nel notch fisico a y = 0
                 0.0
             } else {
-                // Desktop Mac / monitor esterno senza notch: posizioniamo l'isola sotto la Menu Bar
-                let frame = screen.frame();
-                let visible = screen.visibleFrame();
-                let menu_bar_pt = (frame.origin.y + frame.size.height)
-                    - (visible.origin.y + visible.size.height);
-                if menu_bar_pt > 0.0 {
-                    menu_bar_pt
-                } else {
-                    25.0 // Altezza Menu Bar standard macOS (fallback difensivo)
-                }
+                // Senza notch fisico: Dynamic Island fluttuante a pillola staccata dai bordi (1.2.E).
+                // Il layer frontend applica il margine top di 8px (`pt-2`).
+                FLOATING_ISLAND_TOP_PT
             };
 
             if let Ok(mut guard) = PRIMARY_NOTCH_OFFSET_PT.write() {

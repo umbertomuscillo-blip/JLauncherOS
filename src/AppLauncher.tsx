@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FC } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useVisibilityPause } from '@/context/VisibilityPauseContext';
 import { useLauncherDispatch, useLauncherState } from '@/context/LauncherStateContext';
-import { setLauncherVisibility } from '@/services/tauriBridge';
+import { setLauncherVisibility, onOpenVinylStudio } from '@/services/tauriBridge';
 import { useAppScan } from '@/hooks/useAppScan';
 import { useAmbientTint } from '@/hooks/useAmbientTint';
 import { useTrackpadSwipe } from '@/hooks/useTrackpadSwipe';
@@ -46,6 +46,22 @@ const AppLauncher: FC = () => {
   // Direzione dello slide per animazione Framer Motion: 1 = avanti (verso sinistra), -1 = indietro (verso destra)
   const [pageDirection, setPageDirection] = useState<1 | -1>(1);
   const [isVinylStudioOpen, setIsVinylStudioOpen] = useState(false);
+
+  // Hot Corner (Rust) -> apertura Vinyl Turntable Studio
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    onOpenVinylStudio(() => setIsVinylStudioOpen(true))
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch((err) => console.error('[AppLauncher] onOpenVinylStudio fallito:', err));
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
 
   // Scansione e prefetch automatici coordinati con la visibilità
   useAppScan(isLauncherVisible);

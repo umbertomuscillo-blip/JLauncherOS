@@ -413,7 +413,7 @@ export function createDefaultSpace(
 // ───────────────────── Impostazioni globali ─────────────────────
 
 /** Azione associabile a un angolo attivo dello schermo. */
-export type HotCornerAction = 'none' | 'toggle_launcher';
+export type HotCornerAction = 'none' | 'toggle_launcher' | 'open_vinyl_studio';
 
 export interface HotCornersConfig {
   topLeft: HotCornerAction;

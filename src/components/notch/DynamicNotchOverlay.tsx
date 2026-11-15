@@ -25,13 +25,17 @@ import {
   mediaPreviousTrack,
   setNotchExpanded,
 } from '@/services/tauriBridge';
+import { useIPCBridge } from '@/context/IPCBridgeContext';
+import { onJarvisInvoke, type JarvisInvokeSource } from '@/services/jarvisBridge';
+import { speakJarvis, stopJarvisSpeech } from '@/services/jarvisVoiceEngine';
+import { SubagentAvatars, type SubagentRole, type SubagentStatus } from './SubagentAvatars';
 import { PixelPet } from './PixelPet';
 import { PocketShelf } from './PocketShelf';
 import { PrecisionTimer } from './PrecisionTimer';
 import { ColorSamplingHub } from './ColorSamplingHub';
 import type { MediaTrackInfo, NotchMetrics } from '~types';
 
-export type NotchVisualState = 'alert' | 'media-expanded' | 'media' | 'idle';
+export type NotchVisualState = 'jarvis' | 'alert' | 'media-expanded' | 'media' | 'idle';
 export type NotchTab = 'media' | 'shelf' | 'timer' | 'colors';
 
 /**
@@ -45,6 +49,13 @@ export function computeNotchDimensions(
 ) {
   const hasNotch = notchMetrics.hasNotch;
   switch (visualState) {
+    case 'jarvis':
+      // Canvas HUD (1.1.E): il Notch si espande verso il basso per ospitare la risposta di JARVIS.
+      return {
+        width: 500,
+        height: 160,
+        borderRadius: 28,
+      };
     case 'alert':
       return {
         width: 360,
@@ -109,9 +120,36 @@ export function isPointerInNotchZone(
   return pointerY <= notchMaxY && Math.abs(pointerX - screenCenterX) <= notchHalfWidth;
 }
 
+interface JarvisCard {
+  prompt: string;
+  answer: string;
+  status: 'thinking' | 'done' | 'error';
+  source: JarvisInvokeSource;
+}
+
+interface TicketResultPayload {
+  task_id?: string;
+  assigned_to?: string;
+  result?: Record<string, unknown> | null;
+  error?: string | null;
+}
+
+function summarizeTicket(t: TicketResultPayload): string {
+  const r = t.result ?? {};
+  const status = typeof r.status === 'string' ? r.status : 'completed';
+  const msg = typeof r.message === 'string' ? ` — ${r.message}` : '';
+  return `${t.assigned_to ?? 'JARVIS'}: ${status}${msg}`;
+}
+
 export const DynamicNotchOverlay: React.FC = () => {
   const { notchMetrics, lastNotice } = useLauncherState();
   const { isAnimationPaused } = useVisibilityPause();
+  const { call, subscribe, isAuthenticated } = useIPCBridge();
+
+  const [jarvisCard, setJarvisCard] = useState<JarvisCard | null>(null);
+  const [showTranscript, setShowTranscript] = useState(true);
+  const [transcript, setTranscript] = useState('');
+  const [agentStatuses, setAgentStatuses] = useState<Partial<Record<SubagentRole, SubagentStatus>>>({});
 
   const [mediaInfo, setMediaInfo] = useState<MediaTrackInfo | null>(null);
   const [activeAlert, setActiveAlert] = useState<string | null>(null);
@@ -120,9 +158,81 @@ export const DynamicNotchOverlay: React.FC = () => {
 
   const alertTimerRef = useRef<number | null>(null);
 
-  // Gestione tastiera: chiudi espansione su Escape
+  const closeJarvis = useCallback((source: 'keyboard' | 'vad_mic' = 'keyboard') => {
+    stopJarvisSpeech(source);
+    if (isAuthenticated) {
+      call('voice.bargeIn', { source }).catch((err) =>
+        console.error('[DynamicNotch] voice.bargeIn fallito:', err),
+      );
+    }
+    setJarvisCard(null);
+    setTranscript('');
+  }, [call, isAuthenticated]);
+
+  // Invocazione JARVIS (⇧J dal Launcher o voce): dispatch + esecuzione ticket sul subagente
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    onJarvisInvoke((p) => {
+      setJarvisCard({ prompt: p.prompt, answer: '', status: 'thinking', source: p.source });
+      void (async () => {
+        try {
+          const dispatched = await call<TicketResultPayload>('agent.dispatchTask', { prompt: p.prompt });
+          const executed = await call<TicketResultPayload>('agent.executeTicket', {
+            task_id: dispatched.result.task_id,
+          });
+          const text = executed.result.error ? `Errore: ${executed.result.error}` : summarizeTicket(executed.result);
+          setJarvisCard((prev) => (prev ? { ...prev, answer: text, status: 'done' } : prev));
+          if (p.source === 'voice') {
+            void speakJarvis(text);
+          }
+        } catch (err) {
+          console.error('[DynamicNotch] invocazione JARVIS fallita:', err);
+          setJarvisCard((prev) =>
+            prev ? { ...prev, answer: 'JARVIS non raggiungibile (daemon :8765).', status: 'error' } : prev,
+          );
+        }
+      })();
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch((err) => console.error('[DynamicNotch] onJarvisInvoke fallito:', err));
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [call]);
+
+  // Eventi push: stato subagenti (avatar) e trascrizione vocale live
+  useEffect(() => {
+    const setStatus = (t: TicketResultPayload, status: SubagentStatus) => {
+      if (!t.assigned_to) return;
+      setAgentStatuses((prev) => ({ ...prev, [t.assigned_to as SubagentRole]: status }));
+    };
+    const offRun = subscribe('event.agent.ticketRunning', (t: TicketResultPayload) => setStatus(t, 'working'));
+    const offDone = subscribe('event.agent.ticketCompleted', (t: TicketResultPayload) =>
+      setStatus(t, t.error ? 'error' : 'idle'),
+    );
+    const offTr = subscribe('event.voice.transcript', (p: { text?: string }) => setTranscript(p.text ?? ''));
+    const offBarge = subscribe('event.voice.bargeIn', () => stopJarvisSpeech('vad_mic'));
+    return () => {
+      offRun();
+      offDone();
+      offTr();
+      offBarge();
+    };
+  }, [subscribe]);
+
+  // Gestione tastiera: Esc/Spazio = barge-in su JARVIS; Esc chiude espansione
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (jarvisCard && (e.key === 'Escape' || e.code === 'Space')) {
+        e.preventDefault();
+        closeJarvis('keyboard');
+        return;
+      }
       if (e.key === 'Escape') {
         if (isMediaExpanded) {
           e.preventDefault();
@@ -135,7 +245,7 @@ export const DynamicNotchOverlay: React.FC = () => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isMediaExpanded, activeAlert]);
+  }, [isMediaExpanded, activeAlert, jarvisCard, closeJarvis]);
 
   // 1. Gestione Action Alert da lastNotice (auto-dismiss dopo 3.5s)
   useEffect(() => {
@@ -178,8 +288,8 @@ export const DynamicNotchOverlay: React.FC = () => {
 
   // Sincronizzazione espansione finestra Cocoa nativa
   useEffect(() => {
-    void setNotchExpanded(isMediaExpanded);
-  }, [isMediaExpanded]);
+    void setNotchExpanded(isMediaExpanded || jarvisCard !== null);
+  }, [isMediaExpanded, jarvisCard]);
   const handleTogglePlay = useCallback(async (e: React.MouseEvent) => {
     e.stopPropagation();
     await mediaPlayPause();
@@ -224,10 +334,12 @@ export const DynamicNotchOverlay: React.FC = () => {
   };
 
   // Determinazione stato visivo corrente
-  type NotchVisualState = 'alert' | 'media-expanded' | 'media' | 'idle';
+  type NotchVisualState = 'jarvis' | 'alert' | 'media-expanded' | 'media' | 'idle';
   let visualState: NotchVisualState = 'idle';
 
-  if (activeAlert) {
+  if (jarvisCard) {
+    visualState = 'jarvis';
+  } else if (activeAlert) {
     visualState = 'alert';
   } else if (isMediaExpanded) {
     visualState = 'media-expanded';
@@ -298,6 +410,58 @@ export const DynamicNotchOverlay: React.FC = () => {
         }
       >
         <AnimatePresence>
+          {/* STATO 0: JARVIS CANVAS HUD (risposta espandibile verso il basso) */}
+          {visualState === 'jarvis' && jarvisCard && (
+            <motion.div
+              key="jarvis"
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.22 }}
+              className="flex flex-col w-full h-full px-4 pt-3 pb-3 gap-2 text-white"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <SubagentAvatars statuses={agentStatuses} paused={isAnimationPaused} />
+                <div className="flex items-center gap-2">
+                  {jarvisCard.source === 'voice' && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowTranscript((v) => !v);
+                      }}
+                      className="text-[10px] px-2 py-0.5 rounded-full border border-white/20 text-white/70 hover:text-white cursor-pointer"
+                    >
+                      Trascrizione {showTranscript ? 'ON' : 'OFF'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      closeJarvis('keyboard');
+                    }}
+                    title="Interrompi (Esc / Spazio)"
+                    className="p-1 rounded-full text-white/50 hover:text-white cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              </div>
+              <div className="text-[11px] text-white/50 truncate">› {jarvisCard.prompt}</div>
+              <div className="flex-1 overflow-y-auto text-xs leading-snug text-white/95">
+                {jarvisCard.status === 'thinking' ? (
+                  <span className="text-white/60">JARVIS sta elaborando…</span>
+                ) : (
+                  jarvisCard.answer
+                )}
+              </div>
+              {jarvisCard.source === 'voice' && showTranscript && transcript && (
+                <div className="text-[10px] italic text-white/60 truncate">“{transcript}”</div>
+              )}
+            </motion.div>
+          )}
+
           {/* STATO 1: ACTION ALERT (DROP-DOWN BANNER) */}
           {visualState === 'alert' && activeAlert && (
             <motion.div

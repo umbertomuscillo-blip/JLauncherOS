@@ -26,6 +26,7 @@ import AppIcon from '@/components/grid/AppIcon';
 import ClipboardDropdown from './ClipboardDropdown';
 import EmojiSymbolsPicker from './EmojiSymbolsPicker';
 import { useIPCBridge } from '@/context/IPCBridgeContext';
+import { invokeJarvis } from '@/services/jarvisBridge';
 
 export const UniversalSearchBar: React.FC = () => {
   const dispatch = useLauncherDispatch();
@@ -43,6 +44,21 @@ export const UniversalSearchBar: React.FC = () => {
 
   const inputRef = useRef<HTMLInputElement | null>(null);
 
+  // Modalità JARVIS (⇧J): l'Invio invia la richiesta al Notch invece di cercare
+  const [isJarvisMode, setIsJarvisMode] = useState(false);
+
+  useEffect(() => {
+    const onJarvisShortcut = (e: KeyboardEvent) => {
+      if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && e.code === 'KeyJ') {
+        e.preventDefault();
+        setIsJarvisMode((prev) => !prev);
+        setQuery('');
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onJarvisShortcut);
+    return () => window.removeEventListener('keydown', onJarvisShortcut);
+  }, []);
   // Shortcut globale Cmd+K per mettere a fuoco la barra e listener Escape per dropdown
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -124,6 +140,25 @@ export const UniversalSearchBar: React.FC = () => {
 
   // Gestione tastiera (Frecce, Invio, Spazio per QuickLook, Esc)
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (isJarvisMode) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const prompt = query.trim();
+        if (prompt) {
+          invokeJarvis(prompt, 'keyboard').catch((err) =>
+            console.error('[UniversalSearchBar] invokeJarvis fallito:', err),
+          );
+          setQuery('');
+          setIsJarvisMode(false);
+        }
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsJarvisMode(false);
+        setQuery('');
+      }
+      return;
+    }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setSelectedIndex((prev) => (totalNavItems > 0 ? (prev + 1) % totalNavItems : 0));
@@ -247,7 +282,11 @@ export const UniversalSearchBar: React.FC = () => {
             }
           }}
           onKeyDown={handleKeyDown}
-          placeholder="Cerca app, file, calcola o digita :emoji (⌘K)..."
+          placeholder={
+            isJarvisMode
+              ? 'JARVIS › chiedi qualcosa e premi Invio (Esc per annullare)...'
+              : 'Cerca app, file, calcola o digita :emoji (⌘K, ⇧J per JARVIS)...'
+          }
           className="w-full bg-transparent text-xs text-white placeholder-white/70 focus:outline-none"
         />
 

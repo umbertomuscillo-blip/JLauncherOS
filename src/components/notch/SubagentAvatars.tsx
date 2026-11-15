@@ -1,0 +1,58 @@
+import { type FC } from 'react';
+import { motion } from 'framer-motion';
+import { Code2, HardDrive, GraduationCap, MessageCircle, Clapperboard, type LucideIcon } from 'lucide-react';
+
+export type SubagentStatus = 'idle' | 'working' | 'waiting' | 'error';
+
+export type SubagentRole =
+  | 'SysAdminAgent'
+  | 'UniStemAgent'
+  | 'CodeDevAgent'
+  | 'SocialScoutAgent'
+  | 'WZBusinessAgent';
+
+interface AvatarDef {
+  role: SubagentRole;
+  label: string;
+  Icon: LucideIcon;
+  color: string;
+}
+
+const AVATARS: AvatarDef[] = [
+  { role: 'SysAdminAgent', label: 'SysAdmin', Icon: HardDrive, color: 'text-sky-300' },
+  { role: 'UniStemAgent', label: 'UniStem', Icon: GraduationCap, color: 'text-violet-300' },
+  { role: 'CodeDevAgent', label: 'CodeDev', Icon: Code2, color: 'text-emerald-300' },
+  { role: 'SocialScoutAgent', label: 'SocialScout', Icon: Clapperboard, color: 'text-pink-300' },
+  { role: 'WZBusinessAgent', label: 'WZBusiness', Icon: MessageCircle, color: 'text-green-300' },
+];
+
+interface SubagentAvatarsProps {
+  statuses: Partial<Record<SubagentRole, SubagentStatus>>;
+  paused?: boolean;
+}
+
+/** Mascotte animate dei subagenti: pulsano quando lavorano, restano tenui in standby (ramo 2.3.F). */
+export const SubagentAvatars: FC<SubagentAvatarsProps> = ({ statuses, paused = false }) => (
+  <div className="flex items-center gap-1.5" aria-label="Subagenti attivi">
+    {AVATARS.map(({ role, label, Icon, color }) => {
+      const status = statuses[role] ?? 'idle';
+      const working = status === 'working' && !paused;
+      return (
+        <motion.div
+          key={role}
+          title={`${label}: ${status}`}
+          animate={working ? { scale: [1, 1.18, 1], y: [0, -2, 0] } : { scale: 1, y: 0 }}
+          transition={working ? { duration: 0.9, repeat: Infinity, ease: 'easeInOut' } : { duration: 0.2 }}
+          className={`relative flex h-6 w-6 items-center justify-center rounded-full border ${
+            status === 'error' ? 'border-red-400/70 bg-red-500/20' : 'border-white/15 bg-white/10'
+          } ${status === 'idle' ? 'opacity-45' : 'opacity-100'}`}
+        >
+          <Icon size={12} className={status === 'error' ? 'text-red-300' : color} />
+          {working && <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-emerald-400" />}
+        </motion.div>
+      );
+    })}
+  </div>
+);
+
+export default SubagentAvatars;

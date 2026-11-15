@@ -32,6 +32,8 @@ pub enum HotCornerAction {
     #[default]
     None,
     ToggleLauncher,
+    /// Hot Corner del player musicale (Vinyl Turntable Studio, ramo 1.4.E).
+    OpenVinylStudio,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Default)]
@@ -80,6 +82,7 @@ fn store_settings(s: &GestureSettings) {
 fn corner_action(c: Corner) -> HotCornerAction {
     match CORNER_ACTIONS[c as usize].load(Ordering::Relaxed) {
         1 => HotCornerAction::ToggleLauncher,
+        2 => HotCornerAction::OpenVinylStudio,
         _ => HotCornerAction::None,
     }
 }
@@ -265,6 +268,22 @@ fn dispatch(command: LauncherCommand, source: &'static str) {
     });
 }
 
+/// Apre il launcher (se chiuso) e notifica il frontend di aprire il Vinyl Turntable Studio.
+fn open_vinyl_studio() {
+    dispatch(LauncherCommand::Open, "hot_corner_vinyl");
+    let Some(app) = APP_HANDLE.get().cloned() else {
+        log::error!("[gestures] hot_corner_vinyl: AppHandle non inizializzato");
+        return;
+    };
+    // Piccolo ritardo: il webview deve essere visibile prima di ricevere l'evento.
+    tauri::async_runtime::spawn_blocking(move || {
+        std::thread::sleep(Duration::from_millis(120));
+        if let Err(e) = tauri::Emitter::emit(&app, "launcher://open-vinyl-studio", true) {
+            log::error!("[gestures] emissione launcher://open-vinyl-studio fallita: {e}");
+        }
+    });
+}
+
 fn handle_corner_hit(px: f64, py: f64) {
     if !any_corner_active() {
         return;
@@ -280,8 +299,10 @@ fn handle_corner_hit(px: f64, py: f64) {
     let hit = hit.filter(|c| corner_action(*c) != HotCornerAction::None);
     let fired = lock(&CORNER_STATE, "CORNER_STATE").step(hit, Instant::now());
     if let Some(corner) = fired {
-        if corner_action(corner) == HotCornerAction::ToggleLauncher {
-            dispatch(LauncherCommand::Toggle, "hot_corner");
+        match corner_action(corner) {
+            HotCornerAction::ToggleLauncher => dispatch(LauncherCommand::Toggle, "hot_corner"),
+            HotCornerAction::OpenVinylStudio => open_vinyl_studio(),
+            HotCornerAction::None => {}
         }
     }
 }

@@ -94,6 +94,20 @@ export async function onLauncherVisibility(cb: (visible: boolean) => void): Prom
 
 // ───────────────── Indicizzazione app, icone e gesture (Step 1B) ─────────────────
 
+/** Sottoscrive l'evento Hot Corner che apre il Vinyl Turntable Studio. */
+export async function onOpenVinylStudio(cb: () => void): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    warnNoRuntime('onOpenVinylStudio');
+    return () => undefined;
+  }
+  try {
+    return await listen<boolean>('launcher://open-vinyl-studio', () => cb());
+  } catch (err) {
+    console.error('[tauriBridge] listen(launcher://open-vinyl-studio) fallito:', err);
+    throw err;
+  }
+}
+
 /** Scansiona /Applications, ~/Applications e le sorgenti extra. Non estrae le icone. */
 export async function scanApps(extraSources: string[] = []): Promise<ScanAppsResult> {
   if (!isTauriRuntime()) {
