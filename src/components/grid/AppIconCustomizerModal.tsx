@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Image, RotateCcw, Sparkles, X } from 'lucide-react';
+import { Image, RotateCcw, Sparkles, Type, X } from 'lucide-react';
 import { useLauncherDispatch, useLauncherState } from '@/context/LauncherStateContext';
 import AppIcon from './AppIcon';
 
@@ -12,6 +12,7 @@ export const AppIconCustomizerModal: React.FC = () => {
   }, [apps, customizingAppId]);
 
   const [customPath, setCustomPath] = useState(targetApp?.customIconPath || '');
+  const [customName, setCustomName] = useState(targetApp?.customName || '');
   const [removeBg, setRemoveBg] = useState(targetApp?.removeIconBg || false);
 
   if (!targetApp) return null;
@@ -26,6 +27,7 @@ export const AppIconCustomizerModal: React.FC = () => {
       appId: targetApp.id,
       customIconPath: customPath.trim() || undefined,
       removeIconBg: removeBg,
+      customName: customName.trim() || undefined,
     });
   };
 
@@ -35,6 +37,7 @@ export const AppIconCustomizerModal: React.FC = () => {
       appId: targetApp.id,
       customIconPath: undefined,
       removeIconBg: false,
+      customName: undefined,
     });
   };
 
@@ -72,14 +75,38 @@ export const AppIconCustomizerModal: React.FC = () => {
         <div className="flex flex-col items-center justify-center p-4 rounded-2xl bg-white/5 border border-white/10 gap-2">
           <AppIcon
             id={targetApp.id}
-            name={targetApp.name}
+            name={customName.trim() || targetApp.name}
             iconCachePath={targetApp.iconCachePath}
             customIconPath={customPath.trim() || undefined}
             removeIconBg={removeBg}
             sizePx={84}
             iconRevision={iconRevision}
           />
-          <span className="text-xs text-white/60">Anteprima in tempo reale</span>
+          <span className="text-xs font-medium text-white/90">
+            {customName.trim() || targetApp.name}
+          </span>
+          <span className="text-[11px] text-white/40">Anteprima in tempo reale</span>
+        </div>
+
+        {/* Alias Visivo (Nome Personalizzato) */}
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="custom-app-name" className="text-xs text-white/70">
+            Alias visivo (nome visualizzato nel launcher):
+          </label>
+          <div className="flex items-center gap-2">
+            <Type size={16} className="text-amber-400 shrink-0" />
+            <input
+              id="custom-app-name"
+              type="text"
+              placeholder={targetApp.name}
+              value={customName}
+              onChange={(e) => setCustomName(e.target.value)}
+              className="flex-1 px-3 py-1.5 text-xs rounded-xl bg-white/10 border border-white/15 focus:outline-none focus:ring-1 focus:ring-white/40"
+            />
+          </div>
+          <span className="text-[10px] text-white/40">
+            Modifica solo l'etichetta nel Launcher, senza rinominare il file .app nel Finder.
+          </span>
         </div>
 
         {/* Percorso File Custom */}

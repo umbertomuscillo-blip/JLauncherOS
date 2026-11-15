@@ -21,7 +21,7 @@ use walkdir::WalkDir;
 pub const ICONS_PROGRESS_EVENT: &str = "apps://icons-progress";
 
 /// Sottocartella di `~/Library/Caches` che contiene i PNG delle icone.
-const CACHE_SUBDIR: &str = "com.launchme.clone/icons";
+const CACHE_SUBDIR: &str = "com.jarvis.jlauncheros/icons";
 /// Profondità massima di ricerca delle `.app` (copre `/Applications/Utilities/X.app`).
 const MAX_DEPTH: usize = 3;
 /// Lato minimo preferito per l'icona in cache.
@@ -234,7 +234,26 @@ fn read_bundle_info(app_path: &Path) -> Result<BundleInfo, IndexError> {
 // ───────────────────────── Cache icone ─────────────────────────
 
 pub fn default_cache_dir() -> Result<PathBuf, IndexError> {
-    dirs::cache_dir().map(|d| d.join(CACHE_SUBDIR)).ok_or(IndexError::NoCacheDir)
+    let cache_root = dirs::cache_dir().ok_or(IndexError::NoCacheDir)?;
+    let target = cache_root.join(CACHE_SUBDIR);
+
+    // Migrazione automatica della cache legacy se presente
+    let legacy = cache_root.join("com.launchme.clone/icons");
+    if !target.exists() && legacy.is_dir() {
+        if let Some(parent) = target.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        if let Err(e) = fs::rename(&legacy, &target) {
+            log::warn!("[app_indexer] Rinomina cache legacy fallita ({e}), fallback su nuova cartella");
+            let _ = fs::create_dir_all(&target);
+        } else {
+            log::info!("[app_indexer] Cache icone migrata con successo da {} a {}", legacy.display(), target.display());
+            if let Some(legacy_parent) = legacy.parent() {
+                let _ = fs::remove_dir(legacy_parent);
+            }
+        }
+    }
+    Ok(target)
 }
 
 fn sanitize_bundle_id(id: &str) -> String {
@@ -583,13 +602,33 @@ fn prefetch_blocking(app: &AppHandle, requests: &[IconRequest], cache_dir: &Path
         })
         .collect();
 
-    // Fase 2 (seriale): NSWorkspace non è garantito thread-safe in parallelo.
+    // Fase 2 (seriale): NSWorkspace eseguito su main thread Cocoa per garantire thread-safety AppKit.
     let mut failed = 0;
     for step in steps {
         if let IconStep::NeedsFallback { app_path, dest } = step {
-            if let Err(e) = workspace_icon_to_png(&app_path, &dest) {
-                log::error!("[app_indexer] icona non estraibile: {e}");
+            let (tx, rx) = std::sync::mpsc::channel();
+            let app_path_clone = app_path.clone();
+            let dest_clone = dest.clone();
+
+            if let Err(e) = app.run_on_main_thread(move || {
+                let res = workspace_icon_to_png(&app_path_clone, &dest_clone);
+                let _ = tx.send(res);
+            }) {
+                log::error!("[app_indexer] run_on_main_thread fallito per icona: {e}");
                 failed += 1;
+                continue;
+            }
+
+            match rx.recv() {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => {
+                    log::error!("[app_indexer] icona non estraibile: {e}");
+                    failed += 1;
+                }
+                Err(e) => {
+                    log::error!("[app_indexer] canale sync fallito per workspace icon: {e}");
+                    failed += 1;
+                }
             }
         }
     }

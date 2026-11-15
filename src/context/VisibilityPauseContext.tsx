@@ -20,10 +20,29 @@ const VisibilityPauseContext = createContext<VisibilityPauseValue | null>(null);
 
 const PAUSED_CLASS = 'launcher-paused';
 
-export const VisibilityPauseProvider: FC<{ children: ReactNode }> = ({ children }) => {
+export interface VisibilityPauseProviderProps {
+  children: ReactNode;
+  windowLabel?: tauriBridge.WindowLabel;
+}
+
+export const VisibilityPauseProvider: FC<VisibilityPauseProviderProps> = ({ children, windowLabel }) => {
   // Nel runtime Tauri il launcher parte nascosto; in browser (vite dev) lo mostriamo per sviluppare la UI.
   const [isLauncherVisible, setIsLauncherVisible] = useState<boolean>(!tauriBridge.isTauriRuntime());
   const [isDocumentHidden, setIsDocumentHidden] = useState<boolean>(document.hidden);
+
+  // Risoluzione etichetta finestra: prop esplicita con fallback su tauriBridge o query string
+  const activeLabel = useMemo<tauriBridge.WindowLabel>(() => {
+    if (windowLabel === 'launcher' || windowLabel === 'notch') return windowLabel;
+    const label = tauriBridge.getWindowLabel();
+    if (label === 'launcher' || label === 'notch') return label;
+    if (typeof window !== 'undefined') {
+      const fromQuery = new URLSearchParams(window.location.search).get('window');
+      if (fromQuery === 'notch') return 'notch';
+    }
+    return 'launcher';
+  }, [windowLabel]);
+
+  const isNotchWindow = activeLabel === 'notch';
 
   useEffect(() => {
     let unlisten: (() => void) | null = null;
@@ -50,6 +69,9 @@ export const VisibilityPauseProvider: FC<{ children: ReactNode }> = ({ children 
   }, []);
 
   useEffect(() => {
+    // Nella finestra Notch overlay, Esc non deve chiudere il launcher
+    if (isNotchWindow) return;
+
     const onKeyDown = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       tauriBridge.setLauncherVisibility(false).catch((err: unknown) => {
@@ -58,9 +80,10 @@ export const VisibilityPauseProvider: FC<{ children: ReactNode }> = ({ children 
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [isNotchWindow]);
 
-  const isAnimationPaused = !isLauncherVisible || isDocumentHidden;
+  // Per AppNotch la pausa dipende solo da document.hidden; per AppLauncher dipende da launcher nascosto o document.hidden
+  const isAnimationPaused = isNotchWindow ? isDocumentHidden : (!isLauncherVisible || isDocumentHidden);
 
   useEffect(() => {
     document.body.classList.toggle(PAUSED_CLASS, isAnimationPaused);

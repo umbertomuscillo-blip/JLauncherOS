@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useWebSocket } from "../../hooks/useWebSocket";
+import { useIPCBridge } from "@/context/IPCBridgeContext";
 import type {
   SpaceProfile,
   SpacesGetResult,
@@ -16,7 +16,7 @@ import {
 } from "../icons/LaunchMeIcons";
 
 export const WorkflowsManager: React.FC = () => {
-  const { call } = useWebSocket();
+  const { call } = useIPCBridge();
 
   const [spaces, setSpaces] = useState<SpaceProfile[]>([]);
   const [activeSpaceId, setActiveSpaceId] = useState<string>("space_coding");

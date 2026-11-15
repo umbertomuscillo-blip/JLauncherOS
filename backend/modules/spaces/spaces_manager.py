@@ -7,6 +7,7 @@ il lancio simultaneo in un click di app e cartelle, e l'import/export in formato
 import json
 import logging
 import os
+import shutil
 import subprocess
 import time
 from typing import Any, Dict, List, Optional
@@ -15,16 +16,69 @@ from core.thread_pool import run_in_thread_pool
 
 logger = logging.getLogger("jlauncheros.spaces")
 
-SPACES_STORAGE_PATH = os.path.expanduser("~/.jlauncheros/spaces.json")
+APP_SUPPORT_DIR = os.path.expanduser("~/Library/Application Support/com.jarvis.jlauncheros")
+SPACES_STORAGE_PATH = os.path.join(APP_SUPPORT_DIR, "spaces.json")
+LEGACY_BASE_DIR = os.path.expanduser("~/.jlauncheros")
+LEGACY_SPACES_PATH = os.path.join(LEGACY_BASE_DIR, "spaces.json")
 
 
 class SpacesManager:
     """Manager per gli scenari di produttività e Workflows di JLauncherOS."""
 
+    SPACES_STORAGE_PATH = SPACES_STORAGE_PATH
+
     def __init__(self) -> None:
         self._active_space_id: str = "space_coding"
         self._spaces: Dict[str, Dict[str, Any]] = {}
+        self.spaces_storage_path = SPACES_STORAGE_PATH
         self._init_defaults()
+        self._migrate_and_load()
+
+    def _migrate_and_load(self) -> None:
+        """Migra lo storage legacy se presente e ripristina la configurazione persistita degli Spaces."""
+        try:
+            os.makedirs(APP_SUPPORT_DIR, exist_ok=True)
+            if not os.path.exists(SPACES_STORAGE_PATH) and os.path.exists(LEGACY_SPACES_PATH):
+                logger.info("Rilevato spaces.json legacy in %s. Migrazione verso %s", LEGACY_SPACES_PATH, SPACES_STORAGE_PATH)
+                try:
+                    shutil.move(LEGACY_SPACES_PATH, SPACES_STORAGE_PATH)
+                    logger.info("File spaces.json migrato con successo.")
+                    if os.path.isdir(LEGACY_BASE_DIR) and not os.listdir(LEGACY_BASE_DIR):
+                        os.rmdir(LEGACY_BASE_DIR)
+                except Exception as mig_err:
+                    logger.error("Errore durante lo spostamento del file spaces.json: %s", mig_err, exc_info=True)
+
+            if os.path.exists(SPACES_STORAGE_PATH):
+                with open(SPACES_STORAGE_PATH, "r", encoding="utf-8") as fp:
+                    raw_data = json.load(fp)
+                    if isinstance(raw_data, dict):
+                        loaded_spaces = raw_data.get("spaces", {})
+                        if isinstance(loaded_spaces, list):
+                            self._spaces = {s["id"]: s for s in loaded_spaces if "id" in s}
+                        elif isinstance(loaded_spaces, dict):
+                            self._spaces.update(loaded_spaces)
+                        active_id = raw_data.get("active_space_id")
+                        if active_id and active_id in self._spaces:
+                            self._active_space_id = active_id
+                        logger.info("Caricati %d profili Spaces da %s", len(self._spaces), SPACES_STORAGE_PATH)
+        except Exception as exc:
+            logger.error("Errore durante il caricamento o la migrazione di spaces.json: %s", exc, exc_info=True)
+
+    def _save_to_disk(self) -> None:
+        """Salva atomicamente lo stato corrente degli Spaces su disco."""
+        try:
+            os.makedirs(APP_SUPPORT_DIR, exist_ok=True)
+            payload = {
+                "active_space_id": self._active_space_id,
+                "spaces": self._spaces,
+                "saved_at": time.time(),
+            }
+            tmp_path = f"{SPACES_STORAGE_PATH}.tmp"
+            with open(tmp_path, "w", encoding="utf-8") as fp:
+                json.dump(payload, fp, indent=2, ensure_ascii=False)
+            os.replace(tmp_path, SPACES_STORAGE_PATH)
+        except Exception as exc:
+            logger.error("Errore durante il salvataggio atomico di spaces.json: %s", exc, exc_info=True)
 
     def _init_defaults(self) -> None:
         """Configura i profili predefiniti."""
@@ -43,7 +97,7 @@ class SpacesManager:
                     {"name": "GitHub Desktop", "bundle_id": "com.github.GitHubClient", "path": "/Applications/GitHub Desktop.app"},
                 ],
                 "folders": [
-                    "/Users/umbertomuscillo/Downloads/JLauncherOS",
+                    os.path.expanduser("~/Downloads/JLauncherOS"),
                 ],
                 "layout_grid": "4x6",
             },
@@ -61,7 +115,7 @@ class SpacesManager:
                     {"name": "CapCut", "bundle_id": "com.lemon.capcut", "path": "/Applications/CapCut.app"},
                 ],
                 "folders": [
-                    "/Users/umbertomuscillo/Downloads",
+                    os.path.expanduser("~/Downloads"),
                 ],
                 "layout_grid": "3x5",
             },
@@ -79,7 +133,7 @@ class SpacesManager:
                     {"name": "Notes", "bundle_id": "com.apple.Notes", "path": "/System/Applications/Notes.app"},
                 ],
                 "folders": [
-                    "/Users/umbertomuscillo/Documents",
+                    os.path.expanduser("~/Documents"),
                 ],
                 "layout_grid": "4x6",
             },
@@ -111,6 +165,7 @@ class SpacesManager:
         """Attiva un determinato Space."""
         if space_id in self._spaces:
             self._active_space_id = space_id
+            self._save_to_disk()
             return self._spaces[space_id]
         return None
 
@@ -119,6 +174,7 @@ class SpacesManager:
         space_id = space_data.get("id") or f"space_{int(time.time())}"
         space_data["id"] = space_id
         self._spaces[space_id] = space_data
+        self._save_to_disk()
         return space_data
 
     def delete_space(self, space_id: str) -> bool:
@@ -127,6 +183,7 @@ class SpacesManager:
             del self._spaces[space_id]
             if self._active_space_id == space_id:
                 self._active_space_id = next(iter(self._spaces.keys()))
+            self._save_to_disk()
             return True
         return False
 
@@ -146,7 +203,7 @@ class SpacesManager:
                 subprocess.Popen(["open", app_path])
                 launched_apps.append(app.get("name", app_path))
             except Exception as exc:
-                logger.warning("Impossibile lanciare l'applicazione %s: %s", app_path, exc)
+                logger.error("Impossibile lanciare l'applicazione %s: %s", app_path, exc, exc_info=True)
 
         # 2. Apertura cartelle del workflow nel Finder
         for folder_path in space.get("folders", []):
@@ -155,7 +212,7 @@ class SpacesManager:
                     subprocess.Popen(["open", folder_path])
                     opened_folders.append(folder_path)
                 except Exception as exc:
-                    logger.warning("Impossibile aprire la cartella %s: %s", folder_path, exc)
+                    logger.error("Impossibile aprire la cartella %s: %s", folder_path, exc, exc_info=True)
 
         return {
             "success": True,
@@ -188,6 +245,7 @@ class SpacesManager:
         space_data["id"] = space_id
         self._spaces[space_id] = space_data
         self._active_space_id = space_id
+        self._save_to_disk()
         return space_data
 
 

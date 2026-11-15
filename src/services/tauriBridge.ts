@@ -146,15 +146,24 @@ export async function configureGestures(settings: GestureSettings): Promise<void
   await safeInvoke<void>('configure_gestures', { settings });
 }
 
-/** Lancia l'applicazione nativa e nasconde il launcher. */
+/** Lancia l'applicazione nativa e nasconde il launcher con safe checks e finally. */
 export async function launchApp(appPath: string): Promise<void> {
   if (!isTauriRuntime()) {
     warnNoRuntime('launchApp');
     console.info(`[tauriBridge] (Mock) Lancio applicazione: ${appPath}`);
     return;
   }
-  await safeInvoke<void>('open_app', { appPath });
-  await setLauncherVisibility(false);
+  try {
+    await safeInvoke<void>('open_app', { appPath });
+  } catch (err) {
+    console.error(`[tauriBridge] Errore durante il lancio di '${appPath}':`, err);
+  } finally {
+    try {
+      await setLauncherVisibility(false);
+    } catch (visErr) {
+      console.warn('[tauriBridge] Errore chiusura launcher dopo launchApp:', visErr);
+    }
+  }
 }
 
 /** Converte il path di un PNG in cache in un URL utilizzabile da `<img src>` (asset protocol). */
@@ -416,6 +425,56 @@ export async function getNotchMetrics(): Promise<NotchMetrics> {
     return DEFAULT_NOTCH_METRICS;
   }
 }
+
+// ───────────────── IPC Secret & Sidecar Security ─────────────────
+
+/**
+ * Recupera l'IPC Secret effimero generato da Rust per autorizzare le chiamate verso il sidecar Python.
+ */
+export async function getIpcSecret(): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    warnNoRuntime('getIpcSecret');
+    return null;
+  }
+  try {
+    return await safeInvoke<string>('get_ipc_secret');
+  } catch (err) {
+    console.warn('[tauriBridge] get_ipc_secret non disponibile:', err);
+    return null;
+  }
+}
+
+// ───────────────── Focus & Full Immersion Status ─────────────────
+
+export interface FocusStatus {
+  is_dnd_active: boolean;
+  mode_name: string;
+  is_silenced: boolean;
+}
+
+/**
+ * Interroga lo stato di Full Immersion (Do Not Disturb / Sonno) di macOS.
+ */
+export async function getFocusStatus(): Promise<FocusStatus> {
+  if (!isTauriRuntime()) {
+    return {
+      is_dnd_active: false,
+      mode_name: 'Normale',
+      is_silenced: false,
+    };
+  }
+  try {
+    return await safeInvoke<FocusStatus>('get_focus_status');
+  } catch (err) {
+    console.warn('[tauriBridge] get_focus_status non disponibile:', err);
+    return {
+      is_dnd_active: false,
+      mode_name: 'Normale',
+      is_silenced: false,
+    };
+  }
+}
+
 
 
 

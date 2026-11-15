@@ -9,6 +9,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
@@ -44,6 +45,7 @@ pub enum SidecarError {
 pub struct SidecarState {
     child: Arc<Mutex<Option<Child>>>,
     ipc_secret: Arc<Mutex<Option<String>>>,
+    shutdown_requested: Arc<AtomicBool>,
 }
 
 impl Default for SidecarState {
@@ -58,6 +60,7 @@ impl SidecarState {
         Self {
             child: Arc::new(Mutex::new(None)),
             ipc_secret: Arc::new(Mutex::new(None)),
+            shutdown_requested: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -71,16 +74,39 @@ impl SidecarState {
         Ok(lock.clone())
     }
 
-    /// Risolve il percorso dell'interprete Python dando priorità all'ambiente virtuale del progetto
-    fn resolve_python_path(&self, project_root: &Path) -> Result<PathBuf, SidecarError> {
-        let candidates = [
+    /// Risolve il percorso dell'interprete Python dando priorità all'ambiente virtuale del progetto o bundled
+    fn resolve_python_path(
+        &self,
+        project_root: &Path,
+        resource_dir: Option<&Path>,
+    ) -> Result<PathBuf, SidecarError> {
+        let mut candidates = Vec::new();
+
+        if let Some(res) = resource_dir {
+            candidates.push(res.join("backend").join("venv").join("bin").join("python"));
+            candidates.push(res.join("backend").join("venv").join("bin").join("python3"));
+            candidates.push(res.join("_up_").join("backend").join("venv").join("bin").join("python"));
+            candidates.push(res.join("_up_").join("backend").join("venv").join("bin").join("python3"));
+        }
+
+        // Risoluzione ambiente relativo a current_exe (Contents/Resources/...)
+        if let Ok(exe_path) = std::env::current_exe() {
+            if let Some(contents_dir) = exe_path.parent().and_then(|p| p.parent()) {
+                candidates.push(contents_dir.join("Resources").join("backend").join("venv").join("bin").join("python"));
+                candidates.push(contents_dir.join("Resources").join("backend").join("venv").join("bin").join("python3"));
+                candidates.push(contents_dir.join("Resources").join("_up_").join("backend").join("venv").join("bin").join("python"));
+                candidates.push(contents_dir.join("Resources").join("_up_").join("backend").join("venv").join("bin").join("python3"));
+            }
+        }
+
+        candidates.extend([
             project_root.join("backend").join("venv").join("bin").join("python"),
             project_root.join("backend").join("venv").join("bin").join("python3"),
             project_root.join("venv").join("bin").join("python3"),
             PathBuf::from("/opt/homebrew/bin/python3"),
             PathBuf::from("/usr/local/bin/python3"),
             PathBuf::from("/usr/bin/python3"),
-        ];
+        ]);
 
         for candidate in &candidates {
             if candidate.exists() {
@@ -92,20 +118,42 @@ impl SidecarState {
         Ok(PathBuf::from("python3"))
     }
 
-    /// Risolve il percorso dell'entrypoint backend/main.py
-    fn resolve_script_path(&self, project_root: &Path) -> Result<PathBuf, SidecarError> {
-        let script = project_root.join("backend").join("main.py");
-        if script.exists() {
-            return Ok(script);
+    /// Risolve il percorso dell'entrypoint backend/main.py con supporto per Contents/Resources e Tauri _up_ alias
+    fn resolve_script_path(
+        &self,
+        project_root: &Path,
+        resource_dir: Option<&Path>,
+    ) -> Result<PathBuf, SidecarError> {
+        let mut candidates = Vec::new();
+
+        // 1. Bundle Resources passati dall'AppHandle
+        if let Some(res) = resource_dir {
+            candidates.push(res.join("backend").join("main.py"));
+            candidates.push(res.join("_up_").join("backend").join("main.py"));
         }
 
-        // Fallback provando directory corrente
-        let local_script = PathBuf::from("backend").join("main.py");
-        if local_script.exists() {
-            return Ok(local_script);
+        // 2. Risoluzione bundle macOS relativa a current_exe (Contents/MacOS/.. -> Contents/Resources)
+        if let Ok(exe_path) = std::env::current_exe() {
+            if let Some(contents_dir) = exe_path.parent().and_then(|p| p.parent()) {
+                candidates.push(contents_dir.join("Resources").join("backend").join("main.py"));
+                candidates.push(contents_dir.join("Resources").join("_up_").join("backend").join("main.py"));
+            }
         }
 
-        Err(SidecarError::ScriptNotFound(script.to_string_lossy().to_string()))
+        // 3. Risoluzione ambiente locale di sviluppo
+        candidates.push(project_root.join("backend").join("main.py"));
+        candidates.push(PathBuf::from("backend").join("main.py"));
+
+        for candidate in &candidates {
+            if candidate.exists() {
+                return Ok(candidate.clone());
+            }
+        }
+
+        let fallback_err = resource_dir
+            .map(|r| r.join("backend/main.py"))
+            .unwrap_or_else(|| project_root.join("backend/main.py"));
+        Err(SidecarError::ScriptNotFound(fallback_err.to_string_lossy().to_string()))
     }
 
     /// Avvia il demone Python registrando il child process e la chiave effimera
@@ -143,21 +191,25 @@ impl SidecarState {
             current_dir.clone()
         };
 
-        let python_bin = self.resolve_python_path(&project_root)?;
-        let script_path = self.resolve_script_path(&project_root)?;
+        let python_bin = self.resolve_python_path(&project_root, Some(&resource_dir))?;
+        let script_path = self.resolve_script_path(&project_root, Some(&resource_dir))?;
+
+        // Imposta la working directory del demone Python sulla cartella contenente main.py
+        let backend_cwd = script_path.parent().unwrap_or(&project_root);
 
         // Generazione token di sicurezza effimero UUIDv4
         let session_secret = uuid::Uuid::new_v4().to_string();
 
         let mut cmd = Command::new(&python_bin);
         cmd.arg(&script_path);
-        cmd.current_dir(&project_root);
+        cmd.current_dir(backend_cwd);
+        cmd.env("PYTHONPATH", backend_cwd);
         cmd.env("JLAUNCHER_IPC_SECRET", &session_secret);
         cmd.env("PYTHONUNBUFFERED", "1");
 
         println!(
             "[SidecarManager] Avvio demone Python: {:?} {:?} (CWD: {:?})",
-            python_bin, script_path, project_root
+            python_bin, script_path, backend_cwd
         );
 
         let child = cmd.spawn()?;
@@ -175,11 +227,88 @@ impl SidecarState {
         *secret_lock = Some(session_secret);
 
         *child_lock = Some(child);
+        self.shutdown_requested.store(false, Ordering::SeqCst);
+
+        // Avvio thread di supervisione per garantire zero-zombie e auto-restart in caso di crash
+        let supervisor_child = self.child.clone();
+        let supervisor_shutdown = self.shutdown_requested.clone();
+        let supervisor_py_bin = python_bin.clone();
+        let supervisor_script = script_path.clone();
+        let supervisor_cwd = backend_cwd.to_path_buf();
+        let supervisor_secret = self.ipc_secret.clone();
+
+        std::thread::Builder::new()
+            .name("python-sidecar-supervisor".into())
+            .spawn(move || {
+                loop {
+                    std::thread::sleep(Duration::from_millis(1500));
+                    if supervisor_shutdown.load(Ordering::SeqCst) {
+                        break;
+                    }
+
+                    let mut child_guard = match supervisor_child.lock() {
+                        Ok(g) => g,
+                        Err(_) => continue,
+                    };
+
+                    if let Some(child_ref) = child_guard.as_mut() {
+                        match child_ref.try_wait() {
+                            Ok(Some(status)) => {
+                                if supervisor_shutdown.load(Ordering::SeqCst) {
+                                    break;
+                                }
+                                log::warn!(
+                                    "[SidecarSupervisor] Demone Python terminato inaspettatamente ({:?}). Riavvio automatico...",
+                                    status
+                                );
+
+                                let secret = supervisor_secret
+                                    .lock()
+                                    .ok()
+                                    .and_then(|s| s.clone())
+                                    .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+
+                                let mut restart_cmd = Command::new(&supervisor_py_bin);
+                                restart_cmd.arg(&supervisor_script);
+                                restart_cmd.current_dir(&supervisor_cwd);
+                                restart_cmd.env("PYTHONPATH", &supervisor_cwd);
+                                restart_cmd.env("JLAUNCHER_IPC_SECRET", &secret);
+                                restart_cmd.env("PYTHONUNBUFFERED", "1");
+
+                                match restart_cmd.spawn() {
+                                    Ok(new_child) => {
+                                        let new_pid = new_child.id();
+                                        log::info!(
+                                            "[SidecarSupervisor] Demone Python riavviato con successo. PID: {}",
+                                            new_pid
+                                        );
+                                        *child_guard = Some(new_child);
+                                    }
+                                    Err(err) => {
+                                        log::error!(
+                                            "[SidecarSupervisor] Riavvio del demone Python fallito: {}",
+                                            err
+                                        );
+                                        *child_guard = None;
+                                    }
+                                }
+                            }
+                            Ok(None) => {}
+                            Err(err) => {
+                                log::error!("[SidecarSupervisor] Errore try_wait: {}", err);
+                            }
+                        }
+                    }
+                }
+            })
+            .map_err(|e| SidecarError::IoError(e))?;
+
         Ok(())
     }
 
     /// Esegue il Graceful Shutdown a due fasi (SIGTERM -> 3s timeout -> SIGKILL)
     pub fn graceful_shutdown(&self) -> Result<(), SidecarError> {
+        self.shutdown_requested.store(true, Ordering::SeqCst);
         let mut child_lock = self
             .child
             .lock()
@@ -306,10 +435,34 @@ mod tests {
             current_dir
         };
 
-        let py = state.resolve_python_path(&root);
+        let py = state.resolve_python_path(&root, None);
         assert!(py.is_ok());
-        let script = state.resolve_script_path(&root);
+        let script = state.resolve_script_path(&root, None);
         assert!(script.is_ok());
+
+        // Test con resource_dir fornita
+        let py_res = state.resolve_python_path(&root, Some(&root));
+        assert!(py_res.is_ok());
+        let script_res = state.resolve_script_path(&root, Some(&root));
+        assert!(script_res.is_ok());
+    }
+
+    #[test]
+    fn test_bundle_resource_resolution() {
+        let state = SidecarState::new();
+        let temp_dir = std::env::temp_dir().join(format!("jlauncher_test_{}", uuid::Uuid::new_v4()));
+        let bundle_res = temp_dir.join("Contents").join("Resources");
+        let up_backend = bundle_res.join("_up_").join("backend");
+        std::fs::create_dir_all(&up_backend).expect("create test dirs");
+
+        let dummy_main = up_backend.join("main.py");
+        std::fs::write(&dummy_main, b"# dummy main").expect("write dummy main");
+
+        let resolved = state.resolve_script_path(&temp_dir, Some(&bundle_res));
+        assert!(resolved.is_ok());
+        assert_eq!(resolved.unwrap(), dummy_main);
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
     }
 }
 

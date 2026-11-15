@@ -39,3 +39,4 @@ Icon
 # Temporary artifacts & binary caches
 design_assets/launchmeapp_site/images/demo.mp4
 /tmp/
+.agents/

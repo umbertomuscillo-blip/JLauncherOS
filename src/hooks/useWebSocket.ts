@@ -63,13 +63,28 @@ export const useWebSocket = (url: string = "ws://127.0.0.1:8765/ws"): UseWebSock
         return reject(new Error("WebSocket non inizializzato"));
       }
 
+      let timerId: any = null;
+      let cleanupConnecting: (() => void) | null = null;
+
       const executeSend = () => {
         const id = nextIdRef.current++;
         const startTime = performance.now();
 
+        timerId = setTimeout(() => {
+          if (cleanupConnecting) cleanupConnecting();
+          pendingRequestsRef.current.delete(id);
+          reject(new Error(`Timeout chiamata WebSocket per '${method}' dopo 5000ms`));
+        }, 5000);
+
         pendingRequestsRef.current.set(id, {
-          resolve: (val) => resolve(val as { result: TResult; rttMs: number }),
-          reject,
+          resolve: (val) => {
+            if (timerId) clearTimeout(timerId);
+            resolve(val as { result: TResult; rttMs: number });
+          },
+          reject: (err) => {
+            if (timerId) clearTimeout(timerId);
+            reject(err);
+          },
           startTime,
         });
 
@@ -83,6 +98,7 @@ export const useWebSocket = (url: string = "ws://127.0.0.1:8765/ws"): UseWebSock
         try {
           socket.send(payload);
         } catch (sendErr) {
+          if (timerId) clearTimeout(timerId);
           pendingRequestsRef.current.delete(id);
           reject(sendErr);
         }
@@ -91,11 +107,33 @@ export const useWebSocket = (url: string = "ws://127.0.0.1:8765/ws"): UseWebSock
       if (socket.readyState === WebSocket.OPEN) {
         executeSend();
       } else if (socket.readyState === WebSocket.CONNECTING) {
+        const connectTimeoutId = setTimeout(() => {
+          cleanup();
+          reject(new Error(`Timeout handshake WebSocket per '${method}' (socket in CONNECTING oltre 5s)`));
+        }, 5000);
+
         const onOpen = () => {
-          socket.removeEventListener("open", onOpen);
+          cleanup();
           executeSend();
         };
+        const onError = (e: Event) => {
+          cleanup();
+          reject(new Error(`Errore socket durante CONNECTING per '${method}': ${e.type}`));
+        };
+        const onClose = () => {
+          cleanup();
+          reject(new Error(`Socket chiuso durante CONNECTING prima di poter inviare '${method}'`));
+        };
+        const cleanup = () => {
+          clearTimeout(connectTimeoutId);
+          socket.removeEventListener("open", onOpen);
+          socket.removeEventListener("error", onError);
+          socket.removeEventListener("close", onClose);
+        };
+        cleanupConnecting = cleanup;
         socket.addEventListener("open", onOpen);
+        socket.addEventListener("error", onError);
+        socket.addEventListener("close", onClose);
       } else {
         return reject(new Error(`WebSocket non aperto (stato attuale: ${socket.readyState})`));
       }

@@ -16,7 +16,8 @@ export const MacAppSquircleIcon: React.FC<AppSquircleIconProps> = ({
   size = 60,
 }) => {
   const lower = name.toLowerCase();
-  const r = Math.round(size * 0.225);
+  // Nel viewBox 64x64 fisso, il raggio di raccordo dello squircle continuo Apple è esattamente 64 * 0.225 = 14.4
+  const r = 14.4;
 
   if (lower.includes("spotify") || lower.includes("music")) {
     return (

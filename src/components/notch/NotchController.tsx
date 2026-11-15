@@ -1,13 +1,13 @@
 import React, { useState, useCallback } from "react";
-import { useWebSocket } from "../../hooks/useWebSocket";
+import { useIPCBridge } from "@/context/IPCBridgeContext";
 import type { FocusMode, PingResult, SetFocusModeResult } from "../../types/ipc_schema";
 
 export interface NotchControllerProps {
   wsUrl?: string;
 }
 
-export const NotchController: React.FC<NotchControllerProps> = ({ wsUrl }) => {
-  const { status, lastRttMs, focusMode, error, call, reconnect } = useWebSocket(wsUrl);
+export const NotchController: React.FC<NotchControllerProps> = () => {
+  const { status, lastRttMs, focusMode, error, call, reconnect } = useIPCBridge();
   const [currentFocus, setCurrentFocus] = useState<FocusMode>(focusMode);
   const [isPinging, setIsPinging] = useState(false);
   const [pingStats, setPingStats] = useState<{ rtt: number; time: string } | null>(null);

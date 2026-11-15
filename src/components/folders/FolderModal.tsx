@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Folder,
@@ -35,6 +35,35 @@ export const FolderModal: React.FC = () => {
   const [customTitle, setCustomTitle] = useState('');
   const [customFinderPath, setCustomFinderPath] = useState('');
   const [customFinderName, setCustomFinderName] = useState('');
+  const modalRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Tab' && modalRef.current) {
+        const focusables = modalRef.current.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (!first || !last) return;
+
+        if (e.shiftKey) {
+          if (document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const activeFolder = useMemo(() => {
     return folders.find((f) => f.id === openFolderId);
@@ -141,6 +170,7 @@ export const FolderModal: React.FC = () => {
       className="fixed inset-0 z-40 flex items-center justify-center p-6 bg-black/60 backdrop-blur-2xl animate-in fade-in duration-200"
     >
       <motion.div
+        ref={modalRef}
         initial={{ scale: 0.92, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.92, opacity: 0 }}
@@ -242,8 +272,16 @@ export const FolderModal: React.FC = () => {
                 {folderApps.map((app) => (
                   <div
                     key={app.id}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleLaunchApp(app);
+                      }
+                    }}
                     onClick={() => handleLaunchApp(app)}
-                    className="relative flex flex-col items-center gap-2 p-3 rounded-2xl hover:bg-white/10 transition-all cursor-pointer group select-none text-center"
+                    className="relative flex flex-col items-center gap-2 p-3 rounded-2xl hover:bg-white/10 transition-all cursor-pointer group select-none text-center focus-visible:ring-2 focus-visible:ring-[#007aff] focus-visible:outline-none"
                   >
                     {editMode && (
                       <button

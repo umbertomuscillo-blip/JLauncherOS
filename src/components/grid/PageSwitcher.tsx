@@ -20,7 +20,7 @@ export const PageSwitcher: React.FC<PageSwitcherProps> = ({ totalPages }) => {
     <nav
       role="tablist"
       aria-label="Pagine del Launcher"
-      className="flex items-center justify-center gap-3 py-3 px-6 rounded-full bg-black/40 backdrop-blur-xl border border-white/10 shadow-lg select-none"
+      className="lm-material lm-material--pill flex select-none items-center justify-center gap-3 px-5 py-2"
     >
       {Array.from({ length: totalItems }, (_, index) => {
         const isCategoriesTab = hasCategories && index === 0;
@@ -37,7 +37,7 @@ export const PageSwitcher: React.FC<PageSwitcherProps> = ({ totalPages }) => {
                 : `Pagina ${hasCategories ? index : index + 1} di ${gridPagesCount}`
             }
             onClick={() => dispatch({ type: 'SET_VIEW', viewIndex: index })}
-            className="relative flex items-center justify-center min-w-[32px] min-h-[32px] cursor-pointer focus-visible:outline-2 focus-visible:outline-white rounded-full transition-transform hover:scale-110"
+            className="relative flex min-h-[28px] min-w-[28px] cursor-pointer items-center justify-center rounded-full transition-transform focus-visible:outline-2 focus-visible:outline-white hover:scale-105"
           >
             {isCategoriesTab ? (
               <LayoutGrid

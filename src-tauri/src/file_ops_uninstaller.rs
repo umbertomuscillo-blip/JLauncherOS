@@ -40,9 +40,15 @@ fn resolve_tilde(path_str: &str) -> String {
     }
 }
 
-/// Ricerca rapida di file e cartelle su disco tramite l'indicizzatore nativo Spotlight (`mdfind`).
+/// Ricerca rapida di file e cartelle su disco tramite l'indicizzatore nativo Spotlight (`mdfind`) offloadata su thread pool asincrono.
 #[tauri::command]
-pub fn search_files(query: String, max_results: Option<usize>) -> Result<Vec<FileSearchResult>, String> {
+pub async fn search_files(query: String, max_results: Option<usize>) -> Result<Vec<FileSearchResult>, String> {
+    tauri::async_runtime::spawn_blocking(move || search_files_blocking(query, max_results))
+        .await
+        .map_err(|e| format!("Errore runtime asincrono search_files: {e}"))?
+}
+
+fn search_files_blocking(query: String, max_results: Option<usize>) -> Result<Vec<FileSearchResult>, String> {
     let trimmed = query.trim();
     if trimmed.is_empty() {
         return Ok(Vec::new());
@@ -205,9 +211,18 @@ fn calculate_dir_size(path: &Path) -> u64 {
 }
 
 /// Scansiona in profondità le directory standard di macOS in `~/Library/` per individuare
-/// file e cartelle orfane/residue associate al bundle identifier o al nome dell'app.
+/// file e cartelle orfane/residue associate al bundle identifier o al nome dell'app offloadata su thread pool asincrono.
 #[tauri::command]
-pub fn scan_app_leftovers(
+pub async fn scan_app_leftovers(
+    bundle_id: String,
+    app_name: String,
+) -> Result<Vec<AppLeftoverItem>, String> {
+    tauri::async_runtime::spawn_blocking(move || scan_app_leftovers_blocking(bundle_id, app_name))
+        .await
+        .map_err(|e| format!("Errore runtime asincrono scan_app_leftovers: {e}"))?
+}
+
+fn scan_app_leftovers_blocking(
     bundle_id: String,
     app_name: String,
 ) -> Result<Vec<AppLeftoverItem>, String> {
@@ -323,10 +338,16 @@ pub fn scan_app_leftovers(
     Ok(leftovers)
 }
 
-/// Sposta in modo sicuro un insieme di file o cartelle nel Cestino di macOS via AppleScript Finder.
+/// Sposta in modo sicuro un insieme di file o cartelle nel Cestino di macOS via AppleScript Finder offloadato su thread pool asincrono.
 /// Non usa mai `rm -rf`: garantisce la possibilità di ripristino ("Put Back").
 #[tauri::command]
-pub fn move_to_trash_batch(paths: Vec<String>) -> Result<Vec<String>, String> {
+pub async fn move_to_trash_batch(paths: Vec<String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || move_to_trash_batch_blocking(paths))
+        .await
+        .map_err(|e| format!("Errore runtime asincrono move_to_trash_batch: {e}"))?
+}
+
+fn move_to_trash_batch_blocking(paths: Vec<String>) -> Result<Vec<String>, String> {
     let mut trashed = Vec::new();
     let mut errors = Vec::new();
 

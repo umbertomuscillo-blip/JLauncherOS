@@ -31,14 +31,11 @@ export const WallpaperRenderer: React.FC = () => {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let animId: number | null = null;
-
     const resize = () => {
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
+      render();
     };
-    resize();
-    window.addEventListener('resize', resize);
 
     const render = () => {
       if (isAnimationPaused) return;
@@ -123,21 +120,19 @@ export const WallpaperRenderer: React.FC = () => {
         ctx.arc(moonX, moonY, 20, 0, Math.PI * 2);
         ctx.fill();
       }
-
-      animId = requestAnimationFrame(render);
     };
 
-    if (!isAnimationPaused) {
-      animId = requestAnimationFrame(render);
-    }
+    resize();
+    window.addEventListener('resize', resize);
+    const intervalId = window.setInterval(render, 60_000);
 
     return () => {
-      if (animId !== null) cancelAnimationFrame(animId);
+      window.clearInterval(intervalId);
       window.removeEventListener('resize', resize);
     };
   }, [wallpaper.type, isAnimationPaused]);
 
-  // 3. Dynamic Weather Canvas: simulatore particellare 120Hz
+  // 3. Dynamic Weather Canvas: Atmosfera a tutto schermo + Gocce gravitazionali su Liquid Glass
   useEffect(() => {
     if (wallpaper.type !== 'dynamic_weather') return;
     const canvas = weatherCanvasRef.current;
@@ -154,16 +149,45 @@ export const WallpaperRenderer: React.FC = () => {
     resize();
     window.addEventListener('resize', resize);
 
-    // Particelle meteo (pioggia o neve)
-    const count = 120;
-    const particles = Array.from({ length: count }, () => ({
+    // Livello 1: Pioggia atmosferica di fondo (streaks veloci)
+    const streakCount = 140;
+    const streaks = Array.from({ length: streakCount }, () => ({
       x: Math.random() * window.innerWidth,
       y: Math.random() * window.innerHeight,
-      speed: 3 + Math.random() * 8,
-      length: 10 + Math.random() * 15,
-      opacity: 0.2 + Math.random() * 0.5,
-      sway: Math.random() * Math.PI * 2,
+      speed: 12 + Math.random() * 16,
+      length: 18 + Math.random() * 24,
+      opacity: 0.15 + Math.random() * 0.45,
+      wind: 1.2 + Math.random() * 1.5,
     }));
+
+    // Livello 2A: Gocce d'acqua statiche condensate sul vetro Liquid Glass
+    const staticDropCount = 75;
+    const staticDrops = Array.from({ length: staticDropCount }, () => ({
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * window.innerHeight,
+      r: 1.5 + Math.random() * 3.5,
+      opacity: 0.35 + Math.random() * 0.45,
+    }));
+
+    // Livello 2B: Gocce che colano verso il basso per gravità
+    interface FallingDrop {
+      x: number;
+      y: number;
+      r: number;
+      vy: number;
+      trail: Array<{ y: number; alpha: number; r: number }>;
+    }
+
+    const fallingDrops: FallingDrop[] = Array.from({ length: 18 }, () => ({
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * window.innerHeight,
+      r: 2.5 + Math.random() * 3.5,
+      vy: 1.2 + Math.random() * 2.8,
+      trail: [],
+    }));
+
+    // Bagliori atmosferici (fulmini morbidi occasionali)
+    let lightningAlpha = 0;
 
     const render = () => {
       if (isAnimationPaused) return;
@@ -171,30 +195,125 @@ export const WallpaperRenderer: React.FC = () => {
       const w = canvas.width;
       const h = canvas.height;
 
-      // Sfondo cielo piovoso / nuvoloso
+      // Evento fulmine morbido
+      if (Math.random() < 0.002 && lightningAlpha <= 0) {
+        lightningAlpha = 0.45 + Math.random() * 0.35;
+      }
+
+      // Sfondo cielo temporalesco profondo
       const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, '#0f172a');
-      grad.addColorStop(0.5, '#1e293b');
-      grad.addColorStop(1, '#334155');
+      grad.addColorStop(0, '#090d16');
+      grad.addColorStop(0.4, '#111827');
+      grad.addColorStop(0.8, '#1e293b');
+      grad.addColorStop(1, '#0f172a');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
 
-      // Disegna e aggiorna particelle
-      ctx.strokeStyle = 'rgba(186, 230, 253, 0.65)';
-      ctx.lineWidth = 1.4;
+      // Sovrimpressione bagliore fulmine
+      if (lightningAlpha > 0) {
+        ctx.fillStyle = `rgba(190, 218, 255, ${lightningAlpha})`;
+        ctx.fillRect(0, 0, w, h);
+        lightningAlpha *= 0.88;
+        if (lightningAlpha < 0.01) lightningAlpha = 0;
+      }
 
-      for (const p of particles) {
+      // ──────────────── LIVALLO 1: Pioggia Atmosferica di Fondo ────────────────
+      ctx.lineWidth = 1.2;
+      for (const s of streaks) {
+        ctx.strokeStyle = `rgba(186, 230, 253, ${s.opacity})`;
         ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x - 1, p.y + p.length);
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(s.x - s.wind, s.y + s.length);
         ctx.stroke();
 
-        p.y += p.speed;
-        p.x -= 0.6;
+        s.y += s.speed;
+        s.x -= s.wind;
 
-        if (p.y > h) {
-          p.y = -20;
-          p.x = Math.random() * (w + 100);
+        if (s.y > h) {
+          s.y = -30;
+          s.x = Math.random() * (w + 200);
+        }
+      }
+
+      // ─────────── LIVELLO 2: Gocce d'Acqua su Vetro Liquid Glass ───────────
+      // 2A: Disegno gocce statiche con riflesso speculare a lente
+      for (const d of staticDrops) {
+        // Ombra inferiore della goccia sul vetro
+        ctx.fillStyle = `rgba(0, 0, 0, ${d.opacity * 0.45})`;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y + 0.8, d.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Corpo trasparente vitreo
+        ctx.fillStyle = `rgba(224, 242, 254, ${d.opacity * 0.75})`;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Punto di luce speculare superiore (highlight)
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.beginPath();
+        ctx.arc(d.x - d.r * 0.35, d.y - d.r * 0.35, Math.max(0.6, d.r * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 2B: Disegno e avanzamento gocce che colano verso il basso
+      for (const drop of fallingDrops) {
+        // Aggiorna scia bagnata (trail)
+        drop.trail.push({ y: drop.y, alpha: 0.6, r: drop.r * 0.65 });
+        if (drop.trail.length > 25) {
+          drop.trail.shift();
+        }
+
+        // Disegna scia bagnata con sfumatura
+        for (const pt of drop.trail) {
+          pt.alpha *= 0.96;
+          ctx.fillStyle = `rgba(186, 230, 253, ${pt.alpha * 0.45})`;
+          ctx.beginPath();
+          ctx.arc(drop.x, pt.y, pt.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Disegna goccia principale che scivola
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.beginPath();
+        ctx.arc(drop.x, drop.y + 1, drop.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.85)';
+        ctx.beginPath();
+        ctx.arc(drop.x, drop.y, drop.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Riflesso speculare dinamico
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.beginPath();
+        ctx.arc(drop.x - drop.r * 0.3, drop.y - drop.r * 0.3, Math.max(0.8, drop.r * 0.35), 0, Math.PI * 2);
+        ctx.fill();
+
+        // Moto gravitazionale vettoriale
+        drop.y += drop.vy;
+
+        // Fusione con gocce statiche vicine
+        for (const sd of staticDrops) {
+          const dist = Math.hypot(drop.x - sd.x, drop.y - sd.y);
+          if (dist < drop.r + sd.r) {
+            // Ingloba la goccia e accelera
+            drop.r = Math.min(6.5, drop.r + 0.15);
+            drop.vy = Math.min(5.5, drop.vy + 0.12);
+            // Riposiziona la goccia statica
+            sd.x = Math.random() * w;
+            sd.y = Math.random() * h;
+          }
+        }
+
+        // Reset goccia se esce dallo schermo
+        if (drop.y > h + 20) {
+          drop.y = -15;
+          drop.x = Math.random() * w;
+          drop.r = 2.5 + Math.random() * 3.0;
+          drop.vy = 1.2 + Math.random() * 2.5;
+          drop.trail = [];
         }
       }
 
@@ -266,7 +385,7 @@ export const WallpaperRenderer: React.FC = () => {
         />
       )}
 
-      {/* 4. Live Video con Zero-Resource Pause */}
+      {/* 4. Live Video con Zero-Resource Pause & Zero-Audio Mute */}
       {wallpaper.type === 'live_video' && (
         <video
           ref={videoRef}
@@ -279,7 +398,9 @@ export const WallpaperRenderer: React.FC = () => {
           loop
           muted
           playsInline
-          className="w-full h-full object-cover"
+          tabIndex={-1}
+          disableRemotePlayback
+          className="w-full h-full object-cover pointer-events-none select-none"
         />
       )}
 
@@ -296,14 +417,23 @@ export const WallpaperRenderer: React.FC = () => {
       {/* Tinta di fondo se Liquid Glass Tinted */}
       {tintOverlay}
 
-      {/* Layer Wallpaper Blur regolabile */}
+      {/* Layer Wallpaper Blur regolabile (disattivato su canvas procedurali per zero overdraw GPU) */}
       <div
         style={{
-          backdropFilter: `blur(${wallpaper.blurIntensity * 0.42}px)`,
-          WebkitBackdropFilter: `blur(${wallpaper.blurIntensity * 0.42}px)`,
-          backgroundColor: `rgba(0, 0, 0, ${Math.min(0.65, 0.15 + (wallpaper.blurIntensity / 100) * 0.35)})`,
+          backdropFilter:
+            wallpaper.type === 'dynamic_sun' || wallpaper.type === 'dynamic_weather'
+              ? 'none'
+              : `blur(${wallpaper.blurIntensity * 0.42}px)`,
+          WebkitBackdropFilter:
+            wallpaper.type === 'dynamic_sun' || wallpaper.type === 'dynamic_weather'
+              ? 'none'
+              : `blur(${wallpaper.blurIntensity * 0.42}px)`,
+          backgroundColor:
+            wallpaper.type === 'dynamic_sun' || wallpaper.type === 'dynamic_weather'
+              ? 'rgba(0, 0, 0, 0.08)'
+              : `rgba(0, 0, 0, ${Math.min(0.65, 0.15 + (wallpaper.blurIntensity / 100) * 0.35)})`,
         }}
-        className="absolute inset-0 transition-[backdrop-filter,background-color] duration-150"
+        className="absolute inset-0 transition-[backdrop-filter,background-color] duration-150 pointer-events-none"
         aria-hidden="true"
       />
     </div>

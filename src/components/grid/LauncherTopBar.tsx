@@ -14,6 +14,15 @@ import { useLauncherDispatch, useLauncherState } from '@/context/LauncherStateCo
 import { setLauncherVisibility } from '@/services/tauriBridge';
 import UniversalSearchBar from '@/components/search/UniversalSearchBar';
 
+/**
+ * Barra superiore del launcher.
+ *
+ * Regola: un solo materiale e un solo accento. I controlli sono pillole
+ * neutre che condividono il materiale del contenitore; il colore è riservato
+ * allo stato (edit mode), non alla decorazione. Ogni pillola aveva il proprio
+ * colore e il proprio backdrop-blur: nove sfocature annidate costavano GPU
+ * e facevano sembrare la barra un kit di componenti.
+ */
 export const LauncherTopBar: React.FC = () => {
   const dispatch = useLauncherDispatch();
   const { editMode, theme, lastNotice, persistError, spaces, activeSpaceId } = useLauncherState();
@@ -32,24 +41,23 @@ export const LauncherTopBar: React.FC = () => {
     void setLauncherVisibility(false);
   };
 
-  return (
-    <header className="relative flex flex-col w-full px-8 py-3 select-none z-20">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <span className="text-white/40 text-xs font-mono tracking-widest uppercase">
-            LaunchMe Clone
-          </span>
+  const pillBase =
+    'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer select-none';
 
-          {/* Switcher Space Attivo */}
+  return (
+    <header className="relative z-20 flex w-full flex-col bg-gradient-to-b from-black/30 via-black/10 to-transparent px-8 pb-2 pt-3 select-none">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          {/* Switcher Space Attivo: è l'identità della schermata, non un'etichetta decorativa */}
           <button
             type="button"
             onClick={() => dispatch({ type: 'SET_SPACE_MODAL_OPEN', open: true })}
-            className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border border-purple-400/30 bg-purple-500/15 text-purple-200 hover:bg-purple-500/25 hover:text-white backdrop-blur-xl transition-all cursor-pointer shadow-sm"
+            className={`${pillBase} lm-pill`}
             title="Gestisci o cambia Spazio di Lavoro (Spaces)"
           >
-            <Layers size={13} className="text-purple-400" />
-            <span className="font-semibold">{activeSpace?.name ?? 'Space'}</span>
-            <ChevronDown size={11} className="text-purple-300/60" />
+            <Layers size={13} className="opacity-60" />
+            <span className="font-semibold text-white/90">{activeSpace?.name ?? 'Space'}</span>
+            <ChevronDown size={11} className="opacity-45" />
           </button>
 
           {/* ARIA Live notice indicator */}
@@ -57,47 +65,43 @@ export const LauncherTopBar: React.FC = () => {
             <div
               role="status"
               aria-live="polite"
-              className="px-3 py-1 text-xs rounded-full bg-white/10 text-white/80 border border-white/15 backdrop-blur-md animate-in fade-in"
+              className="animate-in fade-in rounded-full bg-white/10 px-3 py-1 text-xs text-white/75"
             >
               {lastNotice}
             </div>
           )}
 
           {persistError && (
-            <div
-              role="alert"
-              className="px-3 py-1 text-xs rounded-full bg-red-500/20 text-red-200 border border-red-500/30"
-            >
+            <div role="alert" className="rounded-full bg-red-500/20 px-3 py-1 text-xs text-red-200">
               {persistError}
             </div>
           )}
         </div>
 
         {/* Search Bar Universale 5-in-1 */}
-        <div className="flex-1 max-w-lg mx-6">
+        <div className="mx-6 max-w-lg flex-1">
           <UniversalSearchBar />
         </div>
 
-        <div className="flex items-center gap-3">
-          {/* Pulsante Crea Workflow */}
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => dispatch({ type: 'OPEN_WORKFLOW_BUILDER' })}
             aria-label="Crea Workflow 1-Click"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border border-amber-400/30 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 hover:text-white backdrop-blur-xl transition-all cursor-pointer shadow-sm"
+            className={`${pillBase} lm-pill`}
             title="Crea Workflow 1-Click"
           >
-            <Zap size={13} className="text-amber-400" />
-            <span>+ Workflow</span>
+            <Zap size={13} className="opacity-60" />
+            <span>Workflow</span>
           </button>
 
           <button
             type="button"
             onClick={() => dispatch({ type: 'SET_THEME_MODAL_OPEN', open: true })}
             aria-label="Personalizza Tema e Sfondo"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border border-white/15 bg-white/10 text-white/70 hover:bg-white/20 hover:text-white backdrop-blur-xl transition-all cursor-pointer"
+            className={`${pillBase} lm-pill`}
           >
-            <Palette size={14} className="text-amber-400" />
+            <Palette size={14} className="opacity-60" />
             <span>Tema</span>
           </button>
 
@@ -105,10 +109,10 @@ export const LauncherTopBar: React.FC = () => {
             type="button"
             onClick={() => dispatch({ type: 'SET_BATCH_CREATOR_OPEN', open: true })}
             aria-label="Crea cartella in batch"
-            className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border border-white/15 bg-white/10 text-white/70 hover:bg-white/20 hover:text-white backdrop-blur-xl transition-all cursor-pointer"
+            className={`${pillBase} lm-pill`}
           >
-            <FolderPlus size={14} className="text-blue-400" />
-            <span>+ Cartella</span>
+            <FolderPlus size={14} className="opacity-60" />
+            <span>Cartella</span>
           </button>
 
           <button
@@ -116,28 +120,21 @@ export const LauncherTopBar: React.FC = () => {
             onClick={handleToggleCategories}
             aria-label="Attiva/Disattiva vista Categorie"
             aria-pressed={theme.showCategoriesPageOnLaunch}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border backdrop-blur-xl transition-all cursor-pointer ${
-              theme.showCategoriesPageOnLaunch
-                ? 'bg-white/25 text-white border-white/40 shadow-md'
-                : 'bg-white/10 text-white/70 border-white/15 hover:bg-white/20 hover:text-white'
-            }`}
+            className={`${pillBase} lm-pill`}
           >
-            <LayoutGrid size={14} />
+            <LayoutGrid size={14} className="opacity-70" />
             <span>Categorie</span>
           </button>
 
+          {/* L'unico accento cromatico della barra: è uno stato, non un'icona */}
           <button
             type="button"
             onClick={handleToggleEdit}
             aria-label="Modalità Modifica Griglia"
             aria-pressed={editMode}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border backdrop-blur-xl transition-all cursor-pointer ${
-              editMode
-                ? 'bg-amber-500/30 text-amber-200 border-amber-400/50 shadow-md'
-                : 'bg-white/10 text-white/70 border-white/15 hover:bg-white/20 hover:text-white'
-            }`}
+            className={`${pillBase} lm-pill ${editMode ? 'text-amber-200' : ''}`}
           >
-            {editMode ? <Check size={14} /> : <Edit3 size={14} />}
+            {editMode ? <Check size={14} /> : <Edit3 size={14} className="opacity-70" />}
             <span>{editMode ? 'Fine' : 'Modifica'}</span>
           </button>
 
@@ -146,7 +143,7 @@ export const LauncherTopBar: React.FC = () => {
               type="button"
               onClick={handleClose}
               aria-label="Chiudi Launcher"
-              className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white/70 hover:text-white backdrop-blur-xl transition-all cursor-pointer"
+              className="lm-pill ml-1 cursor-pointer rounded-full p-1.5"
             >
               <X size={16} />
             </button>

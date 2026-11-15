@@ -288,8 +288,8 @@ export const ThemeSettingsModal: React.FC = () => {
               </button>
             </div>
 
-            {/* Dimensione Icone Slider */}
-            <div className="flex flex-col gap-2 p-3.5 rounded-2xl bg-white/5 border border-white/10">
+            {/* Dimensione Icone Slider & Preset Rapidi */}
+            <div className="flex flex-col gap-2.5 p-3.5 rounded-2xl bg-white/5 border border-white/10">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
                   <Sliders size={14} className="text-blue-400" />
@@ -297,6 +297,30 @@ export const ThemeSettingsModal: React.FC = () => {
                 </div>
                 <span className="text-xs font-mono text-white/70">{theme.iconSizePx}px</span>
               </div>
+
+              {/* 3 Preset Rapidi Dimensioni */}
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { label: 'Compatte', px: 64 },
+                  { label: 'Standard', px: 84 },
+                  { label: 'Grandi', px: 96 },
+                ].map((preset) => (
+                  <button
+                    key={preset.px}
+                    type="button"
+                    onClick={() => handleUpdate({ iconSizePx: preset.px })}
+                    className={`py-1.5 px-2 rounded-xl text-xs font-medium border transition-colors cursor-pointer text-center ${
+                      theme.iconSizePx === preset.px
+                        ? 'bg-blue-500/30 border-blue-400 text-white shadow-xs'
+                        : 'bg-white/5 border-white/10 text-white/60 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    <span>{preset.label}</span>
+                    <span className="block text-[10px] text-white/40">{preset.px}px</span>
+                  </button>
+                ))}
+              </div>
+
               <input
                 type="range"
                 min={60}
@@ -369,6 +393,50 @@ export const ThemeSettingsModal: React.FC = () => {
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* Dettagli & Indicatore del Wallpaper Selezionato */}
+            <div className="p-3 rounded-2xl bg-white/5 border border-white/10 text-xs text-white/70">
+              {theme.wallpaper.type === 'dynamic_weather' && (
+                <div className="flex flex-col gap-1">
+                  <span className="font-semibold text-sky-400">Meteo Dinamico a Doppio Livello:</span>
+                  <span className="text-[11px] text-white/60">
+                    Atmosfera a tutto schermo con fulmini soffusi e particelle aeree, unite a gocce realistiche che scivolano e colano sul vetro Liquid Glass.
+                  </span>
+                </div>
+              )}
+              {theme.wallpaper.type === 'live_video' && (
+                <div className="flex flex-col gap-1">
+                  <span className="font-semibold text-emerald-400">Live Video Engine:</span>
+                  <span className="text-[11px] text-white/60">
+                    Sfondo video ad alta definizione rigorosamente muto (nessuna traccia sonora) con accelerazione hardware Apple Silicon e Zero-Resource Pause a launcher nascosto.
+                  </span>
+                </div>
+              )}
+              {theme.wallpaper.type === 'dynamic_sun' && (
+                <div className="flex flex-col gap-1">
+                  <span className="font-semibold text-amber-400">Arco Solare Dinamico:</span>
+                  <span className="text-[11px] text-white/60">
+                    Calcolo astronomico locale dell'arco solare dall'alba al tramonto, con transizione automatica alla notte stellata e luce lunare.
+                  </span>
+                </div>
+              )}
+              {theme.wallpaper.type === 'dynamic_heic' && (
+                <div className="flex flex-col gap-1">
+                  <span className="font-semibold text-purple-400">macOS Dynamic Day / Night:</span>
+                  <span className="text-[11px] text-white/60">
+                    Gradiente cosmico con transizione oraria giorno/notte sincronizzata all'orologio di sistema.
+                  </span>
+                </div>
+              )}
+              {theme.wallpaper.type === 'static' && (
+                <div className="flex flex-col gap-1">
+                  <span className="font-semibold text-neutral-300">Immagine Statica:</span>
+                  <span className="text-[11px] text-white/60">
+                    Immagine fissa ad alta fedeltà con sfocatura regolabile e riflessi Liquid Glass.
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Percorso File per Static o Live Video */}

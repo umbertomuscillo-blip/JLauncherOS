@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useWebSocket } from "../../hooks/useWebSocket";
+import { useIPCBridge } from "@/context/IPCBridgeContext";
 import type {
   VoiceState,
   VoiceStateChangedEvent,
@@ -9,7 +9,7 @@ import type {
 } from "../../types/ipc_schema";
 
 export const DynamicNotch: React.FC = () => {
-  const { call, subscribe } = useWebSocket();
+  const { call, subscribe } = useIPCBridge();
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const [amplitude, setAmplitude] = useState<number>(0);
   const [transcript, setTranscript] = useState<string>("");

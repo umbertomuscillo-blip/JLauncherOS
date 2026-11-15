@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { useWebSocket } from "../../hooks/useWebSocket";
+import { useIPCBridge } from "@/context/IPCBridgeContext";
 import type {
   SystemAppItem,
   SystemGetAppsResult,
@@ -34,7 +34,7 @@ interface FolderItem {
 }
 
 export const FullscreenLauncherOverlay: React.FC = () => {
-  const { call } = useWebSocket();
+  const { call } = useIPCBridge();
 
   // Dati di Sistema
   const [apps, setApps] = useState<SystemAppItem[]>([]);

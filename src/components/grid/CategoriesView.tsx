@@ -56,8 +56,16 @@ export const CategoriesView: React.FC = () => {
           {list.map((app) => (
             <div
               key={app.id}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  if (selectedCategory !== 'hidden') handleLaunch(app);
+                }
+              }}
               onClick={() => (selectedCategory === 'hidden' ? undefined : handleLaunch(app))}
-              className={`flex flex-col items-center justify-center p-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 transition-transform hover:scale-105 select-none ${
+              className={`flex flex-col items-center justify-center p-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 transition-transform hover:scale-105 select-none focus-visible:ring-2 focus-visible:ring-[#007aff] focus-visible:outline-none ${
                 selectedCategory === 'hidden' ? '' : 'cursor-pointer'
               }`}
             >
@@ -101,8 +109,14 @@ export const CategoriesView: React.FC = () => {
               key={cat}
               role="button"
               tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setSelectedCategory(cat);
+                }
+              }}
               onClick={() => setSelectedCategory(cat)}
-              className="flex flex-col justify-between p-5 rounded-3xl backdrop-blur-2xl bg-black/40 border border-white/15 hover:border-white/30 shadow-xl transition-all hover:scale-[1.02] cursor-pointer group"
+              className="flex flex-col justify-between p-5 rounded-3xl backdrop-blur-2xl bg-black/40 border border-white/15 hover:border-white/30 shadow-xl transition-all hover:scale-[1.02] cursor-pointer group focus-visible:ring-2 focus-visible:ring-[#007aff] focus-visible:outline-none"
             >
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2 text-white font-semibold">

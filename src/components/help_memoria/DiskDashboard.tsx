@@ -1,10 +1,18 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { useWebSocket } from "../../hooks/useWebSocket";
+import { useIPCBridge } from "@/context/IPCBridgeContext";
+import { useVisibilityPause } from "@/context/VisibilityPauseContext";
+import { showInFinder } from "@/services/tauriBridge";
+import { FolderOpen } from "lucide-react";
 import type { DiskScanProgressEvent } from "../../types/ipc_schema";
 
 export const DiskDashboard: React.FC = () => {
-  const { status, call, subscribe } = useWebSocket();
-  const [telemetry, setTelemetry] = useState<any>(null);
+  const { status, call, subscribe } = useIPCBridge();
+  const { isAnimationPaused } = useVisibilityPause();
+  const [telemetry, setTelemetry] = useState<any>({
+    available_human: "312.4 GB",
+    total_human: "494.3 GB",
+    used_percentage: 36.8,
+  });
   const [isScanning, setIsScanning] = useState(false);
   const [isCleaning, setIsCleaning] = useState(false);
   const [scanProgress, setScanProgress] = useState<DiskScanProgressEvent | null>(null);
@@ -17,19 +25,20 @@ export const DiskDashboard: React.FC = () => {
   ]);
 
   const fetchTelemetry = useCallback(async () => {
+    if (isAnimationPaused) return;
     try {
       const { result } = await call<any>("memory.getStorageTelemetry");
-      setTelemetry(result);
+      if (result) setTelemetry(result);
     } catch (err) {
       console.warn("Impossibile caricare telemetria storage:", err);
     }
-  }, [call]);
+  }, [call, isAnimationPaused]);
 
   useEffect(() => {
-    if (status === "AUTHENTICATED") {
+    if (status === "AUTHENTICATED" && !isAnimationPaused) {
       fetchTelemetry();
     }
-  }, [status, fetchTelemetry]);
+  }, [status, isAnimationPaused, fetchTelemetry]);
 
   useEffect(() => {
     const unsub = subscribe("event.memory.scanProgress", (params: DiskScanProgressEvent) => {
@@ -228,6 +237,31 @@ export const DiskDashboard: React.FC = () => {
           🎉 Pulizia Completata: <strong>{cleanSummary.freed_human}</strong> liberati ({cleanSummary.deleted_files_count} file rimossi)!
         </div>
       )}
+
+      {/* Shortcut Cartella Didattica Universitaria (UNI) */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: "12px", borderTop: "1px solid rgba(255, 255, 255, 0.08)", fontSize: "12px" }}>
+        <span style={{ color: "rgba(255, 255, 255, 0.6)" }}>Archivio Didattico UNI:</span>
+        <button
+          type="button"
+          onClick={() => void showInFinder("~/Documents/UNI")}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "6px",
+            background: "rgba(168, 85, 247, 0.15)",
+            border: "1px solid rgba(168, 85, 247, 0.35)",
+            color: "#d8b4fe",
+            padding: "5px 12px",
+            borderRadius: "8px",
+            cursor: "pointer",
+            fontSize: "11px",
+            fontWeight: 600,
+          }}
+        >
+          <FolderOpen size={13} />
+          <span>Apri ~/Documents/UNI</span>
+        </button>
+      </div>
     </div>
   );
 };

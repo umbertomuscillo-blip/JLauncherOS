@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useWebSocket } from "../../hooks/useWebSocket";
+import { useIPCBridge } from "@/context/IPCBridgeContext";
 import PixelPet from "./PixelPet";
 import type {
   VoiceState,
@@ -37,7 +37,7 @@ type NotchTab = "overview" | "music" | "timer" | "clipboard" | "shelf" | "themes
 type NotchTheme = "neon_glow" | "frosted_dark" | "liquid_cyan" | "oled_black";
 
 export const DynamicNotchIsland: React.FC = () => {
-  const { call, subscribe } = useWebSocket();
+  const { call, subscribe } = useIPCBridge();
 
   // Stati Generali del Notch
   const [isExpanded, setIsExpanded] = useState<boolean>(false);

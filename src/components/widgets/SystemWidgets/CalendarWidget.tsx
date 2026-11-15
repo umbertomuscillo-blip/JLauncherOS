@@ -1,6 +1,18 @@
-import { memo, useMemo, useState, type FC } from 'react';
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, CheckCircle2 } from 'lucide-react';
+import { memo, useEffect, useMemo, useState, type FC } from 'react';
+import {
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  CheckCircle2,
+  Moon,
+  Sparkles,
+  BookOpen,
+  Clock,
+  AlertCircle,
+} from 'lucide-react';
 import type { CalendarWidgetStyle, WidgetConfig, WidgetSize } from '~types';
+import { getFocusStatus, type FocusStatus } from '@/services/tauriBridge';
+import { useVisibilityPause } from '@/context/VisibilityPauseContext';
 
 interface CalendarWidgetProps {
   widget: WidgetConfig;
@@ -10,8 +22,36 @@ interface CalendarWidgetProps {
 const WEEKDAYS = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
 
 export const CalendarWidget: FC<CalendarWidgetProps> = memo(({ widget, size = widget.size }) => {
+  const { isAnimationPaused } = useVisibilityPause();
   const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
   const today = useMemo(() => new Date(), []);
+  const [focusState, setFocusState] = useState<FocusStatus>({
+    is_dnd_active: false,
+    mode_name: 'Normale',
+    is_silenced: false,
+  });
+
+  // Polling a basso consumo per lo stato Full Immersion / Focus di macOS (ogni 45s)
+  useEffect(() => {
+    if (isAnimationPaused) return;
+
+    let isMounted = true;
+    const checkFocus = async () => {
+      try {
+        const res = await getFocusStatus();
+        if (isMounted) setFocusState(res);
+      } catch (err) {
+        console.warn('[CalendarWidget] Lettura focus status fallita:', err);
+      }
+    };
+
+    void checkFocus();
+    const interval = window.setInterval(checkFocus, 45000);
+    return () => {
+      isMounted = false;
+      window.clearInterval(interval);
+    };
+  }, [isAnimationPaused]);
 
   const style: CalendarWidgetStyle =
     (widget.settings?.style as CalendarWidgetStyle) || 'month';
@@ -75,6 +115,103 @@ export const CalendarWidget: FC<CalendarWidgetProps> = memo(({ widget, size = wi
 
     return list;
   }, [year, month, firstDayIndex, daysInMonth, today]);
+
+  // ───────────────────────── 0. SECRETARY & STUDY SUITE STYLE ─────────────────────────
+  if (style === 'secretary') {
+    const studyDispense = [
+      { id: 'd1', title: 'Fisica 1 - Cinematica & Vettori', progress: 85, date: 'Oggi 10:30' },
+      { id: 'd2', title: 'Chimica - Stechiometria & Gas', progress: 60, date: 'Ieri 16:45' },
+      { id: 'd3', title: 'Analisi 1 - Limiti e Continuità', progress: 40, date: '3 nov' },
+    ];
+
+    const urgentTasks = [
+      { id: 'u1', title: 'Consegna Esercizi Fisica', due: 'Oggi 18:00', urgent: true },
+    ];
+
+    return (
+      <div className="relative w-full h-full flex flex-col justify-between p-3.5 rounded-3xl bg-neutral-900/85 backdrop-blur-2xl border border-white/20 shadow-2xl overflow-hidden text-white select-none">
+        {/* Header con Stato Full Immersion macOS */}
+        <div className="flex items-center justify-between border-b border-white/10 pb-2">
+          <div className="flex items-center gap-1.5">
+            <Sparkles size={13} className="text-purple-400" />
+            <span className="text-xs font-bold text-white tracking-wide">JARVIS Secretary</span>
+          </div>
+
+          <div
+            className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+              focusState.is_dnd_active
+                ? 'bg-indigo-500/20 text-indigo-300 border-indigo-400/40'
+                : 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
+            }`}
+            title={
+              focusState.is_dnd_active
+                ? 'Full Immersion di macOS attiva: avvisi vocali soppressi (musica preservata)'
+                : 'Modalità normale'
+            }
+          >
+            {focusState.is_dnd_active ? <Moon size={10} /> : <CheckCircle2 size={10} />}
+            <span>{focusState.is_dnd_active ? 'Full Immersion' : 'Focus Libero'}</span>
+          </div>
+        </div>
+
+        {/* Sezione Task Urgenti */}
+        <div className="flex flex-col gap-1 my-1">
+          <div className="flex items-center gap-1 text-[9px] font-mono uppercase tracking-wider text-amber-400/90 font-bold">
+            <AlertCircle size={10} />
+            <span>Priorità Urgente</span>
+          </div>
+          {urgentTasks.map((task) => (
+            <div
+              key={task.id}
+              className="flex items-center justify-between p-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs"
+            >
+              <span className="font-semibold text-white/95 truncate">{task.title}</span>
+              <span className="text-[10px] font-mono text-amber-300 shrink-0 font-bold">{task.due}</span>
+            </div>
+          ))}
+        </div>
+
+        {/* Sezione Help Memoria: Cronologia Dispense Studiate con Barra Avanzamento */}
+        <div className="flex flex-col gap-1.5 flex-1 min-h-0 py-1 border-t border-white/10">
+          <div className="flex items-center justify-between text-[9px] font-mono uppercase tracking-wider text-purple-300 font-bold">
+            <div className="flex items-center gap-1">
+              <BookOpen size={10} />
+              <span>Help Memoria • Dispense</span>
+            </div>
+            <span className="text-[9px] text-white/40">Progresso</span>
+          </div>
+
+          <div className="flex flex-col gap-1.5 overflow-y-auto pr-0.5 scrollbar-none">
+            {studyDispense.map((item) => (
+              <div key={item.id} className="flex flex-col gap-1 p-1.5 rounded-xl bg-white/5 border border-white/5">
+                <div className="flex items-center justify-between text-[11px] leading-tight">
+                  <span className="font-medium text-white/90 truncate">{item.title}</span>
+                  <span className="text-[9px] font-mono text-purple-300 font-bold shrink-0">{item.progress}%</span>
+                </div>
+                {/* Barra di avanzamento studio */}
+                <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-purple-500 to-indigo-400 rounded-full"
+                    style={{ width: `${item.progress}%` }}
+                  />
+                </div>
+                <div className="flex items-center gap-1 text-[8px] text-white/40 font-mono">
+                  <Clock size={8} />
+                  <span>{item.date}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-between text-[9px] text-white/40 pt-1 border-t border-white/5 font-mono">
+          <span>JARVIS Mark VII</span>
+          <span className="text-emerald-400 font-medium">Orchestrazione attiva</span>
+        </div>
+      </div>
+    );
+  }
 
   // ───────────────────────── 1. AGENDA STYLE ─────────────────────────
   if (style === 'agenda') {

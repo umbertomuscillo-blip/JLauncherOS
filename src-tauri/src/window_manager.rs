@@ -1,5 +1,8 @@
 //! Window Manager nativo: Launcher fullscreen multi-monitor + Notch in alto al centro.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 pub const LAUNCHER_LABEL: &str = "launcher";
@@ -9,6 +12,19 @@ pub const VISIBILITY_EVENT: &str = "launcher://visibility-changed";
 const NOTCH_WIDTH: f64 = 520.0;
 const NOTCH_COMPACT_HEIGHT: f64 = 64.0;
 const NOTCH_EXPANDED_HEIGHT: f64 = 170.0;
+
+const TOGGLE_COOLDOWN: Duration = Duration::from_millis(200);
+
+static IS_TRANSITIONING: AtomicBool = AtomicBool::new(false);
+static LAST_TOGGLE: Mutex<Option<Instant>> = Mutex::new(None);
+
+struct TransitionGuard;
+
+impl Drop for TransitionGuard {
+    fn drop(&mut self) {
+        IS_TRANSITIONING.store(false, Ordering::Release);
+    }
+}
 
 /// Logga l'errore e lo converte in `String` per il ritorno ai comandi Tauri.
 fn fail<E: std::fmt::Display>(context: &str) -> impl FnOnce(E) -> String + '_ {
@@ -27,30 +43,12 @@ fn get_window(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
     })
 }
 
-fn contains(m: &Monitor, p: &PhysicalPosition<f64>) -> bool {
-    let (mp, ms) = (m.position(), m.size());
-    p.x >= f64::from(mp.x)
-        && p.x < f64::from(mp.x) + f64::from(ms.width)
-        && p.y >= f64::from(mp.y)
-        && p.y < f64::from(mp.y) + f64::from(ms.height)
-}
-
-/// Monitor su cui si trova il cursore; fallback sul monitor primario (con warning).
-fn monitor_under_cursor(app: &AppHandle) -> Result<Monitor, String> {
-    let cursor = app.cursor_position().map_err(fail("lettura posizione cursore"))?;
-    let monitors = app.available_monitors().map_err(fail("elenco monitor"))?;
-    if let Some(m) = monitors.into_iter().find(|m| contains(m, &cursor)) {
-        return Ok(m);
-    }
-    log::warn!(
-        "[window_manager] nessun monitor contiene il cursore ({}, {}): uso il primario",
-        cursor.x,
-        cursor.y
-    );
+/// Recupera sempre il monitor primario del Mac (display principale con il Notch/webcam).
+fn primary_mac_monitor(app: &AppHandle) -> Result<Monitor, String> {
     app.primary_monitor()
         .map_err(fail("lettura monitor primario"))?
         .ok_or_else(|| {
-            let msg = "nessun monitor disponibile".to_string();
+            let msg = "nessun monitor primario disponibile".to_string();
             log::error!("[window_manager] {msg}");
             msg
         })
@@ -58,7 +56,7 @@ fn monitor_under_cursor(app: &AppHandle) -> Result<Monitor, String> {
 
 /// Configura la NSWindow come overlay non bloccante sopra Spaces e app fullscreen.
 #[cfg(target_os = "macos")]
-fn apply_overlay_behavior(window: &WebviewWindow) -> Result<(), String> {
+pub fn apply_overlay_behavior(window: &WebviewWindow) -> Result<(), String> {
     use objc2_app_kit::{NSPopUpMenuWindowLevel, NSWindow, NSWindowCollectionBehavior};
 
     let win = window.clone();
@@ -91,7 +89,17 @@ fn apply_overlay_behavior(window: &WebviewWindow) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn apply_overlay_behavior(_window: &WebviewWindow) -> Result<(), String> {
+pub fn apply_overlay_behavior(_window: &WebviewWindow) -> Result<(), String> {
+    Ok(())
+}
+
+/// Inizializza i comportamenti di overlay (level, collectionBehavior, no-shadow, trasparenza)
+/// una sola volta all'avvio per launcher e notch, evitando flicker visivi su show().
+pub fn setup_overlay_windows(app: &AppHandle) -> Result<(), String> {
+    let launcher = get_window(app, LAUNCHER_LABEL)?;
+    apply_overlay_behavior(&launcher)?;
+    let notch = get_window(app, NOTCH_LABEL)?;
+    apply_overlay_behavior(&notch)?;
     Ok(())
 }
 
@@ -102,14 +110,13 @@ fn emit_visibility(app: &AppHandle, visible: bool) -> Result<(), String> {
 
 fn show_launcher(app: &AppHandle) -> Result<(), String> {
     let window = get_window(app, LAUNCHER_LABEL)?;
-    let monitor = monitor_under_cursor(app)?;
+    let monitor = primary_mac_monitor(app)?;
     window
         .set_position(*monitor.position())
         .map_err(fail("set_position launcher"))?;
     window
         .set_size(*monitor.size())
         .map_err(fail("set_size launcher"))?;
-    apply_overlay_behavior(&window)?;
     window.show().map_err(fail("show launcher"))?;
     window.set_focus().map_err(fail("set_focus launcher"))?;
     emit_visibility(app, true)
@@ -121,9 +128,43 @@ fn hide_launcher(app: &AppHandle) -> Result<(), String> {
     emit_visibility(app, false)
 }
 
-/// Apre/chiude il launcher sul monitor del cursore. Ritorna il nuovo stato di visibilità.
+/// Apre/chiude il launcher sul monitor del cursore con lock atomico di transizione
+/// e cooldown (~200ms) per neutralizzare race condition da spam rapido (es. ⌘4).
 #[tauri::command]
 pub fn toggle_launcher_window(app: AppHandle) -> Result<bool, String> {
+    let now = Instant::now();
+    {
+        let mut last = match LAST_TOGGLE.lock() {
+            Ok(g) => g,
+            Err(poisoned) => {
+                log::warn!("[window_manager] lock LAST_TOGGLE avvelenato, recupero stato");
+                poisoned.into_inner()
+            }
+        };
+        if let Some(prev) = *last {
+            if now.duration_since(prev) < TOGGLE_COOLDOWN {
+                log::debug!(
+                    "[window_manager] toggle_launcher_window scartato: cooldown attivo ({:?} trascorso)",
+                    now.duration_since(prev)
+                );
+                let window = get_window(&app, LAUNCHER_LABEL)?;
+                return window.is_visible().map_err(fail("is_visible launcher"));
+            }
+        }
+        *last = Some(now);
+    }
+
+    if IS_TRANSITIONING
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        log::debug!("[window_manager] toggle_launcher_window scartato: transizione già in corso");
+        let window = get_window(&app, LAUNCHER_LABEL)?;
+        return window.is_visible().map_err(fail("is_visible launcher"));
+    }
+
+    let _guard = TransitionGuard;
+
     let window = get_window(&app, LAUNCHER_LABEL)?;
     let visible = window.is_visible().map_err(fail("is_visible launcher"))?;
     if visible {
@@ -145,17 +186,71 @@ pub fn set_launcher_visibility(app: AppHandle, visible: bool) -> Result<(), Stri
     }
 }
 
-/// Posiziona il notch in alto al centro del monitor che contiene il cursore.
-pub fn position_notch_on_cursor_monitor(app: &AppHandle) -> Result<(), String> {
+#[cfg(target_os = "macos")]
+static PRIMARY_NOTCH_OFFSET_PT: std::sync::RwLock<Option<f64>> = std::sync::RwLock::new(None);
+
+/// Calcola l'offset verticale in punti per il Notch: 0 per Mac con notch hardware,
+/// oppure l'altezza della Menu Bar (~25pt) per Mac desktop senza notch.
+#[cfg(target_os = "macos")]
+fn get_primary_notch_offset_pt() -> f64 {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSScreen;
+
+    if let Some(mtm) = MainThreadMarker::new() {
+        let screens = NSScreen::screens(mtm);
+        if let Some(screen) = screens.iter().next() {
+            let insets = screen.safeAreaInsets();
+            let offset = if insets.top > 0.0 {
+                // MacBook con Notch hardware: la finestra si incastona nel notch fisico a y = 0
+                0.0
+            } else {
+                // Desktop Mac / monitor esterno senza notch: posizioniamo l'isola sotto la Menu Bar
+                let frame = screen.frame();
+                let visible = screen.visibleFrame();
+                let menu_bar_pt = (frame.origin.y + frame.size.height)
+                    - (visible.origin.y + visible.size.height);
+                if menu_bar_pt > 0.0 {
+                    menu_bar_pt
+                } else {
+                    25.0 // Altezza Menu Bar standard macOS (fallback difensivo)
+                }
+            };
+
+            if let Ok(mut guard) = PRIMARY_NOTCH_OFFSET_PT.write() {
+                *guard = Some(offset);
+            }
+            return offset;
+        }
+    }
+
+    if let Ok(guard) = PRIMARY_NOTCH_OFFSET_PT.read() {
+        if let Some(cached) = *guard {
+            return cached;
+        }
+    }
+
+    25.0
+}
+
+#[cfg(not(target_os = "macos"))]
+fn get_primary_notch_offset_pt() -> f64 {
+    0.0
+}
+
+/// Posiziona il notch in alto al centro del monitor primario del Mac.
+pub fn position_notch_on_primary_monitor(app: &AppHandle) -> Result<(), String> {
     let window = get_window(app, NOTCH_LABEL)?;
-    let monitor = monitor_under_cursor(app)?;
+    let monitor = primary_mac_monitor(app)?;
     let size: PhysicalSize<u32> = window.outer_size().map_err(fail("outer_size notch"))?;
     let (mp, ms) = (monitor.position(), monitor.size());
     let x = mp.x + (i32::try_from(ms.width).unwrap_or(0) - i32::try_from(size.width).unwrap_or(0)) / 2;
+    let offset_pt = get_primary_notch_offset_pt();
+    let offset_px = (offset_pt * monitor.scale_factor()).round() as i32;
+    let y = mp.y + offset_px;
     window
-        .set_position(PhysicalPosition::new(x, mp.y))
+        .set_position(PhysicalPosition::new(x, y))
         .map_err(fail("set_position notch"))?;
-    apply_overlay_behavior(&window)
+    Ok(())
 }
 
 /// Ridimensiona la finestra notch (compatta/espansa) mantenendola centrata in alto.
@@ -166,5 +261,5 @@ pub fn set_notch_expanded(app: AppHandle, expanded: bool) -> Result<(), String> 
     window
         .set_size(LogicalSize::new(NOTCH_WIDTH, height))
         .map_err(fail("set_size notch"))?;
-    position_notch_on_cursor_monitor(&app)
+    position_notch_on_primary_monitor(&app)
 }

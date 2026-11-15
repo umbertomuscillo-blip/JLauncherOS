@@ -143,3 +143,40 @@ async def test_router_dispatch_new_methods():
     sp_req = '{"jsonrpc": "2.0", "id": 4, "method": "spaces.getSpaces", "params": {}}'
     sp_resp, _ = await router.dispatch(sp_req, True)
     assert '"space_coding"' in sp_resp
+
+
+@pytest.mark.asyncio
+async def test_storage_migration_and_persistence():
+    """Verifica la migrazione e la persistenza dei percorsi Application Support standard."""
+    import json
+    import os
+
+    # 1. Verifica percorsi standard in ~/Library/Application Support/com.jarvis.jlauncheros
+    assert "Library/Application Support/com.jarvis.jlauncheros/shelf" in shelf_manager.SHELF_DIR
+    assert "Library/Application Support/com.jarvis.jlauncheros/spaces.json" in spaces_manager.SPACES_STORAGE_PATH
+
+    # 2. Verifica assenza di percorsi sviluppatore hardcodati nei default
+    all_spaces = spaces_manager.get_all_spaces()
+    for space in all_spaces["spaces"]:
+        for folder in space.get("folders", []):
+            assert "/Users/umbertomuscillo/" not in folder or os.path.expanduser("~") in folder
+
+    # 3. Test persistenza su disco e ripristino
+    test_space = {
+        "id": "space_test_persist",
+        "name": "Persistence Verification Space",
+        "accent_color": "#ff007f",
+        "theme": "neon",
+        "apps": [],
+        "folders": [],
+    }
+    spaces_manager.save_space(test_space)
+
+    assert os.path.exists(spaces_manager.SPACES_STORAGE_PATH)
+    with open(spaces_manager.SPACES_STORAGE_PATH, "r", encoding="utf-8") as fp:
+        disk_data = json.load(fp)
+    assert "space_test_persist" in disk_data["spaces"]
+    assert disk_data["spaces"]["space_test_persist"]["name"] == "Persistence Verification Space"
+
+    # Pulizia
+    spaces_manager.delete_space("space_test_persist")

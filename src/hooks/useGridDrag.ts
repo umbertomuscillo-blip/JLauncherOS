@@ -42,6 +42,7 @@ export function useGridDrag(gridContainerRef: React.RefObject<HTMLDivElement | n
 
   const edgeTimerRef = useRef<number | null>(null);
   const lastEdgeDirRef = useRef<'left' | 'right' | null>(null);
+  const cachedContainerRectRef = useRef<DOMRect | null>(null);
 
   const clearEdgeTimer = (): void => {
     if (edgeTimerRef.current !== null) {
@@ -91,6 +92,10 @@ export function useGridDrag(gridContainerRef: React.RefObject<HTMLDivElement | n
       if (pending && activePointerIdRef.current === e.pointerId && !dragState) {
         const dist = Math.hypot(e.clientX - pending.startX, e.clientY - pending.startY);
         if (dist >= DRAG_THRESHOLD_PX) {
+          // Cache container bounding rect once at drag initiation to eliminate 120Hz layout thrashing
+          const container = gridContainerRef.current;
+          cachedContainerRectRef.current = container ? container.getBoundingClientRect() : null;
+
           // Enter drag state
           setDragState({
             placementId: pending.placementId,
@@ -114,8 +119,8 @@ export function useGridDrag(gridContainerRef: React.RefObject<HTMLDivElement | n
       let hoverCell: CellTarget | null = null;
       let mergeTargetPlacementId: string | null = null;
 
-      if (container) {
-        const cRect = container.getBoundingClientRect();
+      const cRect = cachedContainerRectRef.current || (container ? container.getBoundingClientRect() : null);
+      if (cRect) {
         const rect2D: Rect2D = {
           left: cRect.left,
           top: cRect.top,
@@ -176,6 +181,8 @@ export function useGridDrag(gridContainerRef: React.RefObject<HTMLDivElement | n
               } else if (currentDir === 'right') {
                 dispatch({ type: 'SET_VIEW', viewIndex: viewIndex + 1 });
               }
+              const c = gridContainerRef.current;
+              cachedContainerRectRef.current = c ? c.getBoundingClientRect() : null;
               clearEdgeTimer();
             }, EDGE_DWELL_MS);
           }
@@ -200,6 +207,7 @@ export function useGridDrag(gridContainerRef: React.RefObject<HTMLDivElement | n
 
   const cleanupDrag = useCallback(() => {
     clearEdgeTimer();
+    cachedContainerRectRef.current = null;
     pendingStartRef.current = null;
     activePointerIdRef.current = null;
     setDragState(null);

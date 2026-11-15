@@ -1708,6 +1708,7 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-log",
  "thiserror 1.0.69",
+ "tokio",
  "uuid",
  "walkdir",
 ]

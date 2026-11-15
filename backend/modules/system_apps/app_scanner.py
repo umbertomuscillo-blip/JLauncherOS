@@ -77,8 +77,8 @@ class AppScanner:
                                 pl = plistlib.load(fp)
                                 bundle_id = pl.get("CFBundleIdentifier", bundle_id)
                                 app_name = pl.get("CFBundleDisplayName", pl.get("CFBundleName", app_name))
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            logger.error("Errore durante la lettura di Info.plist per %s: %s", full_path, exc, exc_info=True)
 
                     category = self._determine_category(app_name, bundle_id)
 
@@ -139,8 +139,8 @@ class AppScanner:
                         for f in files:
                             try:
                                 size += os.path.getsize(os.path.join(root, f))
-                            except Exception:
-                                pass
+                            except Exception as exc:
+                                logger.error("Errore durante il calcolo dimensione di %s: %s", os.path.join(root, f), exc, exc_info=True)
                 total_bytes += size
                 remnants.append({
                     "path": p,
@@ -169,8 +169,8 @@ class AppScanner:
                 with open(plist_path, "rb") as fp:
                     pl = plistlib.load(fp)
                     bundle_id = pl.get("CFBundleIdentifier", bundle_id)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.error("Errore durante la lettura del bundle_id per %s: %s", plist_path, exc, exc_info=True)
 
         return await run_in_thread_pool(self._scan_app_remnants_sync, app_name, bundle_id)
 

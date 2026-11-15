@@ -53,6 +53,44 @@ fn open_app(app_path: String) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+pub struct FocusStatus {
+    pub is_dnd_active: bool,
+    pub mode_name: String,
+    pub is_silenced: bool,
+}
+
+#[tauri::command]
+fn get_focus_status() -> Result<FocusStatus, String> {
+    #[cfg(target_os = "macos")]
+    {
+        use std::process::Command;
+        let output = Command::new("defaults")
+            .args(["read", "com.apple.controlcenter", "NSStatusItem Visible DoNotDisturb"])
+            .output();
+
+        let is_dnd = if let Ok(out) = output {
+            let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            s == "1" || s == "true"
+        } else {
+            false
+        };
+
+        return Ok(FocusStatus {
+            is_dnd_active: is_dnd,
+            mode_name: if is_dnd { "Full Immersion".to_string() } else { "Normale".to_string() },
+            is_silenced: is_dnd,
+        });
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    Ok(FocusStatus {
+        is_dnd_active: false,
+        mode_name: "Normale".to_string(),
+        is_silenced: false,
+    })
+}
+
 pub fn run() {
     let sidecar_state = SidecarState::new();
     let sidecar_state_clone = sidecar_state.clone();
@@ -108,6 +146,7 @@ pub fn run() {
             media_system_bridge::media_previous_track,
             hardware_monitor::get_hardware_stats,
             notch_detector::get_notch_metrics,
+            get_focus_status,
         ])
         .setup(move |app| {
             println!("[JLauncherOS Host] Inizializzazione applicazione Tauri v2...");
@@ -122,7 +161,10 @@ pub fn run() {
             app.set_activation_policy(ActivationPolicy::Accessory);
 
             let handle = app.handle().clone();
-            if let Err(e) = window_manager::position_notch_on_cursor_monitor(&handle) {
+            if let Err(e) = window_manager::setup_overlay_windows(&handle) {
+                log::error!("[setup] configurazione overlay finestre fallita: {e}");
+            }
+            if let Err(e) = window_manager::position_notch_on_primary_monitor(&handle) {
                 log::error!("[setup] posizionamento notch fallito: {e}");
             }
             app.global_shortcut().register(DEFAULT_LAUNCH_HOTKEY).map_err(|e| {
@@ -134,9 +176,9 @@ pub fn run() {
             }
 
             // Tray Icon nella Menu Bar di macOS per controllo rapido e stato
-            let toggle_i = tauri::menu::MenuItem::with_id(app, "toggle", "Apri / Chiudi (⌘4)", true, None::<&str>)
+            let toggle_i = tauri::menu::MenuItem::with_id(app, "toggle", "Apri / Chiudi JLauncherOS (⌘4)", true, None::<&str>)
                 .map_err(|e| format!("{e}"))?;
-            let quit_i = tauri::menu::MenuItem::with_id(app, "quit", "Esci da LaunchMeClone", true, None::<&str>)
+            let quit_i = tauri::menu::MenuItem::with_id(app, "quit", "Esci da JLauncherOS", true, None::<&str>)
                 .map_err(|e| format!("{e}"))?;
             let menu = tauri::menu::Menu::with_items(app, &[&toggle_i, &quit_i])
                 .map_err(|e| format!("{e}"))?;
@@ -187,13 +229,20 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Il launcher non viene mai distrutto: la chiusura equivale a nasconderlo.
-            if window.label() == window_manager::LAUNCHER_LABEL {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    if let Err(e) = window_manager::set_launcher_visibility(window.app_handle().clone(), false) {
-                        log::error!("[window_event] hide su CloseRequested fallito: {e}");
+            // Launcher e Notch non vengono mai distrutti: la chiusura equivale a nasconderlo (launcher) o ignorarla (notch).
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                match window.label() {
+                    window_manager::LAUNCHER_LABEL => {
+                        api.prevent_close();
+                        if let Err(e) = window_manager::set_launcher_visibility(window.app_handle().clone(), false) {
+                            log::error!("[window_event] hide su CloseRequested launcher fallito: {e}");
+                        }
                     }
+                    window_manager::NOTCH_LABEL => {
+                        api.prevent_close();
+                        log::warn!("[window_event] CloseRequested intercettato per finestra notch: chiusura prevenuta");
+                    }
+                    _ => {}
                 }
             }
         })

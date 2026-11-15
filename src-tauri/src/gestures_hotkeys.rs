@@ -362,21 +362,23 @@ mod multitouch {
     static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 
     extern "C" fn contact_callback(_device: *mut c_void, touches: *const MtTouch, count: c_int, _timestamp: f64, _frame: c_int) -> c_int {
-        if touches.is_null() || count <= 0 || count > MAX_CONTACTS_PER_FRAME {
-            handle_contacts(&[]);
-            return 0;
-        }
-        // SAFETY: il framework garantisce `count` strutture valide per la durata del callback.
-        let slice = unsafe { std::slice::from_raw_parts(touches, count as usize) };
-        let mut points = [(0.0_f32, 0.0_f32); MAX_FINGERS + 1];
-        let mut n = 0;
-        for t in slice.iter().filter(|t| t.state == STATE_TOUCHING) {
-            if n < points.len() {
-                points[n] = (t.normalized_pos.x, t.normalized_pos.y);
-                n += 1;
+        let _ = std::panic::catch_unwind(|| {
+            if touches.is_null() || count <= 0 || count > MAX_CONTACTS_PER_FRAME {
+                handle_contacts(&[]);
+                return;
             }
-        }
-        handle_contacts(&points[..n]);
+            // SAFETY: il framework garantisce `count` strutture valide per la durata del callback.
+            let slice = unsafe { std::slice::from_raw_parts(touches, count as usize) };
+            let mut points = [(0.0_f32, 0.0_f32); MAX_FINGERS + 1];
+            let mut n = 0;
+            for t in slice.iter().filter(|t| t.state == STATE_TOUCHING) {
+                if n < points.len() {
+                    points[n] = (t.normalized_pos.x, t.normalized_pos.y);
+                    n += 1;
+                }
+            }
+            handle_contacts(&points[..n]);
+        });
         0
     }
 
@@ -524,8 +526,28 @@ mod cocoa {
         handle_corner_hit(p.x, p.y);
     }
 
+    #[cfg(target_os = "macos")]
+    #[link(name = "ApplicationServices", kind = "framework")]
+    extern "C" {
+        fn AXIsProcessTrustedWithOptions(options: *const std::ffi::c_void) -> bool;
+    }
+
+    pub fn is_accessibility_trusted() -> bool {
+        #[cfg(target_os = "macos")]
+        unsafe {
+            AXIsProcessTrustedWithOptions(std::ptr::null())
+        }
+        #[cfg(not(target_os = "macos"))]
+        true
+    }
+
     fn install_corner_monitors(mtm: MainThreadMarker) -> Result<(), String> {
         refresh_screen_frames(mtm);
+        if !is_accessibility_trusted() {
+            log::warn!(
+                "[gestures] Permessi di Accessibilità (TCC) non concessi: addGlobalMonitor potrebbe fallire. Abilita l'accesso in Impostazioni di Sistema -> Privacy e Sicurezza -> Accessibilità."
+            );
+        }
         with_state(|st| {
             if st.global_monitor.is_some() {
                 return Ok(());

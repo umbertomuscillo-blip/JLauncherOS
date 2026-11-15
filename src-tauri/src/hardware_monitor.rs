@@ -7,6 +7,7 @@ use sysinfo::System;
 
 pub struct HardwareState {
     pub sys: Mutex<System>,
+    pub battery_cache: Mutex<Option<(std::time::Instant, Option<BatteryStats>)>>,
 }
 
 impl Default for HardwareState {
@@ -16,6 +17,7 @@ impl Default for HardwareState {
         sys.refresh_memory();
         Self {
             sys: Mutex::new(sys),
+            battery_cache: Mutex::new(None),
         }
     }
 }
@@ -141,7 +143,26 @@ pub fn get_hardware_stats(
         0.0
     };
 
-    let battery = read_battery_info();
+    let battery = {
+        let mut cache = state
+            .battery_cache
+            .lock()
+            .map_err(|e| format!("Lock su battery_cache fallito: {e}"))?;
+        let now = std::time::Instant::now();
+        if let Some((timestamp, ref cached_val)) = *cache {
+            if now.duration_since(timestamp) < std::time::Duration::from_secs(30) {
+                cached_val.clone()
+            } else {
+                let fresh = read_battery_info();
+                *cache = Some((now, fresh.clone()));
+                fresh
+            }
+        } else {
+            let fresh = read_battery_info();
+            *cache = Some((now, fresh.clone()));
+            fresh
+        }
+    };
 
     Ok(HardwareStats {
         cpu_usage: (cpu_usage * 10.0).round() / 10.0,

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState, type FC } from 'react';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useVisibilityPause } from '@/context/VisibilityPauseContext';
 import { useLauncherDispatch, useLauncherState } from '@/context/LauncherStateContext';
+import { setLauncherVisibility } from '@/services/tauriBridge';
 import { useAppScan } from '@/hooks/useAppScan';
+import { useAmbientTint } from '@/hooks/useAmbientTint';
 import { useTrackpadSwipe } from '@/hooks/useTrackpadSwipe';
 import { LauncherTopBar } from '@/components/grid/LauncherTopBar';
 import { FreeLayoutGrid } from '@/components/grid/FreeLayoutGrid';
@@ -16,7 +18,7 @@ import AppIconCustomizerModal from '@/components/grid/AppIconCustomizerModal';
 import SpaceSwitcherModal from '@/components/spaces/SpaceSwitcherModal';
 import WorkflowBuilderModal from '@/components/spaces/WorkflowBuilderModal';
 import CleanUninstallModal from '@/components/settings/CleanUninstallModal';
-import DynamicNotchOverlay from '@/components/notch/DynamicNotchOverlay';
+import VinylTurntableStudio from '@/components/music/VinylTurntableStudio';
 import { pageCountOf } from '@/lib/gridLayout';
 
 const AppLauncher: FC = () => {
@@ -41,19 +43,102 @@ const AppLauncher: FC = () => {
 
   // Direzione dello slide per animazione Framer Motion: 1 = avanti (verso sinistra), -1 = indietro (verso destra)
   const [pageDirection, setPageDirection] = useState<1 | -1>(1);
+  const [isVinylStudioOpen, setIsVinylStudioOpen] = useState(false);
 
   // Scansione e prefetch automatici coordinati con la visibilità
   useAppScan(isLauncherVisible);
 
+  // Il materiale segue il wallpaper che sta dietro la finestra
+  useAmbientTint(theme.wallpaper.type, theme.wallpaper.filePath, theme.wallpaper.blurIntensity);
+
+  const hasCategories = theme.showCategoriesPageOnLaunch;
+  const isCategoriesView = hasCategories && viewIndex === 0;
+  const currentGridPage = hasCategories ? Math.max(0, viewIndex - 1) : viewIndex;
+  const totalGridPages = Math.max(1, pageCountOf(placements));
+  const totalItems = hasCategories ? 1 + totalGridPages : totalGridPages;
+
+  // Gestione Swipe orizzontale a due dita da Trackpad macOS
+  const handleSwipeLeft = useCallback(() => {
+    if (viewIndex < totalItems - 1) {
+      setPageDirection(1);
+      dispatch({ type: 'SET_VIEW', viewIndex: viewIndex + 1 });
+    } else if (spaces.length > 1) {
+      // Al termine delle pagine, passa allo Space successivo
+      const currentSpaceIdx = spaces.findIndex((s) => s.id === activeSpaceId);
+      const nextSpaceIdx = (currentSpaceIdx + 1) % spaces.length;
+      const nextSpace = spaces[nextSpaceIdx];
+      if (nextSpace) {
+        setPageDirection(1);
+        dispatch({ type: 'SWITCH_SPACE', spaceId: nextSpace.id });
+      }
+    }
+  }, [viewIndex, totalItems, spaces, activeSpaceId, dispatch]);
+
+  const handleSwipeRight = useCallback(() => {
+    if (viewIndex > 0) {
+      setPageDirection(-1);
+      dispatch({ type: 'SET_VIEW', viewIndex: viewIndex - 1 });
+    } else if (spaces.length > 1) {
+      // Alla prima pagina, passa allo Space precedente
+      const currentSpaceIdx = spaces.findIndex((s) => s.id === activeSpaceId);
+      const prevSpaceIdx = (currentSpaceIdx - 1 + spaces.length) % spaces.length;
+      const prevSpace = spaces[prevSpaceIdx];
+      if (prevSpace) {
+        setPageDirection(-1);
+        dispatch({ type: 'SWITCH_SPACE', spaceId: prevSpace.id });
+      }
+    }
+  }, [viewIndex, spaces, activeSpaceId, dispatch]);
+
+  const isModalOpen = Boolean(
+    openFolderId !== null ||
+    isBatchCreatorOpen ||
+    isThemeModalOpen ||
+    customizingAppId !== null ||
+    isSpaceModalOpen ||
+    isWorkflowModalOpen ||
+    uninstallingAppId !== null ||
+    isVinylStudioOpen
+  );
+
   // Gestione tasto Esc gerarchica (Modal tema/icone/cartelle -> Edit Mode -> Chiusura Launcher)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      // Scorciatoie ⌘1, ⌘2, ⌘3... per switch rapido tra gli Spaces
+      const target = event.target as HTMLElement | null;
+      const isInput =
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+
+      // Scorciatoia Option+V per aprire / chiudere il Vinyl Turntable Studio (inattivo durante digitazione)
+      if (event.altKey && event.code === 'KeyV' && !isInput) {
+        event.preventDefault();
+        event.stopPropagation();
+        setIsVinylStudioOpen((prev) => !prev);
+        return;
+      }
+
+      // Scorciatoie standard macOS (⌘W, ⌘H per chiudere/nascondere, ⌘, per impostazioni)
+      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey) {
+        if (event.key === ',' || event.code === 'Comma') {
+          event.preventDefault();
+          event.stopPropagation();
+          dispatch({ type: 'SET_THEME_MODAL_OPEN', open: true });
+          return;
+        }
+        if (event.key.toLowerCase() === 'w' || event.key.toLowerCase() === 'h') {
+          event.preventDefault();
+          event.stopPropagation();
+          void setLauncherVisibility(false);
+          return;
+        }
+      }
+
+      // Scorciatoie ⌘1, ⌘2, ⌘3, ⌘5... per switch rapido tra gli Spaces (⌘4 escluso per non collidere con la hotkey di sistema)
       if (
         (event.metaKey || event.ctrlKey) &&
         !event.shiftKey &&
         !event.altKey &&
-        ['1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(event.key)
+        ['1', '2', '3', '5', '6', '7', '8', '9'].includes(event.key)
       ) {
         const spaceIndex = Number(event.key) - 1;
         const targetSpace = spaces[spaceIndex];
@@ -66,6 +151,12 @@ const AppLauncher: FC = () => {
       }
 
       if (event.key === 'Escape') {
+        if (isVinylStudioOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+          setIsVinylStudioOpen(false);
+          return;
+        }
         if (uninstallingAppId !== null) {
           event.preventDefault();
           event.stopPropagation();
@@ -121,6 +212,46 @@ const AppLauncher: FC = () => {
           dispatch({ type: 'SET_EDIT_MODE', enabled: false });
           return;
         }
+
+        // P0-07: Se l'evento proviene da un input/textarea o dropdown interattivo,
+        // lasciamo che sia il componente figlio a gestire Esc (cancellazione query, chiusura picker)
+        const target = event.target as HTMLElement | null;
+        const isInputTarget =
+          target !== null &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.isContentEditable ||
+            Boolean(target.closest('input, textarea, [data-search-bar], [data-dropdown]')));
+
+        if (isInputTarget) {
+          return;
+        }
+
+        // Se nessun modale o edit mode è attivo, Esc chiude il Launcher
+        event.preventDefault();
+        void setLauncherVisibility(false);
+        return;
+      }
+
+      // P0-06: Navigazione tra le pagine della griglia con le frecce da tastiera (← e →)
+      // Guard: non intercettare frecce se il target è un campo di testo (INPUT/TEXTAREA)
+      if (!isModalOpen && !editMode) {
+        const target = event.target as HTMLElement | null;
+        const isInputTarget =
+          target !== null &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.isContentEditable);
+
+        if (!isInputTarget) {
+          if (event.key === 'ArrowRight') {
+            event.preventDefault();
+            handleSwipeLeft();
+          } else if (event.key === 'ArrowLeft') {
+            event.preventDefault();
+            handleSwipeRight();
+          }
+        }
       }
     };
 
@@ -138,58 +269,13 @@ const AppLauncher: FC = () => {
     isSpaceModalOpen,
     isWorkflowModalOpen,
     uninstallingAppId,
+    isVinylStudioOpen,
     spaces,
+    isModalOpen,
+    handleSwipeLeft,
+    handleSwipeRight,
     dispatch,
   ]);
-
-  const hasCategories = theme.showCategoriesPageOnLaunch;
-  const isCategoriesView = hasCategories && viewIndex === 0;
-  const currentGridPage = hasCategories ? Math.max(0, viewIndex - 1) : viewIndex;
-  const totalGridPages = Math.max(1, pageCountOf(placements));
-  const totalItems = hasCategories ? 1 + totalGridPages : totalGridPages;
-
-  // Gestione Swipe orizzontale a due dita da Trackpad macOS
-  const handleSwipeLeft = useCallback(() => {
-    if (viewIndex < totalItems - 1) {
-      setPageDirection(1);
-      dispatch({ type: 'SET_VIEW', viewIndex: viewIndex + 1 });
-    } else if (spaces.length > 1) {
-      // Al termine delle pagine, passa allo Space successivo
-      const currentSpaceIdx = spaces.findIndex((s) => s.id === activeSpaceId);
-      const nextSpaceIdx = (currentSpaceIdx + 1) % spaces.length;
-      const nextSpace = spaces[nextSpaceIdx];
-      if (nextSpace) {
-        setPageDirection(1);
-        dispatch({ type: 'SWITCH_SPACE', spaceId: nextSpace.id });
-      }
-    }
-  }, [viewIndex, totalItems, spaces, activeSpaceId, dispatch]);
-
-  const handleSwipeRight = useCallback(() => {
-    if (viewIndex > 0) {
-      setPageDirection(-1);
-      dispatch({ type: 'SET_VIEW', viewIndex: viewIndex - 1 });
-    } else if (spaces.length > 1) {
-      // Alla prima pagina, passa allo Space precedente
-      const currentSpaceIdx = spaces.findIndex((s) => s.id === activeSpaceId);
-      const prevSpaceIdx = (currentSpaceIdx - 1 + spaces.length) % spaces.length;
-      const prevSpace = spaces[prevSpaceIdx];
-      if (prevSpace) {
-        setPageDirection(-1);
-        dispatch({ type: 'SWITCH_SPACE', spaceId: prevSpace.id });
-      }
-    }
-  }, [viewIndex, spaces, activeSpaceId, dispatch]);
-
-  const isModalOpen = Boolean(
-    openFolderId !== null ||
-    isBatchCreatorOpen ||
-    isThemeModalOpen ||
-    customizingAppId !== null ||
-    isSpaceModalOpen ||
-    isWorkflowModalOpen ||
-    uninstallingAppId !== null
-  );
 
   useTrackpadSwipe({
     onSwipeLeft: handleSwipeLeft,
@@ -204,15 +290,18 @@ const AppLauncher: FC = () => {
 
   return (
     <div
-      className={`fixed inset-0 flex flex-col text-white select-none overflow-hidden transition-all duration-300 ${
-        isFlat ? 'bg-neutral-950/80' : 'bg-black/35 backdrop-blur-3xl'
+      onClick={(e) => {
+        // Cliccando sullo sfondo vuoto (non su bottoni, icone, modali o widget), chiude il Launcher
+        if (e.target === e.currentTarget && !isModalOpen && !editMode) {
+          void setLauncherVisibility(false);
+        }
+      }}
+      className={`fixed inset-0 flex flex-col text-white select-none overflow-hidden transition-colors duration-300 ${
+        isFlat ? 'bg-neutral-950/80' : 'bg-black/45'
       }`}
     >
       {/* Motore Wallpaper (Statico, Dinamico HEIC, Live Video, Sole, Meteo) */}
       <WallpaperRenderer />
-
-      {/* Dynamic Notch Engine (Step 6) */}
-      <DynamicNotchOverlay />
 
       {/* Area di rispetto per il Notch hardware di macOS */}
       <div
@@ -275,6 +364,21 @@ const AppLauncher: FC = () => {
       {/* Modale Clean Uninstaller (Step 4B) */}
       <AnimatePresence>
         {uninstallingAppId !== null && <CleanUninstallModal />}
+      </AnimatePresence>
+
+      {/* Studio Giradischi Vinile & Visualizer Full-Screen (Fase 8) */}
+      <AnimatePresence>
+        {isVinylStudioOpen && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={{ duration: 0.22 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-3xl overflow-hidden select-none"
+          >
+            <VinylTurntableStudio onClose={() => setIsVinylStudioOpen(false)} />
+          </motion.div>
+        )}
       </AnimatePresence>
     </div>
   );

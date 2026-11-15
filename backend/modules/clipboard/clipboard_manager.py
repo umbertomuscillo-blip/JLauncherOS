@@ -7,6 +7,7 @@ codici colore HEX/RGB, URL, screenshot/immagini e percorsi di file.
 import asyncio
 import logging
 import os
+from pathlib import Path
 import re
 import subprocess
 import time
@@ -68,7 +69,7 @@ class ClipboardManager:
             ClipboardItem("clip_3", "color", "#30d158", "Mint Green (#30d158)", now - 360, {"hex": "#30d158", "rgb": "48, 209, 88"}),
             ClipboardItem("clip_4", "link", "https://launchmeapp.com/changelog/", "LaunchMe Official Changelog", now - 480, {"domain": "launchmeapp.com"}),
             ClipboardItem("clip_5", "text", "git commit -m 'feat: dynamic notch island liquid glass'", "git commit -m 'feat: dynamic notch island...'", now - 600),
-            ClipboardItem("clip_6", "file", "/Users/umbertomuscillo/Downloads/JLauncherOS", "JLauncherOS Project Root", now - 900, {"is_dir": True}),
+            ClipboardItem("clip_6", "file", str(Path.home() / "Downloads"), "Cartella Download", now - 900, {"is_dir": True}),
             ClipboardItem("clip_7", "screenshot", "[Screenshot] 2026-11-03 10.30.png", "Retina Display Capture (1440x900)", now - 1200, {"dimensions": "1440x900"}),
         ]
         self._history.extend(initial_items)

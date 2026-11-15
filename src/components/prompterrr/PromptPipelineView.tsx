@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from "react";
-import { useWebSocket } from "../../hooks/useWebSocket";
+import { useIPCBridge } from "@/context/IPCBridgeContext";
 import type { TokenStreamEvent, PipelineCompleteEvent } from "../../types/ipc_schema";
 
 export const PromptPipelineView: React.FC = () => {
-  const { status, call, subscribe } = useWebSocket();
+  const { status, call, subscribe } = useIPCBridge();
   const [promptInput, setPromptInput] = useState<string>(
     "Genera un modulo Rust/AppKit per il rendering a 120 FPS su display ProMotion."
   );

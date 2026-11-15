@@ -38,17 +38,24 @@ export const UniversalSearchBar: React.FC = () => {
 
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  // Shortcut globale Cmd+K per mettere a fuoco la barra
+  // Shortcut globale Cmd+K per mettere a fuoco la barra e listener Escape per dropdown
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         inputRef.current?.focus();
+        return;
+      }
+      if (e.key === 'Escape' && (isClipboardOpen || isEmojiPickerOpen)) {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsClipboardOpen(false);
+        setIsEmojiPickerOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [isClipboardOpen, isEmojiPickerOpen]);
 
   // 1. Calcolo matematico in tempo reale
   const mathResult: MathEvaluationResult | null = useMemo(() => {
@@ -99,21 +106,36 @@ export const UniversalSearchBar: React.FC = () => {
       e.preventDefault();
       handleExecuteSelected();
     } else if (e.key === ' ' && !query.trim()) {
-      // Ignora spazio vuoto
-    } else if (e.key === ' ' && fileResults.length > 0) {
-      // Se l'elemento selezionato è un file, la barra spaziatrice apre QuickLook
-      const fileIndex = selectedIndex - (mathResult ? 1 : 0) - matchedApps.length;
-      const targetFile = fileResults[fileIndex];
-      if (fileIndex >= 0 && targetFile) {
-        e.preventDefault();
-        void quicklookPreview(targetFile.path);
+      // Ignora spazio vuoto iniziale
+    } else if (e.key === ' ' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y')) {
+      // Barra spaziatrice o Cmd+Y: apre QuickLook nativo macOS su file o applicazione selezionata
+      const appOffset = mathResult ? 1 : 0;
+      if (selectedIndex >= appOffset && selectedIndex < appOffset + matchedApps.length) {
+        const targetApp = matchedApps[selectedIndex - appOffset];
+        if (targetApp) {
+          e.preventDefault();
+          void quicklookPreview(targetApp.path);
+        }
+      } else {
+        const fileIndex = selectedIndex - appOffset - matchedApps.length;
+        const targetFile = fileResults[fileIndex];
+        if (fileIndex >= 0 && targetFile) {
+          e.preventDefault();
+          void quicklookPreview(targetFile.path);
+        }
       }
     } else if (e.key === 'Escape') {
       if (isClipboardOpen) {
+        e.preventDefault();
+        e.stopPropagation();
         setIsClipboardOpen(false);
       } else if (isEmojiPickerOpen) {
+        e.preventDefault();
+        e.stopPropagation();
         setIsEmojiPickerOpen(false);
-      } else if (query) {
+      } else if (query.trim().length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
         setQuery('');
       } else {
         inputRef.current?.blur();
@@ -158,16 +180,16 @@ export const UniversalSearchBar: React.FC = () => {
   const hasDropdownContent = isFocused && (mathResult !== null || matchedApps.length > 0 || fileResults.length > 0);
 
   return (
-    <div className="relative flex items-center justify-center w-full max-w-xl mx-auto z-30">
-      {/* Search Input Bar Liquid Glass */}
+    <div data-search-bar="true" className="relative flex items-center justify-center w-full max-w-xl mx-auto z-30">
+      {/* Search Input Bar Liquid Glass con contrasto WCAG AA rinforzato */}
       <div
         className={`relative flex items-center w-full h-10 px-3.5 rounded-full backdrop-blur-2xl border transition-all select-none ${
           isFocused
-            ? 'bg-black/50 border-white/40 ring-2 ring-white/25 shadow-2xl scale-[1.01]'
-            : 'bg-white/10 border-white/15 hover:bg-white/15'
+            ? 'bg-black/65 border-white/40 ring-2 ring-[#007aff]/60 shadow-2xl scale-[1.01]'
+            : 'bg-black/35 border-white/25 hover:bg-black/45'
         }`}
       >
-        <Search size={15} className="text-white/40 mr-2.5 shrink-0" />
+        <Search size={15} className="text-white/70 mr-2.5 shrink-0" />
         <input
           ref={inputRef}
           type="text"
@@ -178,12 +200,16 @@ export const UniversalSearchBar: React.FC = () => {
             setTimeout(() => setIsFocused(false), 200);
           }}
           onChange={(e) => {
-            setQuery(e.target.value);
+            const val = e.target.value;
+            setQuery(val);
             setSelectedIndex(0);
+            if (val.startsWith(':') && val.length > 1) {
+              setIsEmojiPickerOpen(true);
+            }
           }}
           onKeyDown={handleKeyDown}
           placeholder="Cerca app, file, calcola o digita :emoji (⌘K)..."
-          className="w-full bg-transparent text-xs text-white placeholder-white/40 focus:outline-none"
+          className="w-full bg-transparent text-xs text-white placeholder-white/70 focus:outline-none"
         />
 
         {query && (
@@ -284,7 +310,33 @@ export const UniversalSearchBar: React.FC = () => {
                         <span className="text-[10px] text-white/40 capitalize">{app.category}</span>
                       </div>
                     </div>
-                    <span className="text-[10px] text-white/40 font-mono">Apri</span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void quicklookPreview(app.path);
+                        }}
+                        className="p-1.5 rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition-colors"
+                        title="Anteprima QuickLook (Spazio)"
+                      >
+                        <Eye size={13} />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void showInFinder(app.path);
+                        }}
+                        className="p-1.5 rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition-colors"
+                        title="Mostra nel Finder"
+                      >
+                        <Folder size={13} />
+                      </button>
+
+                      <span className="text-[10px] text-white/50 font-mono ml-1">Apri</span>
+                    </div>
                   </div>
                 );
               })}

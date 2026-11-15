@@ -20,7 +20,9 @@ import WeatherWidget from '@/components/widgets/WeatherWidget';
 import HardwareWidget from '@/components/widgets/SystemWidgets/HardwareWidget';
 import ClockWidget from '@/components/widgets/SystemWidgets/ClockWidget';
 import CalendarWidget from '@/components/widgets/SystemWidgets/CalendarWidget';
-import { useLauncherDispatch, useLauncherState } from '@/context/LauncherStateContext';
+import PixelPetWidget from '@/components/widgets/PixelPetWidget';
+import { GRID_DEFAULTS } from '~types';
+import { useLauncherDispatch } from '@/context/LauncherStateContext';
 import { executeWorkflow, launchApp, showInFinder } from '@/services/tauriBridge';
 import { stepTarget } from '@/lib/gridLayout';
 
@@ -44,6 +46,13 @@ interface GridCellProps {
     title: string,
     page: number,
   ) => void;
+  editMode?: boolean;
+  iconSizePx?: number;
+  hideAppTitles?: boolean;
+  iconRevision?: number;
+  iconAppearance?: 'light' | 'dark' | 'tinted' | 'clear_colored';
+  disableGlassOnIconsForGpu?: boolean;
+  glassTintColorHex?: string;
 }
 
 export const GridCell: React.FC<GridCellProps> = memo(
@@ -61,9 +70,15 @@ export const GridCell: React.FC<GridCellProps> = memo(
     isMergeTarget = false,
     isDraggingThis = false,
     onPointerDownDrag,
+    editMode = false,
+    iconSizePx = 80,
+    hideAppTitles = false,
+    iconRevision = 0,
+    iconAppearance = 'light',
+    disableGlassOnIconsForGpu = true,
+    glassTintColorHex = '#000000',
   }) => {
     const dispatch = useLauncherDispatch();
-    const { editMode, theme, iconRevision, grid } = useLauncherState();
     const longPressTimerRef = useRef<number | null>(null);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -76,7 +91,7 @@ export const GridCell: React.FC<GridCellProps> = memo(
       : isWorkflow
       ? workflow.name
       : isApp
-      ? app.name
+      ? app.customName?.trim() || app.name
       : isWidget
       ? widget.type === 'music'
         ? 'Musica'
@@ -86,7 +101,11 @@ export const GridCell: React.FC<GridCellProps> = memo(
         ? 'Hardware'
         : widget.type === 'clock'
         ? 'Orologio'
-        : 'Calendario'
+        : widget.type === 'calendar'
+        ? 'Calendario'
+        : widget.type === 'pixelpet' || widget.type === 'animations'
+        ? 'PixelPet'
+        : 'Widget'
       : '';
     const itemId = isFolder
       ? folder.id
@@ -184,7 +203,7 @@ export const GridCell: React.FC<GridCellProps> = memo(
         });
       } else if (widget.type === 'clock') {
         const currentStyle = (widget.settings?.style as ClockWidgetStyle) || 'analog';
-        const styles: ClockWidgetStyle[] = ['analog', 'digital_flip', 'world_clock'];
+        const styles: ClockWidgetStyle[] = ['analog', 'braun', 'mondaine', 'digital_flip', 'world_clock'];
         const nextStyle = styles[(styles.indexOf(currentStyle) + 1) % styles.length];
         dispatch({
           type: 'UPDATE_WIDGET',
@@ -193,7 +212,7 @@ export const GridCell: React.FC<GridCellProps> = memo(
         });
       } else if (widget.type === 'calendar') {
         const currentStyle = (widget.settings?.style as CalendarWidgetStyle) || 'month';
-        const styles: CalendarWidgetStyle[] = ['month', 'agenda'];
+        const styles: CalendarWidgetStyle[] = ['month', 'agenda', 'secretary'];
         const nextStyle = styles[(styles.indexOf(currentStyle) + 1) % styles.length];
         dispatch({
           type: 'UPDATE_WIDGET',
@@ -210,6 +229,24 @@ export const GridCell: React.FC<GridCellProps> = memo(
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           handleClick();
+          return;
+        }
+
+        // Navigazione 2D accessibile tramite tastiera (frecce su griglia)
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+          e.preventDefault();
+          let nextRow = row;
+          let nextCol = col;
+          if (e.key === 'ArrowUp') nextRow = Math.max(0, row - 1);
+          else if (e.key === 'ArrowDown') nextRow = Math.min(GRID_DEFAULTS.rows - 1, row + 1);
+          else if (e.key === 'ArrowLeft') nextCol = Math.max(0, col - 1);
+          else if (e.key === 'ArrowRight') nextCol = Math.min(GRID_DEFAULTS.cols - 1, col + 1);
+
+          const targetEl = document.querySelector<HTMLElement>(`[data-grid-coord="${pageIndex}:${nextRow}:${nextCol}"]`);
+          if (targetEl) {
+            targetEl.focus();
+          }
+          return;
         }
         return;
       }
@@ -229,7 +266,7 @@ export const GridCell: React.FC<GridCellProps> = memo(
         const next = stepTarget(
           { pageIndex: placement.pageIndex, row: placement.row, col: placement.col },
           dir,
-          grid,
+          GRID_DEFAULTS,
           10,
         );
 
@@ -241,17 +278,26 @@ export const GridCell: React.FC<GridCellProps> = memo(
       }
     };
 
+    // Stagger radiale: le celle si accendono dal centro verso i bordi
+    // (18ms per passo). Un solo reveal orchestrato invece di un fade per elemento.
+    const revealDelay = Math.round(
+      Math.hypot(row - (GRID_DEFAULTS.rows - 1) / 2, col - (GRID_DEFAULTS.cols - 1) / 2) * 18,
+    );
+
     return (
       <div
         data-row={row}
         data-col={col}
-        style={{
-          gridColumnStart: col + 1,
-          gridRowStart: row + 1,
-          gridColumnEnd: `span ${placement?.colSpan ?? 1}`,
-          gridRowEnd: `span ${placement?.rowSpan ?? 1}`,
-        }}
-        className={`relative flex flex-col items-center justify-center p-2 rounded-2xl transition-all duration-150 ${
+        style={
+          {
+            '--reveal-delay': `${revealDelay}ms`,
+            gridColumnStart: col + 1,
+            gridRowStart: row + 1,
+            gridColumnEnd: `span ${placement?.colSpan ?? 1}`,
+            gridRowEnd: `span ${placement?.rowSpan ?? 1}`,
+          } as React.CSSProperties
+        }
+        className={`lm-reveal relative flex flex-col items-center justify-center p-2 rounded-2xl transition-colors duration-150 ${
           isMergeTarget
             ? 'bg-blue-500/25 ring-4 ring-blue-400 shadow-xl shadow-blue-500/40 scale-110 z-20'
             : isHovered
@@ -266,8 +312,8 @@ export const GridCell: React.FC<GridCellProps> = memo(
             onPointerDown={handlePointerDown}
             onPointerUp={handlePointerUpOrCancel}
             onPointerCancel={handlePointerUpOrCancel}
-            className={`relative w-full h-full flex flex-col justify-center items-center select-none ${
-              editMode ? 'edit-wiggle cursor-grab active:cursor-grabbing' : ''
+            className={`relative w-full h-full flex flex-col justify-center items-center select-none pendulum-cell ${
+              editMode ? 'edit-wiggle cursor-grab active:cursor-grabbing rubber-stretch' : ''
             }`}
           >
             {editMode && (
@@ -302,12 +348,15 @@ export const GridCell: React.FC<GridCellProps> = memo(
               <ClockWidget widget={widget} size={widget.size} />
             ) : widget.type === 'calendar' ? (
               <CalendarWidget widget={widget} size={widget.size} />
+            ) : widget.type === 'pixelpet' || widget.type === 'animations' ? (
+              <PixelPetWidget widget={widget} size={widget.size} />
             ) : null}
           </div>
         ) : placement && (app || folder || workflow) ? (
           <div
             role="button"
             tabIndex={0}
+            data-grid-coord={`${pageIndex}:${row}:${col}`}
             aria-label={`${itemTitle}${editMode ? ', trascina o usa le frecce per spostare' : ''}`}
             onPointerDown={handlePointerDown}
             onPointerUp={handlePointerUpOrCancel}
@@ -328,8 +377,8 @@ export const GridCell: React.FC<GridCellProps> = memo(
               WebkitUserSelect: 'none',
               opacity: isDraggingThis ? 0.3 : 1,
             }}
-            className={`group relative flex flex-col items-center justify-center gap-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-white rounded-2xl p-2 select-none ${
-              editMode ? 'edit-wiggle cursor-grab active:cursor-grabbing' : 'hover:scale-105 transition-transform'
+            className={`group relative flex flex-col items-center justify-center gap-2 cursor-pointer focus-visible:ring-2 focus-visible:ring-[#007aff] focus-visible:outline-none rounded-2xl p-2 select-none pendulum-cell ${
+              editMode ? 'edit-wiggle cursor-grab active:cursor-grabbing' : 'lm-grid-tile'
             }`}
           >
             {/* Context Menu Clic Destro su App */}
@@ -462,24 +511,27 @@ export const GridCell: React.FC<GridCellProps> = memo(
               <FolderIcon
                 folder={folder}
                 appsMap={appsMap ?? new Map()}
-                sizePx={theme.iconSizePx}
+                sizePx={iconSizePx}
                 iconRevision={iconRevision}
               />
             ) : isWorkflow ? (
-              <WorkflowIcon workflow={workflow} sizePx={theme.iconSizePx} />
+              <WorkflowIcon workflow={workflow} sizePx={iconSizePx} />
             ) : (
               <AppIcon
                 id={app!.id}
-                name={app!.name}
+                name={app!.customName?.trim() || app!.name}
                 iconCachePath={app!.iconCachePath}
                 customIconPath={app!.customIconPath}
                 removeIconBg={app!.removeIconBg}
-                sizePx={theme.iconSizePx}
+                sizePx={iconSizePx}
                 iconRevision={iconRevision}
+                iconAppearance={iconAppearance}
+                disableGlassOnIconsForGpu={disableGlassOnIconsForGpu}
+                glassTintColorHex={glassTintColorHex}
               />
             )}
 
-            {!theme.hideAppTitles && (
+            {!hideAppTitles && (
               <span className="text-xs text-white/90 font-medium text-center truncate max-w-[90px] drop-shadow-md">
                 {itemTitle}
               </span>

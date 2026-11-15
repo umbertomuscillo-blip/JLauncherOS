@@ -19,9 +19,9 @@ export const ClockWidget: FC<ClockWidgetProps> = memo(({ widget, size = widget.s
   const style: ClockWidgetStyle =
     (widget.settings?.style as ClockWidgetStyle) || 'analog';
 
-  // 120Hz Sweeping animation loop per l'orologio analogico
+  // 120Hz Sweeping / Quartz animation loop per orologi analogici
   useEffect(() => {
-    if (isAnimationPaused) return;
+    if (isAnimationPaused || (style !== 'analog' && style !== 'braun')) return;
 
     let animId: number;
     const updateSweepingClock = () => {
@@ -31,7 +31,8 @@ export const ClockWidget: FC<ClockWidgetProps> = memo(({ widget, size = widget.s
       const m = now.getMinutes();
       const h = now.getHours();
 
-      const secDeg = (s + ms / 1000) * 6;
+      // Per Braun: scatto netto al quarzo al secondo; per gli altri: sweeping continuo a 120Hz
+      const secDeg = style === 'braun' ? s * 6 : (s + ms / 1000) * 6;
       const minDeg = (m + s / 60) * 6;
       const hourDeg = ((h % 12) + m / 60) * 30;
 
@@ -53,7 +54,7 @@ export const ClockWidget: FC<ClockWidgetProps> = memo(({ widget, size = widget.s
     return () => {
       cancelAnimationFrame(animId);
     };
-  }, [isAnimationPaused]);
+  }, [isAnimationPaused, style]);
 
   // Aggiornamento discreto ogni secondo per orologio digitale e world clock
   useEffect(() => {
@@ -128,6 +129,205 @@ export const ClockWidget: FC<ClockWidgetProps> = memo(({ widget, size = widget.s
         {!isSmall && (
           <span className="text-[10px] font-mono uppercase tracking-widest text-white/50 mt-1">
             Svizzero • 120Hz
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  // ───────────────────────── 2. BRAUN DIETER RAMS AW10 (QUARTZ STEP) ─────────────────────────
+  if (style === 'braun') {
+    const isSmall = size === '1x1';
+    const isNight = time.getHours() >= 19 || time.getHours() < 7;
+
+    return (
+      <div className="relative w-full h-full flex flex-col items-center justify-center p-3 rounded-3xl bg-neutral-900/80 backdrop-blur-2xl border border-white/20 shadow-2xl overflow-hidden select-none">
+        {/* Dial Face Braun */}
+        <div
+          className={`relative ${
+            isSmall ? 'w-24 h-24' : 'w-28 h-28 sm:w-32 sm:h-32'
+          } rounded-full transition-colors duration-700 border shadow-inner flex items-center justify-center ${
+            isNight
+              ? 'bg-[#121214] border-white/15 shadow-black/80'
+              : 'bg-[#222326] border-white/25 shadow-black/50'
+          }`}
+        >
+          {/* Indici radiali Braun (60 secondi con 12 indici primari) */}
+          {[...Array(12)].map((_, i) => {
+            const angle = i * 30;
+            const isCardinal = i % 3 === 0;
+            return (
+              <div
+                key={i}
+                className="absolute w-full h-full flex justify-center pointer-events-none"
+                style={{ transform: `rotate(${angle}deg)` }}
+              >
+                <div
+                  className={`rounded-xs ${
+                    isCardinal ? 'w-1 h-3 bg-white' : 'w-0.5 h-1.5 bg-neutral-400'
+                  }`}
+                />
+              </div>
+            );
+          })}
+
+          {/* Scritta iconica Braun */}
+          <div className="absolute top-6 flex flex-col items-center pointer-events-none">
+            <span className="font-sans font-bold text-[8px] sm:text-[9px] tracking-widest text-white/90 uppercase">
+              BRAUN
+            </span>
+          </div>
+
+          {/* Dicitura Quartz a ore 6 */}
+          <div className="absolute bottom-6 flex flex-col items-center pointer-events-none">
+            <span className="font-mono text-[6px] tracking-wider text-white/40 uppercase">
+              QUARTZ
+            </span>
+          </div>
+
+          {/* Lancetta Ore Braun a Bastone */}
+          <div
+            ref={hourHandRef}
+            className="absolute w-full h-full flex justify-center items-center pointer-events-none"
+            style={{ willChange: 'transform' }}
+          >
+            <div className="w-1.5 h-8.5 bg-white rounded-xs -translate-y-4 shadow-md" />
+          </div>
+
+          {/* Lancetta Minuti Braun a Bastone */}
+          <div
+            ref={minuteHandRef}
+            className="absolute w-full h-full flex justify-center items-center pointer-events-none"
+            style={{ willChange: 'transform' }}
+          >
+            <div className="w-1 h-12 bg-white/90 rounded-xs -translate-y-6 shadow-sm" />
+          </div>
+
+          {/* Iconica Lancetta Secondi Gialla Dieter Rams a Scatti al Quarzo */}
+          <div
+            ref={secondHandRef}
+            className="absolute w-full h-full flex justify-center items-center pointer-events-none"
+            style={{ willChange: 'transform' }}
+          >
+            {/* Stelo giallo cromo */}
+            <div className="w-0.5 h-14 bg-[#FACC15] rounded-full -translate-y-7 shadow-xs" />
+            {/* Contrappeso bilanciere posteriore */}
+            <div className="w-1 h-3.5 bg-[#FACC15] rounded-full translate-y-2 shadow-xs" />
+          </div>
+
+          {/* Perno Centrale Nero Lucido Braun */}
+          <div className="absolute w-2.5 h-2.5 rounded-full bg-neutral-900 border border-neutral-700 shadow-md z-10" />
+        </div>
+
+        {!isSmall && (
+          <span className="text-[10px] font-mono uppercase tracking-widest text-amber-400/80 mt-1">
+            Braun AW10 • {isNight ? 'Night' : 'Day'}
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  // ───────────────────────── 3. MONDAINE OFFICIAL SWISS RAILWAYS (SBB CFF FFS) ─────────────────────────
+  if (style === 'mondaine') {
+    const isSmall = size === '1x1';
+    const isNight = time.getHours() >= 19 || time.getHours() < 7;
+
+    return (
+      <div className="relative w-full h-full flex flex-col items-center justify-center p-3 rounded-3xl bg-neutral-900/80 backdrop-blur-2xl border border-white/20 shadow-2xl overflow-hidden select-none">
+        {/* Dial Face Mondaine */}
+        <div
+          className={`relative ${
+            isSmall ? 'w-24 h-24' : 'w-28 h-28 sm:w-32 sm:h-32'
+          } rounded-full transition-colors duration-700 border shadow-inner flex items-center justify-center ${
+            isNight
+              ? 'bg-[#0f1115] border-white/20 shadow-black'
+              : 'bg-[#F8FAFC] border-neutral-300 shadow-black/30'
+          }`}
+        >
+          {/* Indici rettangolari Mondaine */}
+          {[...Array(12)].map((_, i) => {
+            const angle = i * 30;
+            return (
+              <div
+                key={i}
+                className="absolute w-full h-full flex justify-center pointer-events-none"
+                style={{ transform: `rotate(${angle}deg)` }}
+              >
+                <div
+                  className={`rounded-xs ${
+                    isNight ? 'w-1.5 h-3 bg-white' : 'w-1.5 h-3 bg-neutral-900'
+                  }`}
+                />
+              </div>
+            );
+          })}
+
+          {/* Dicitura SBB CFF FFS */}
+          <div className="absolute top-6 sm:top-7 flex flex-col items-center pointer-events-none">
+            <span
+              className={`font-sans font-extrabold text-[7px] sm:text-[8px] tracking-widest uppercase ${
+                isNight ? 'text-white/80' : 'text-neutral-900/80'
+              }`}
+            >
+              MONDAINE
+            </span>
+            <span
+              className={`font-sans text-[5.5px] tracking-wider uppercase ${
+                isNight ? 'text-white/40' : 'text-neutral-500'
+              }`}
+            >
+              SBB CFF FFS
+            </span>
+          </div>
+
+          {/* Lancetta Ore Mondaine Rettangolare */}
+          <div
+            ref={hourHandRef}
+            className="absolute w-full h-full flex justify-center items-center pointer-events-none"
+            style={{ willChange: 'transform' }}
+          >
+            <div
+              className={`w-2 h-8.5 rounded-xs -translate-y-4 shadow-md ${
+                isNight ? 'bg-white' : 'bg-neutral-900'
+              }`}
+            />
+          </div>
+
+          {/* Lancetta Minuti Mondaine Rettangolare */}
+          <div
+            ref={minuteHandRef}
+            className="absolute w-full h-full flex justify-center items-center pointer-events-none"
+            style={{ willChange: 'transform' }}
+          >
+            <div
+              className={`w-1.5 h-12 rounded-xs -translate-y-6 shadow-sm ${
+                isNight ? 'bg-white/95' : 'bg-neutral-900'
+              }`}
+            />
+          </div>
+
+          {/* Iconica Lancetta Rossa Lollipop Mondaine */}
+          <div
+            ref={secondHandRef}
+            className="absolute w-full h-full flex justify-center items-center pointer-events-none"
+            style={{ willChange: 'transform' }}
+          >
+            {/* Stelo rosso */}
+            <div className="w-0.5 h-14 bg-[#DC2626] -translate-y-7 shadow-xs" />
+            {/* Disco Lollipop terminale rosso */}
+            <div className="absolute w-3.5 h-3.5 rounded-full bg-[#DC2626] -translate-y-11 shadow-sm" />
+            {/* Contrappeso bilanciere posteriore */}
+            <div className="w-1 h-3 bg-[#DC2626] translate-y-1.5 rounded-full" />
+          </div>
+
+          {/* Perno Centrale Rosso Mondaine */}
+          <div className="absolute w-2 h-2 rounded-full bg-[#DC2626] border border-neutral-900 shadow-md z-10" />
+        </div>
+
+        {!isSmall && (
+          <span className="text-[10px] font-mono uppercase tracking-widest text-red-400 mt-1">
+            Mondaine SBB • {isNight ? 'Night' : 'Day'}
           </span>
         )}
       </div>

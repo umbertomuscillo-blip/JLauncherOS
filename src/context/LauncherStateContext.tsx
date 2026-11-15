@@ -121,6 +121,7 @@ export type LauncherAction =
       appId: string;
       customIconPath?: string;
       removeIconBg?: boolean;
+      customName?: string;
     }
   | { type: 'OPEN_FOLDER'; folderId: string }
   | { type: 'CLOSE_FOLDER' }
@@ -1035,6 +1036,7 @@ function launcherReducer(state: LauncherState, action: LauncherAction): Launcher
           ...a,
           customIconPath: action.customIconPath,
           removeIconBg: action.removeIconBg,
+          customName: action.customName !== undefined ? action.customName : a.customName,
         };
       });
       return {
@@ -1042,7 +1044,7 @@ function launcherReducer(state: LauncherState, action: LauncherAction): Launcher
         apps: nextApps,
         customizingAppId: null,
         iconRevision: state.iconRevision + 1,
-        lastNotice: 'Icona personalizzata salvata',
+        lastNotice: 'Personalizzazione app salvata',
       };
     }
 

@@ -1,8 +1,7 @@
 import React, { memo, useState } from 'react';
 import { iconSrc } from '@/services/tauriBridge';
-import { useLauncherState } from '@/context/LauncherStateContext';
 
-interface AppIconProps {
+export interface AppIconProps {
   id: string;
   name: string;
   iconCachePath: string;
@@ -10,6 +9,9 @@ interface AppIconProps {
   removeIconBg?: boolean;
   sizePx?: number;
   iconRevision?: number;
+  iconAppearance?: 'light' | 'dark' | 'tinted' | 'clear_colored';
+  disableGlassOnIconsForGpu?: boolean;
+  glassTintColorHex?: string;
 }
 
 function stringToColor(str: string): string {
@@ -30,9 +32,10 @@ export const AppIcon: React.FC<AppIconProps> = memo(
     removeIconBg,
     sizePx = 80,
     iconRevision = 0,
+    iconAppearance = 'light',
+    disableGlassOnIconsForGpu = true,
+    glassTintColorHex = '#000000',
   }) => {
-    const { theme } = useLauncherState();
-    const { iconAppearance, disableGlassOnIconsForGpu, glassTintColorHex } = theme;
     const [hasError, setHasError] = useState(false);
 
     // Initial letters fallback
@@ -63,7 +66,7 @@ export const AppIcon: React.FC<AppIconProps> = memo(
       return (
         <div
           style={{ width: sizePx, height: sizePx, backgroundColor: bgColor }}
-          className="flex items-center justify-center rounded-2xl shadow-lg border border-white/20 text-white font-bold text-2xl select-none"
+          className="flex select-none items-center justify-center rounded-[22%] border border-white/15 text-2xl font-bold text-white/85"
           aria-hidden="true"
         >
           {initials}
@@ -71,6 +74,9 @@ export const AppIcon: React.FC<AppIconProps> = memo(
       );
     }
 
+    // Le icone .icns contengono già lo squircle di macOS: aggiungere un
+    // border-radius le taglia di netto e l'ombra rettangolare lascia un
+    // alone scuro negli angoli. Il raggio serve solo alle icone custom.
     const imageElement = (
       <img
         src={src}
@@ -84,7 +90,9 @@ export const AppIcon: React.FC<AppIconProps> = memo(
           filter: filterStyle || undefined,
           mixBlendMode: removeIconBg ? 'screen' : 'normal',
         }}
-        className="rounded-2xl shadow-md select-none pointer-events-none object-contain transition-all duration-150"
+        className={`select-none pointer-events-none object-contain transition-[filter,opacity] duration-150 ${
+          customIconPath ? 'rounded-[22%]' : ''
+        }`}
       />
     );
 

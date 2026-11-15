@@ -1,5 +1,12 @@
-import React, { useState, useEffect } from "react";
-import { useWebSocket } from "../../hooks/useWebSocket";
+import React, { useState, useEffect, useRef } from "react";
+import { useIPCBridge } from "@/context/IPCBridgeContext";
+import { useVisibilityPause } from "@/context/VisibilityPauseContext";
+import {
+  getMediaStatus,
+  mediaPlayPause,
+  mediaNextTrack,
+  mediaPreviousTrack,
+} from "@/services/tauriBridge";
 import type { MediaTrackState } from "../../types/ipc_schema";
 import {
   Play,
@@ -10,12 +17,18 @@ import {
   Disc3,
   Waves,
   Sparkles,
+  X,
 } from "lucide-react";
 
 type VisualizerMode = "vinyl" | "waves" | "ambient_art";
 
-export const VinylTurntableStudio: React.FC = () => {
-  const { call, subscribe } = useWebSocket();
+export interface VinylTurntableStudioProps {
+  onClose?: () => void;
+}
+
+export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onClose }) => {
+  const { call, subscribe } = useIPCBridge();
+  const { isAnimationPaused } = useVisibilityPause();
 
   const [track, setTrack] = useState<MediaTrackState>({
     title: "Midnight City (Vinyl Edition)",
@@ -32,9 +45,56 @@ export const VinylTurntableStudio: React.FC = () => {
 
   const [visualizerMode, setVisualizerMode] = useState<VisualizerMode>("vinyl");
   const [rpm, setRpm] = useState<33 | 45>(33);
-  const [rotationDegree, setRotationDegree] = useState<number>(0);
+  const vinylRef = useRef<HTMLDivElement>(null);
+  const rotationRef = useRef<number>(0);
 
-  // Caricamento Dati Iniziali e Sottoscrizione
+  // Chiusura con tasto Escape
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose?.();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  // Sincronizzazione con il player di sistema nativo macOS (Spotify / Apple Music)
+  useEffect(() => {
+    if (isAnimationPaused) return;
+
+    let isMounted = true;
+    const syncNativeMedia = async () => {
+      try {
+        const status = await getMediaStatus();
+        if (status && isMounted) {
+          setTrack((prev) => ({
+            ...prev,
+            title: status.title || prev.title,
+            artist: status.artist || prev.artist,
+            album: status.album || prev.album,
+            is_playing: status.state === "playing",
+            duration_seconds: status.durationSecs || prev.duration_seconds,
+            position_seconds: status.positionSecs || prev.position_seconds,
+            album_art_url: status.artworkUrl || prev.album_art_url,
+            player_app: status.player === "spotify" ? "Spotify" : "Apple Music",
+          }));
+        }
+      } catch (err) {
+        console.warn("[VinylTurntableStudio] Fallback native status:", err);
+      }
+    };
+
+    void syncNativeMedia();
+    const interval = window.setInterval(syncNativeMedia, 2500);
+
+    return () => {
+      isMounted = false;
+      window.clearInterval(interval);
+    };
+  }, [isAnimationPaused]);
+
+  // Caricamento Dati Iniziali e Sottoscrizione WebSocket Daemon
   useEffect(() => {
     const fetchState = async () => {
       try {
@@ -53,47 +113,67 @@ export const VinylTurntableStudio: React.FC = () => {
     return () => unsub();
   }, [call, subscribe]);
 
-  // Animazione Rotazione Vinile a 120 FPS
+  // Animazione Rotazione Vinile a 120 FPS con Delta-Time Fisico (useRef per eliminare re-render parassiti a 120Hz)
   useEffect(() => {
-    let animFrame: number;
-    const speed = (rpm === 45 ? 1.35 : 1.0) * 0.75;
+    if (isAnimationPaused || !track.is_playing) return;
 
-    const animate = () => {
-      if (track.is_playing) {
-        setRotationDegree((prev) => (prev + speed) % 360);
+    let animFrame: number;
+    let lastTime = performance.now();
+    // 33 RPM = 198 deg/s, 45 RPM = 270 deg/s
+    const degPerSec = rpm === 45 ? 270 : 198;
+
+    const animate = (currentTime: number) => {
+      const deltaSec = (currentTime - lastTime) / 1000;
+      lastTime = currentTime;
+      rotationRef.current = (rotationRef.current + degPerSec * deltaSec) % 360;
+      if (vinylRef.current) {
+        vinylRef.current.style.transform = `rotate(${rotationRef.current}deg)`;
       }
       animFrame = requestAnimationFrame(animate);
     };
 
     animFrame = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(animFrame);
-  }, [track.is_playing, rpm]);
+  }, [track.is_playing, rpm, isAnimationPaused]);
 
-  // Controlli Playback
+  // Controlli Playback con Bridge Nativo macOS
   const handleTogglePlay = async () => {
     try {
-      const res = await call<MediaTrackState>("media.controlPlayback", { action: "play_pause" });
-      if (res?.result) setTrack((prev) => ({ ...prev, ...res.result }));
-    } catch (e) {
-      console.error("Errore play/pause:", e);
+      await mediaPlayPause();
+      setTrack((prev) => ({ ...prev, is_playing: !prev.is_playing }));
+    } catch {
+      try {
+        const res = await call<MediaTrackState>("media.controlPlayback", { action: "play_pause" });
+        if (res?.result) setTrack((prev) => ({ ...prev, ...res.result }));
+      } catch (e) {
+        console.error("Errore play/pause:", e);
+      }
     }
   };
 
   const handleNext = async () => {
     try {
-      const res = await call<MediaTrackState>("media.controlPlayback", { action: "next" });
-      if (res?.result) setTrack((prev) => ({ ...prev, ...res.result }));
-    } catch (e) {
-      console.error("Errore next:", e);
+      await mediaNextTrack();
+    } catch {
+      try {
+        const res = await call<MediaTrackState>("media.controlPlayback", { action: "next" });
+        if (res?.result) setTrack((prev) => ({ ...prev, ...res.result }));
+      } catch (e) {
+        console.error("Errore next:", e);
+      }
     }
   };
 
   const handlePrevious = async () => {
     try {
-      const res = await call<MediaTrackState>("media.controlPlayback", { action: "previous" });
-      if (res?.result) setTrack((prev) => ({ ...prev, ...res.result }));
-    } catch (e) {
-      console.error("Errore prev:", e);
+      await mediaPreviousTrack();
+    } catch {
+      try {
+        const res = await call<MediaTrackState>("media.controlPlayback", { action: "previous" });
+        if (res?.result) setTrack((prev) => ({ ...prev, ...res.result }));
+      } catch (e) {
+        console.error("Errore prev:", e);
+      }
     }
   };
 
@@ -141,35 +221,60 @@ export const VinylTurntableStudio: React.FC = () => {
           </span>
         </div>
 
-        {/* Mode Switcher Buttons */}
-        <div style={{ display: "flex", gap: "6px" }}>
-          {[
-            { id: "vinyl", label: "Turntable", icon: <Disc3 size={13} /> },
-            { id: "waves", label: "Waves", icon: <Waves size={13} /> },
-            { id: "ambient_art", label: "Ambient Art", icon: <Sparkles size={13} /> },
-          ].map((mode) => (
+        {/* Mode Switcher Buttons & Close */}
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          <div style={{ display: "flex", gap: "6px" }}>
+            {[
+              { id: "vinyl", label: "Turntable", icon: <Disc3 size={13} /> },
+              { id: "waves", label: "Waves", icon: <Waves size={13} /> },
+              { id: "ambient_art", label: "Ambient Art", icon: <Sparkles size={13} /> },
+            ].map((mode) => (
+              <button
+                key={mode.id}
+                onClick={() => setVisualizerMode(mode.id as VisualizerMode)}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  padding: "6px 14px",
+                  borderRadius: "10px",
+                  border: "none",
+                  background: visualizerMode === mode.id ? "#bf5af2" : "rgba(255, 255, 255, 0.08)",
+                  color: visualizerMode === mode.id ? "#ffffff" : "#a1a1a6",
+                  fontSize: "11px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  transition: "all 0.15s ease",
+                }}
+              >
+                {mode.icon}
+                {mode.label}
+              </button>
+            ))}
+          </div>
+
+          {onClose && (
             <button
-              key={mode.id}
-              onClick={() => setVisualizerMode(mode.id as VisualizerMode)}
+              type="button"
+              onClick={onClose}
               style={{
                 display: "flex",
                 alignItems: "center",
-                gap: "6px",
-                padding: "6px 14px",
-                borderRadius: "10px",
-                border: "none",
-                background: visualizerMode === mode.id ? "#bf5af2" : "rgba(255, 255, 255, 0.08)",
-                color: visualizerMode === mode.id ? "#ffffff" : "#a1a1a6",
-                fontSize: "11px",
-                fontWeight: 600,
+                justifyContent: "center",
+                width: "28px",
+                height: "28px",
+                borderRadius: "50%",
+                background: "rgba(255, 255, 255, 0.1)",
+                border: "1px solid rgba(255, 255, 255, 0.15)",
+                color: "#ffffff",
                 cursor: "pointer",
                 transition: "all 0.15s ease",
               }}
+              title="Chiudi Studio (Esc)"
             >
-              {mode.icon}
-              {mode.label}
+              <X size={15} />
             </button>
-          ))}
+          )}
         </div>
       </div>
 
@@ -296,9 +401,9 @@ export const VinylTurntableStudio: React.FC = () => {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  transform: `rotate(${rotationDegree}deg)`,
                   willChange: "transform",
                 }}
+                ref={vinylRef}
               >
                 {/* Center Album Art Vinyl Label Sticker */}
                 <div

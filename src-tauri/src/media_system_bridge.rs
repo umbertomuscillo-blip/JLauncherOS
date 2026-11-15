@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 use std::process::Command;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -16,8 +18,9 @@ pub struct MediaTrackInfo {
     pub position_secs: f64,
 }
 
-/// Controlla in modo istantaneo (<2ms) se un processo è in esecuzione con pgrep.
-fn is_process_running(process_name: &str) -> bool {
+static RUNNING_PLAYERS_CACHE: Mutex<Option<(Instant, (bool, bool))>> = Mutex::new(None);
+
+fn is_process_running_uncached(process_name: &str) -> bool {
     let output = Command::new("/usr/bin/pgrep")
         .arg("-x")
         .arg(process_name)
@@ -30,6 +33,25 @@ fn is_process_running(process_name: &str) -> bool {
             false
         }
     }
+}
+
+/// Controlla in modo cacheato (TTL 1.5s) per evitare fork loop ad alta frequenza.
+fn is_process_running(process_name: &str) -> bool {
+    if process_name == "Spotify" || process_name == "Music" {
+        let now = Instant::now();
+        if let Ok(mut guard) = RUNNING_PLAYERS_CACHE.lock() {
+            if let Some((ts, (sp, mu))) = *guard {
+                if now.duration_since(ts) < Duration::from_millis(1500) {
+                    return if process_name == "Spotify" { sp } else { mu };
+                }
+            }
+            let sp = is_process_running_uncached("Spotify");
+            let mu = is_process_running_uncached("Music");
+            *guard = Some((now, (sp, mu)));
+            return if process_name == "Spotify" { sp } else { mu };
+        }
+    }
+    is_process_running_uncached(process_name)
 }
 
 /// Esegue uno script AppleScript e restituisce l'output trimato in stringa.

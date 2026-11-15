@@ -28,12 +28,20 @@ impl NotchMetrics {
 }
 
 #[cfg(target_os = "macos")]
+static CACHED_METRICS: std::sync::RwLock<Option<NotchMetrics>> = std::sync::RwLock::new(None);
+
+#[cfg(target_os = "macos")]
 #[must_use]
 pub fn get_notch_metrics_internal() -> NotchMetrics {
     use objc2::MainThreadMarker;
-    use objc2_app_kit::{NSEvent, NSScreen};
+    use objc2_app_kit::NSScreen;
 
     let Some(mtm) = MainThreadMarker::new() else {
+        if let Ok(guard) = CACHED_METRICS.read() {
+            if let Some(cached) = guard.as_ref() {
+                return cached.clone();
+            }
+        }
         log::warn!("[notch_detector] MainThreadMarker::new() ha restituito None, uso fallback");
         return NotchMetrics::fallback();
     };
@@ -43,20 +51,10 @@ pub fn get_notch_metrics_internal() -> NotchMetrics {
         return NotchMetrics::fallback();
     }
 
-    // Cerchiamo lo schermo contenente il cursore del mouse; altrimenti usiamo il mainScreen
-    let mouse_loc = NSEvent::mouseLocation();
-    let target_screen = screens
-        .iter()
-        .find(|s| {
-            let f = s.frame();
-            mouse_loc.x >= f.origin.x
-                && mouse_loc.x < f.origin.x + f.size.width
-                && mouse_loc.y >= f.origin.y
-                && mouse_loc.y < f.origin.y + f.size.height
-        })
-        .or_else(|| NSScreen::mainScreen(mtm));
-
-    let screen = match target_screen {
+    // Valutiamo sempre le metriche dello schermo primario (index 0 in NSScreen::screens),
+    // ovvero il monitor dove la finestra Notch è effettivamente ancorata,
+    // anziché seguire la posizione fluttuante del cursore del mouse.
+    let screen = match screens.iter().next() {
         Some(s) => s,
         None => return NotchMetrics::fallback(),
     };
@@ -81,23 +79,31 @@ pub fn get_notch_metrics_internal() -> NotchMetrics {
 
         let notch_height = insets.top;
 
-        NotchMetrics {
+        let metrics = NotchMetrics {
             has_notch: true,
             top_inset: insets.top,
             notch_width,
             notch_height,
             screen_width,
             screen_height,
+        };
+        if let Ok(mut guard) = CACHED_METRICS.write() {
+            *guard = Some(metrics.clone());
         }
+        metrics
     } else {
-        NotchMetrics {
+        let metrics = NotchMetrics {
             has_notch: false,
             top_inset: 0.0,
             notch_width: 180.0,
             notch_height: 32.0,
             screen_width,
             screen_height,
+        };
+        if let Ok(mut guard) = CACHED_METRICS.write() {
+            *guard = Some(metrics.clone());
         }
+        metrics
     }
 }
 
@@ -110,7 +116,7 @@ pub fn get_notch_metrics_internal() -> NotchMetrics {
 /// Restituisce le metriche hardware del Notch per lo schermo attivo.
 #[tauri::command]
 pub async fn get_notch_metrics(app: tauri::AppHandle) -> Result<NotchMetrics, String> {
-    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    let (tx, rx) = tokio::sync::oneshot::channel();
     app.run_on_main_thread(move || {
         let metrics = get_notch_metrics_internal();
         let _ = tx.send(metrics);
@@ -121,8 +127,8 @@ pub async fn get_notch_metrics(app: tauri::AppHandle) -> Result<NotchMetrics, St
         msg
     })?;
 
-    rx.recv().map_err(|e| {
-        let msg = format!("Ricezione canale fallita per get_notch_metrics: {e}");
+    rx.await.map_err(|e| {
+        let msg = format!("Ricezione canale oneshot fallita per get_notch_metrics: {e}");
         log::error!("[notch_detector] {msg}");
         msg
     })

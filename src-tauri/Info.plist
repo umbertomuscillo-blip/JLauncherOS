@@ -2,7 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <!-- Impedisce all'app di apparire nel Dock (Accessory/Agent UI) ed elimina il flicker all'avvio -->
+    <key>LSUIElement</key>
+    <true/>
     <key>NSMicrophoneUsageDescription</key>
     <string>JLauncherOS necessita del microfono per consentire a JARVIS di ascoltare e processare i tuoi comandi vocali a latenza zero.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>JLauncherOS needs Apple Events permission to interact with Finder and Spotify for file operations and media control.</string>
 </dict>
 </plist>

@@ -12,16 +12,22 @@ interface FreeLayoutGridProps {
 
 const slideVariants = {
   enter: (dir: number) => ({
-    x: dir >= 0 ? 70 : -70,
+    x: dir >= 0 ? 80 : -80,
+    rotateZ: dir >= 0 ? 3.5 : -3.5,
     opacity: 0,
+    scale: 0.98,
   }),
   center: {
     x: 0,
+    rotateZ: 0,
     opacity: 1,
+    scale: 1,
   },
   exit: (dir: number) => ({
-    x: dir >= 0 ? -70 : 70,
+    x: dir >= 0 ? -80 : 80,
+    rotateZ: dir >= 0 ? -3.5 : 3.5,
     opacity: 0,
+    scale: 0.98,
   }),
 };
 
@@ -29,7 +35,7 @@ export const FreeLayoutGrid: FC<FreeLayoutGridProps> = ({
   currentGridPage,
   pageDirection = 1,
 }) => {
-  const { grid, placements, apps, folders, workflows, widgets, theme, iconRevision } = useLauncherState();
+  const { grid, placements, apps, folders, workflows, widgets, theme, iconRevision, editMode } = useLauncherState();
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const { dragState, handlePointerDown } = useGridDrag(containerRef);
@@ -120,6 +126,13 @@ export const FreeLayoutGrid: FC<FreeLayoutGridProps> = ({
             isMergeTarget={isMergeTarget}
             isDraggingThis={isDraggingThis}
             onPointerDownDrag={handlePointerDown}
+            editMode={editMode}
+            iconSizePx={theme.iconSizePx}
+            hideAppTitles={theme.hideAppTitles}
+            iconRevision={iconRevision}
+            iconAppearance={theme.iconAppearance}
+            disableGlassOnIconsForGpu={theme.disableGlassOnIconsForGpu}
+            glassTintColorHex={theme.glassTintColorHex}
           />,
         );
       }
@@ -139,6 +152,13 @@ export const FreeLayoutGrid: FC<FreeLayoutGridProps> = ({
     dragState?.mergeTargetPlacementId,
     currentGridPage,
     handlePointerDown,
+    editMode,
+    theme.iconSizePx,
+    theme.hideAppTitles,
+    iconRevision,
+    theme.iconAppearance,
+    theme.disableGlassOnIconsForGpu,
+    theme.glassTintColorHex,
   ]);
 
   const draggedApp = dragState ? appMap.get(dragState.appId) : undefined;
@@ -153,14 +173,20 @@ export const FreeLayoutGrid: FC<FreeLayoutGridProps> = ({
           initial="enter"
           animate="center"
           exit="exit"
-          transition={{ duration: 0.22, ease: [0.25, 1, 0.5, 1] }}
+          transition={{
+            type: 'spring',
+            stiffness: 180,
+            damping: 24,
+            mass: 0.85,
+          }}
           ref={containerRef}
           style={{
+            transformOrigin: '50% 0%',
             display: 'grid',
             gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))`,
             gridTemplateRows: `repeat(${grid.rows}, minmax(0, 1fr))`,
           }}
-          className="w-full h-full max-h-[75vh] gap-3 p-4 select-none touch-none"
+          className="w-full h-full max-h-[75vh] gap-3 p-4 select-none touch-none pendulum-container"
         >
           {cells}
         </motion.div>

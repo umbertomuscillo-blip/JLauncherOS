@@ -4,6 +4,7 @@ import './index.css';
 import './styles/launchme.css';
 import AppLauncher from '@/AppLauncher';
 import AppNotch from '@/AppNotch';
+import { IPCBridgeProvider } from '@/context/IPCBridgeContext';
 import { VisibilityPauseProvider } from '@/context/VisibilityPauseContext';
 import { LauncherStateProvider } from '@/context/LauncherStateContext';
 import { getWindowLabel, type WindowLabel } from '@/services/tauriBridge';
@@ -23,9 +24,11 @@ function resolveWindowLabel(): WindowLabel {
 const Root: FC = () => {
   const label = resolveWindowLabel();
   return (
-    <VisibilityPauseProvider>
-      <LauncherStateProvider>{label === 'notch' ? <AppNotch /> : <AppLauncher />}</LauncherStateProvider>
-    </VisibilityPauseProvider>
+    <IPCBridgeProvider>
+      <VisibilityPauseProvider windowLabel={label}>
+        <LauncherStateProvider>{label === 'notch' ? <AppNotch /> : <AppLauncher />}</LauncherStateProvider>
+      </VisibilityPauseProvider>
+    </IPCBridgeProvider>
   );
 };
 

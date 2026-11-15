@@ -15,7 +15,37 @@ from core.thread_pool import run_in_thread_pool
 
 logger = logging.getLogger("jlauncheros.shelf")
 
-SHELF_DIR = os.path.expanduser("~/.jlauncheros/shelf")
+APP_SUPPORT_DIR = os.path.expanduser("~/Library/Application Support/com.jarvis.jlauncheros")
+SHELF_DIR = os.path.join(APP_SUPPORT_DIR, "shelf")
+LEGACY_BASE_DIR = os.path.expanduser("~/.jlauncheros")
+LEGACY_SHELF_DIR = os.path.join(LEGACY_BASE_DIR, "shelf")
+
+
+def _migrate_legacy_shelf_storage() -> None:
+    """Migra in modo trasparente i file dalla directory legacy ~/.jlauncheros/shelf alla nuova directory standard."""
+    try:
+        os.makedirs(SHELF_DIR, exist_ok=True)
+        if os.path.isdir(LEGACY_SHELF_DIR):
+            logger.info("Rilevata cartella shelf legacy: %s. Avvio migrazione verso %s", LEGACY_SHELF_DIR, SHELF_DIR)
+            for item_name in os.listdir(LEGACY_SHELF_DIR):
+                src = os.path.join(LEGACY_SHELF_DIR, item_name)
+                dst = os.path.join(SHELF_DIR, item_name)
+                if not os.path.exists(dst):
+                    try:
+                        shutil.move(src, dst)
+                        logger.info("Migrato file shelf: %s -> %s", src, dst)
+                    except Exception as move_err:
+                        logger.error("Errore nello spostamento di %s in %s: %s", src, dst, move_err, exc_info=True)
+            try:
+                if not os.listdir(LEGACY_SHELF_DIR):
+                    os.rmdir(LEGACY_SHELF_DIR)
+                    logger.info("Rimossa cartella shelf legacy vuota: %s", LEGACY_SHELF_DIR)
+                if os.path.isdir(LEGACY_BASE_DIR) and not os.listdir(LEGACY_BASE_DIR):
+                    os.rmdir(LEGACY_BASE_DIR)
+            except OSError as os_err:
+                logger.error("Impossibile rimuovere la directory legacy %s: %s", LEGACY_SHELF_DIR, os_err, exc_info=True)
+    except Exception as exc:
+        logger.error("Errore critico durante la migrazione dello storage shelf: %s", exc, exc_info=True)
 
 
 class ShelfItem:
@@ -54,18 +84,21 @@ class ShelfItem:
 class ShelfManager:
     """Manager per la Drop Shelf del Notch e la condivisione AirDrop."""
 
+    SHELF_DIR = SHELF_DIR
+
     def __init__(self) -> None:
         self._items: List[ShelfItem] = []
-        os.makedirs(SHELF_DIR, exist_ok=True)
+        self.shelf_dir = SHELF_DIR
+        _migrate_legacy_shelf_storage()
         self._init_mock_shelf()
 
     def _init_mock_shelf(self) -> None:
         """Crea elementi di benvenuto nella pocket shelf."""
         now = time.time()
         self._items = [
-            ShelfItem("shelf_1", "Project_Wireframe_v2.fig", "/Users/umbertomuscillo/Downloads/Wireframe.fig", 4200000, now - 300, "design"),
-            ShelfItem("shelf_2", "Audio_Stem_Master_120.wav", "/Users/umbertomuscillo/Downloads/Master.wav", 18400000, now - 600, "audio"),
-            ShelfItem("shelf_3", "LaunchMe_Reference_Spec.pdf", "/Users/umbertomuscillo/Downloads/Spec.pdf", 890000, now - 1200, "pdf"),
+            ShelfItem("shelf_1", "Project_Wireframe_v2.fig", os.path.expanduser("~/Downloads/Wireframe.fig"), 4200000, now - 300, "design"),
+            ShelfItem("shelf_2", "Audio_Stem_Master_120.wav", os.path.expanduser("~/Downloads/Master.wav"), 18400000, now - 600, "audio"),
+            ShelfItem("shelf_3", "LaunchMe_Reference_Spec.pdf", os.path.expanduser("~/Downloads/Spec.pdf"), 890000, now - 1200, "pdf"),
         ]
 
     def get_items(self) -> List[Dict[str, Any]]:

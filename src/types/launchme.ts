@@ -85,7 +85,8 @@ export type WidgetType =
   | 'shape_photo'
   | 'gif'
   | 'animations'
-  | 'affirmation';
+  | 'affirmation'
+  | 'pixelpet';
 
 export type MusicWidgetStyle = 'minimal' | 'full_cover' | 'vinyl';
 
@@ -101,9 +102,14 @@ export type WeatherWidgetStyle =
 
 export type HardwareWidgetStyle = 'gauges' | 'graphs' | 'minimal';
 
-export type ClockWidgetStyle = 'analog' | 'digital_flip' | 'world_clock';
+export type ClockWidgetStyle =
+  | 'analog'
+  | 'digital_flip'
+  | 'world_clock'
+  | 'braun'
+  | 'mondaine';
 
-export type CalendarWidgetStyle = 'month' | 'agenda';
+export type CalendarWidgetStyle = 'month' | 'agenda' | 'secretary';
 
 export interface BatteryStats {
   percentage: number;
@@ -505,7 +511,7 @@ export const DEFAULT_THEME_WALLPAPER: ThemeAndWallpaperConfig = {
   glassMode: 'clear',
   glassTintColorHex: '#000000',
   iconAppearance: 'light',
-  disableGlassOnIconsForGpu: false,
+  disableGlassOnIconsForGpu: true,
   iconSizePx: 80,
   hideAppTitles: false,
   classicViewEnabled: false,
