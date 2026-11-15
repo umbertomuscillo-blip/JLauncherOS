@@ -141,10 +141,14 @@ export interface CalendarWidgetSettings {
   style?: CalendarWidgetStyle;
 }
 
+export type VinylSkin = 'classic' | 'splatter' | 'white';
+
 export interface MusicWidgetSettings {
   style?: MusicWidgetStyle;
   showProgress?: boolean;
   animatedArt?: boolean;
+  vinylSkin?: VinylSkin;
+  canvasMode?: boolean;
 }
 
 export interface WeatherWidgetSettings {
