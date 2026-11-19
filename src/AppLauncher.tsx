@@ -22,6 +22,7 @@ import CleanUninstallModal from '@/components/settings/CleanUninstallModal';
 import IdeaVaultModal from '@/components/ideas/IdeaVaultModal';
 import DiskDashboard from '@/components/help_memoria/DiskDashboard';
 import VinylTurntableStudio from '@/components/music/VinylTurntableStudio';
+import PromptPipelineView from '@/components/prompterrr/PromptPipelineView';
 import { pageCountOf } from '@/lib/gridLayout';
 
 const AppLauncher: FC = () => {
@@ -38,6 +39,7 @@ const AppLauncher: FC = () => {
     isSpaceModalOpen,
     isIdeaVaultModalOpen,
     isHelpMemoriaModalOpen,
+    isPrompterrrModalOpen,
     isWorkflowModalOpen,
     uninstallingAppId,
     spaces,
@@ -119,6 +121,7 @@ const AppLauncher: FC = () => {
     isSpaceModalOpen ||
     isIdeaVaultModalOpen ||
     isHelpMemoriaModalOpen ||
+    isPrompterrrModalOpen ||
     isWorkflowModalOpen ||
     uninstallingAppId !== null ||
     isVinylStudioOpen
@@ -137,6 +140,14 @@ const AppLauncher: FC = () => {
         event.preventDefault();
         event.stopPropagation();
         setIsVinylStudioOpen((prev) => !prev);
+        return;
+      }
+
+      // Scorciatoia Option+P per aprire / chiudere Prompterrr Zero-Friction (inattivo durante digitazione)
+      if (event.altKey && event.code === 'KeyP' && !isInput) {
+        event.preventDefault();
+        event.stopPropagation();
+        dispatch({ type: 'SET_PROMPTERRR_MODAL_OPEN', open: !isPrompterrrModalOpen });
         return;
       }
 
@@ -198,6 +209,13 @@ const AppLauncher: FC = () => {
           event.preventDefault();
           event.stopPropagation();
           dispatch({ type: 'SET_IDEA_VAULT_MODAL_OPEN', open: false });
+          return;
+        }
+
+        if (isPrompterrrModalOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+          dispatch({ type: 'SET_PROMPTERRR_MODAL_OPEN', open: false });
           return;
         }
 
@@ -306,6 +324,7 @@ const AppLauncher: FC = () => {
     isSpaceModalOpen,
     isIdeaVaultModalOpen,
     isHelpMemoriaModalOpen,
+    isPrompterrrModalOpen,
     isWorkflowModalOpen,
     uninstallingAppId,
     isVinylStudioOpen,
@@ -384,6 +403,15 @@ const AppLauncher: FC = () => {
       {/* Modale Help Memoria (Storage APFS, Riscaldamento CPU & Hub Universitario ITPS) */}
       <AnimatePresence>
         {isHelpMemoriaModalOpen && <DiskDashboard />}
+      </AnimatePresence>
+
+      {/* Modale Prompterrr AST (Option+P) */}
+      <AnimatePresence>
+        {isPrompterrrModalOpen && (
+          <PromptPipelineView
+            onClose={() => dispatch({ type: 'SET_PROMPTERRR_MODAL_OPEN', open: false })}
+          />
+        )}
       </AnimatePresence>
 
       {/* Modale Creazione / Modifica Workflow 1-Click */}

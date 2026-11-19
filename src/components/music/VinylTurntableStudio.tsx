@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useVisibilityPause } from "@/context/VisibilityPauseContext";
+import { useIPCBridge } from "@/context/IPCBridgeContext";
 import {
   getMediaStatus,
   mediaPlayPause,
@@ -9,16 +10,26 @@ import {
 } from "@/services/tauriBridge";
 import type { MediaTrackState } from "../../types/ipc_schema";
 import {
-  Play,
+  Activity,
+  Box,
+  Disc3,
+  Maximize2,
+  Mic2,
   Pause,
+  Play,
   SkipBack,
   SkipForward,
-  Volume2,
-  Disc3,
-  Waves,
   Sparkles,
+  Volume2,
+  Waves,
   X,
 } from "lucide-react";
+import { fetchSyncedLyrics, type KaraokeLayoutMode, type LyricLine } from "./lrclib";
+import SyncedLyrics from "./SyncedLyrics";
+import { useDominantColors } from "./useDominantColors";
+import { VINYL_SKINS, type VinylSkinId } from "./VinylShader";
+
+const VinylStage3D = React.lazy(() => import("./VinylStage3D"));
 
 type VisualizerMode = "vinyl" | "waves" | "ambient_art";
 type AcousticRoomPreset = "normal" | "bathroom_club" | "studio" | "vintage_lofi";
@@ -36,6 +47,7 @@ export interface VinylTurntableStudioProps {
 
 export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onClose }) => {
   const { isAnimationPaused } = useVisibilityPause();
+  const { call, subscribe, isAuthenticated } = useIPCBridge();
 
   const [track, setTrack] = useState<MediaTrackState>({
     title: "Midnight City (Vinyl Edition)",
@@ -64,7 +76,22 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
   const audioCtxRef = useRef<AudioContext | null>(null);
   const filterNodeRef = useRef<BiquadFilterNode | null>(null);
   const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const fftBufferRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
+  const stageHideTimerRef = useRef<number | null>(null);
+
   const [vinylFinish, setVinylFinish] = useState<"splatter" | "ice_cyan" | "classic">("splatter");
+  const [stageRenderer, setStageRenderer] = useState<"3d" | "2d">("3d");
+  const [shaderSkin, setShaderSkin] = useState<VinylSkinId>("classic");
+  const [karaokeMode, setKaraokeMode] = useState<KaraokeLayoutMode>("off");
+  const [lyrics, setLyrics] = useState<LyricLine[]>([]);
+  const [lyricsLoading, setLyricsLoading] = useState<boolean>(false);
+  const [ledAudioSync, setLedAudioSync] = useState<boolean>(false);
+  const [stageModeEnabled, setStageModeEnabled] = useState<boolean>(false);
+  const [isHudHidden, setIsHudHidden] = useState<boolean>(false);
+  const [bassLevel, setBassLevel] = useState<number>(0);
+
+  const palette = useDominantColors(track.album_art_url);
 
   // Chiusura con tasto Escape
   useEffect(() => {
@@ -135,7 +162,7 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
     return () => cancelAnimationFrame(animFrame);
   }, [track.is_playing, rpm, pitchPercent, isAnimationPaused]);
 
-  // WebAudio Acoustic Room Simulator + Cleanup ObjectURL (zero memory leak)
+  // WebAudio Acoustic Room Simulator + AnalyserNode FFT buffer riusato + Cleanup ObjectURL
   useEffect(() => {
     const audioEl = audioElRef.current;
     if (!audioEl || !localAudioUrl) return;
@@ -147,11 +174,16 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
         const ctx = new AudioCtx();
         const source = ctx.createMediaElementSource(audioEl);
         const filter = ctx.createBiquadFilter();
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
         source.connect(filter);
-        filter.connect(ctx.destination);
+        filter.connect(analyser);
+        analyser.connect(ctx.destination);
         audioCtxRef.current = ctx;
         sourceNodeRef.current = source;
         filterNodeRef.current = filter;
+        analyserRef.current = analyser;
+        fftBufferRef.current = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
       }
     }
 
@@ -177,6 +209,112 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
       }
     }
   }, [roomPreset, pitchPercent, localAudioUrl]);
+
+  // Sampling leggero sub-bass per aura/3D (nessuna allocazione nel loop)
+  useEffect(() => {
+    if (isAnimationPaused || !track.is_playing || visualizerMode !== "vinyl" || stageRenderer !== "3d") {
+      setBassLevel(0);
+      return;
+    }
+    const id = window.setInterval(() => {
+      const analyser = analyserRef.current;
+      const buf = fftBufferRef.current;
+      if (analyser && buf) {
+        analyser.getByteFrequencyData(buf);
+        const avg = ((buf[0] ?? 0) + (buf[1] ?? 0) + (buf[2] ?? 0) + (buf[3] ?? 0)) / (4 * 255);
+        setBassLevel(Number(avg.toFixed(2)));
+      } else {
+        const pulse = 0.22 + 0.14 * Math.abs(Math.sin(performance.now() * 0.004));
+        setBassLevel(Number(pulse.toFixed(2)));
+      }
+    }, 80);
+    return () => window.clearInterval(id);
+  }, [isAnimationPaused, track.is_playing, visualizerMode, stageRenderer]);
+
+  // Fetch LRCLIB testi sincronizzati quando Karaoke è attivo
+  useEffect(() => {
+    if (karaokeMode === "off" || karaokeMode === "zen") return;
+    const ac = new AbortController();
+    setLyricsLoading(true);
+    void fetchSyncedLyrics(track.title, track.artist, track.album, track.duration_seconds, ac.signal)
+      .then((lines) => {
+        if (!ac.signal.aborted) {
+          setLyrics(lines);
+          setLyricsLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!ac.signal.aborted) setLyricsLoading(false);
+      });
+    return () => ac.abort();
+  }, [karaokeMode, track.title, track.artist, track.album, track.duration_seconds]);
+
+  // Sincronia LED Stanza (Bojia BLE) da daemon
+  useEffect(() => {
+    const offLed = subscribe(
+      "event.iot.ledUpdated",
+      (p: { audio_sync_active?: boolean }) => {
+        if (typeof p.audio_sync_active === "boolean") setLedAudioSync(p.audio_sync_active);
+      },
+    );
+    if (isAuthenticated) {
+      void call<{ audio_sync_active?: boolean }>("iot.led.getStatus")
+        .then((res) => {
+          if (typeof res.result?.audio_sync_active === "boolean") {
+            setLedAudioSync(res.result.audio_sync_active);
+          }
+        })
+        .catch(() => {});
+    }
+    return () => offLed();
+  }, [isAuthenticated, call, subscribe]);
+
+  // Auto-hide HUD in Stage Mode dopo 3.5s
+  const resetStageTimer = useCallback(() => {
+    setIsHudHidden(false);
+    if (stageHideTimerRef.current !== null) {
+      window.clearTimeout(stageHideTimerRef.current);
+      stageHideTimerRef.current = null;
+    }
+    if (stageModeEnabled) {
+      stageHideTimerRef.current = window.setTimeout(() => {
+        setIsHudHidden(true);
+      }, 3500);
+    }
+  }, [stageModeEnabled]);
+
+  useEffect(() => {
+    resetStageTimer();
+    return () => {
+      if (stageHideTimerRef.current !== null) {
+        window.clearTimeout(stageHideTimerRef.current);
+      }
+    };
+  }, [stageModeEnabled, resetStageTimer]);
+
+  const handleToggleLedAudioSync = async () => {
+    const next = !ledAudioSync;
+    setLedAudioSync(next);
+    if (!isAuthenticated) return;
+    const method = next ? "iot.led.startAudioSync" : "iot.led.stopAudioSync";
+    try {
+      const res = await call<{ audio_sync_active?: boolean }>(method, next ? { mode: "bass_pulse" } : {});
+      if (typeof res.result?.audio_sync_active === "boolean") {
+        setLedAudioSync(res.result.audio_sync_active);
+      }
+    } catch (err) {
+      console.error(`[VinylTurntableStudio] ${method} fallito:`, err);
+    }
+  };
+
+  const handleLyricSeek = async (seconds: number) => {
+    setTrack((p) => ({ ...p, position_seconds: seconds }));
+    if (localAudioUrl && audioElRef.current) {
+      audioElRef.current.currentTime = seconds;
+    } else {
+      await mediaSeek(seconds);
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -301,6 +439,7 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
 
   return (
     <div
+      onMouseMove={resetStageTimer}
       onDragOver={(e) => {
         e.preventDefault();
         setIsDraggingAudio(true);
@@ -320,7 +459,7 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
         fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif",
         userSelect: "none",
         position: "relative",
-        outline: isDraggingAudio ? "2px dashed #bf5af2" : "none",
+        outline: isDraggingAudio ? "2px dashed #0a84ff" : "none",
         borderRadius: "24px",
       }}
     >
@@ -338,27 +477,20 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
       />
       {/* Top Header Mode Selector */}
       <div
-        className="apple-liquid-glass"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          width: "100%",
-          padding: "8px 18px",
-          borderRadius: "20px",
-          transition: "all 0.25s var(--ease-apple-spring)",
-        }}
+        className={`ios27-card flex flex-wrap items-center justify-between gap-3 w-full px-4 py-2.5 transition-opacity duration-300 ${
+          isHudHidden ? "opacity-0 pointer-events-none" : "opacity-100"
+        }`}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <Disc3 size={20} color="#bf5af2" />
-          <span style={{ fontSize: "14px", fontWeight: 700, color: "#ffffff", letterSpacing: "0.5px" }}>
-            Vinyl Turntable Studio & Full-Screen Visualizer
+        <div className="flex items-center gap-2.5">
+          <Disc3 size={20} className="text-sky-300" />
+          <span className="text-[14px] font-bold text-white tracking-tight">
+            Vinyl Turntable Studio
           </span>
         </div>
 
-        {/* Mode Switcher Buttons & Close */}
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <div style={{ display: "flex", gap: "6px" }}>
+        {/* Mode, 3D Shader Skin, Karaoke, LED Sync, Stage & Close */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1">
             {[
               { id: "vinyl", label: "Turntable", icon: <Disc3 size={13} /> },
               { id: "waves", label: "Waves", icon: <Waves size={13} /> },
@@ -366,46 +498,80 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
             ].map((mode) => (
               <button
                 key={mode.id}
+                type="button"
                 onClick={() => setVisualizerMode(mode.id as VisualizerMode)}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  padding: "6px 14px",
-                  borderRadius: "10px",
-                  border: "none",
-                  background: visualizerMode === mode.id ? "#bf5af2" : "rgba(255, 255, 255, 0.08)",
-                  color: visualizerMode === mode.id ? "#ffffff" : "#a1a1a6",
-                  fontSize: "11px",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  transition: "all 0.15s ease",
-                }}
+                className={`ios27-pill flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold cursor-pointer ${
+                  visualizerMode === mode.id ? "ios27-pill--active" : "text-white/75"
+                }`}
               >
                 {mode.icon}
-                {mode.label}
+                <span>{mode.label}</span>
               </button>
             ))}
           </div>
+
+          {visualizerMode === "vinyl" && (
+            <button
+              type="button"
+              onClick={() => setStageRenderer((prev) => (prev === "3d" ? "2d" : "3d"))}
+              className={`ios27-pill flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
+                stageRenderer === "3d" ? "text-sky-300 border-sky-400/40" : "text-white/70"
+              }`}
+              title="Commuta Engine Grafico 3D GLSL / 2D Nativo"
+            >
+              <Box size={12} />
+              <span>{stageRenderer === "3d" ? "3D GLSL" : "2D Deck"}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              const order: KaraokeLayoutMode[] = ["off", "split", "center", "zen"];
+              setKaraokeMode((prev) => order[(order.indexOf(prev) + 1) % order.length] ?? "off");
+            }}
+            className={`ios27-pill flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
+              karaokeMode !== "off" ? "ios27-pill--active" : "text-white/70"
+            }`}
+            title="Modalità Karaoke LRCLIB (Off / Split / Center / Zen)"
+          >
+            <Mic2 size={12} />
+            <span>Lyrics: {karaokeMode.toUpperCase()}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleToggleLedAudioSync()}
+            aria-pressed={ledAudioSync}
+            className={`ios27-pill flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
+              ledAudioSync ? "text-emerald-200 bg-emerald-500/20 border-emerald-400/40" : "text-white/70"
+            }`}
+            title="Sincronia Bassi 30-140Hz con LED Bojia BLE"
+          >
+            <Activity size={12} />
+            <span>LED Sync</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStageModeEnabled((prev) => !prev)}
+            aria-pressed={stageModeEnabled}
+            className={`ios27-pill flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
+              stageModeEnabled ? "ios27-pill--active" : "text-white/70"
+            }`}
+            title="Stage Mode: nasconde automaticamente l'HUD dopo 3.5s"
+          >
+            <Maximize2 size={12} />
+            <span>Stage</span>
+          </button>
 
           {onClose && (
             <button
               type="button"
               onClick={onClose}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                width: "28px",
-                height: "28px",
-                borderRadius: "50%",
-                background: "rgba(255, 255, 255, 0.1)",
-                border: "1px solid rgba(255, 255, 255, 0.15)",
-                color: "#ffffff",
-                cursor: "pointer",
-                transition: "all 0.15s ease",
-              }}
+              className="ios27-pill flex h-7 w-7 items-center justify-center text-white cursor-pointer"
               title="Chiudi Studio (Esc)"
+              aria-label="Chiudi Studio"
             >
               <X size={15} />
             </button>
@@ -427,20 +593,9 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
           margin: "20px 0",
         }}
       >
-        {/* MODE 1: REALISTIC SLIPCASE JACKET + EMERGING SPLATTER VINYL + TONEARM (IMG_0140.jpg) */}
+        {/* MODE 1: 3D GLSL STAGE / 2D SLIPCASE DECK + KARAOKE */}
         {visualizerMode === "vinyl" && (
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "16px",
-              position: "relative",
-              padding: "16px 24px",
-              maxWidth: "100%",
-            }}
-          >
+          <div className="flex flex-col items-center justify-center gap-4 w-full max-w-full">
             {/* Full-bleed Ambient Album Art Backdrop */}
             <div
               aria-hidden="true"
@@ -460,257 +615,179 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
               }}
             />
 
-            {/* Left: Cardboard Vinyl Slipcase Jacket Sleeve (IMG_0140.jpg) */}
-            <div
-              style={{
-                width: "330px",
-                height: "330px",
-                borderRadius: "10px",
-                overflow: "hidden",
-                boxShadow: "24px 28px 64px rgba(0, 0, 0, 0.85), -4px 0 12px rgba(0, 0, 0, 0.6)",
-                border: "1px solid rgba(255, 255, 255, 0.18)",
-                position: "relative",
-                zIndex: 3,
-                flexShrink: 0,
-              }}
-            >
-              <img
-                src={
-                  track.album_art_url ||
-                  "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=600&auto=format&fit=crop&q=85"
-                }
-                alt={track.album}
-                style={{ width: "100%", height: "100%", objectFit: "cover" }}
-              />
-              {/* Cardboard Spine Highlight */}
-              <div
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  background:
-                    "linear-gradient(90deg, rgba(255,255,255,0.22) 0%, transparent 4%, transparent 96%, rgba(0,0,0,0.45) 100%)",
-                  pointerEvents: "none",
-                }}
-              />
-            </div>
+            <div className="flex flex-wrap items-center justify-center gap-6 w-full px-4">
+              {stageRenderer === "3d" ? (
+                <div className="flex flex-wrap items-center justify-center gap-5">
+                  <Suspense
+                    fallback={
+                      <div className="ios27-card flex h-[350px] w-[380px] items-center justify-center text-xs text-white/60">
+                        Inizializzazione Stage 3D WebGL...
+                      </div>
+                    }
+                  >
+                    <VinylStage3D
+                      albumArtUrl={track.album_art_url}
+                      isPlaying={track.is_playing}
+                      rpm={rpm}
+                      pitchPercent={pitchPercent}
+                      skin={shaderSkin}
+                      palette={palette}
+                      bassLevel={bassLevel}
+                      isAnimationPaused={isAnimationPaused}
+                    />
+                  </Suspense>
 
-            {/* Center-Right: Emerging Grooved Splatter Vinyl Disc + Metallic Tonearm (IMG_0140.jpg) */}
-            <div
-              style={{
-                position: "relative",
-                width: "340px",
-                height: "340px",
-                marginLeft: "-96px",
-                zIndex: 2,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              {/* Spinning Grooved Splatter Vinyl Record (LaunchMe Explore Music reference) */}
-              <div
-                onClick={() =>
-                  setVinylFinish((prev) =>
-                    prev === "splatter" ? "ice_cyan" : prev === "ice_cyan" ? "classic" : "splatter",
-                  )
-                }
-                title="Clicca per cambiare finitura vinile (Crimson Splatter / Ice Cyan / Classic)"
-                style={{
-                  width: "326px",
-                  height: "326px",
-                  borderRadius: "50%",
-                  cursor: "pointer",
-                  background:
-                    vinylFinish === "splatter"
-                      ? `
-                        repeating-radial-gradient(
-                          circle at 50% 50%,
-                          rgba(255, 255, 255, 0.045) 0px,
-                          transparent 1.5px,
-                          rgba(0, 0, 0, 0.35) 3px
-                        ),
-                        radial-gradient(circle at 24% 26%, rgba(239,68,68,0.85) 0%, transparent 18%),
-                        radial-gradient(circle at 76% 32%, rgba(248,113,113,0.75) 0%, transparent 15%),
-                        radial-gradient(circle at 68% 76%, rgba(220,38,38,0.8) 0%, transparent 21%),
-                        radial-gradient(circle at 30% 72%, rgba(249,115,22,0.7) 0%, transparent 17%),
-                        conic-gradient(
-                          from 15deg,
-                          #0b0a0e 0deg 26deg,
-                          rgba(225, 29, 72, 0.72) 26deg 34deg,
-                          #090a0e 34deg 82deg,
-                          rgba(239, 68, 68, 0.78) 82deg 95deg,
-                          #0b0c10 95deg 155deg,
-                          rgba(249, 115, 22, 0.65) 155deg 163deg,
-                          #090a0e 163deg 218deg,
-                          rgba(220, 38, 38, 0.8) 218deg 232deg,
-                          #0b0a0e 232deg 296deg,
-                          rgba(244, 63, 94, 0.7) 296deg 305deg,
-                          #090a0e 305deg 360deg
-                        )
-                      `
-                      : vinylFinish === "ice_cyan"
-                      ? `
-                        repeating-radial-gradient(
-                          circle at 50% 50%,
-                          rgba(255, 255, 255, 0.15) 0px,
-                          transparent 2px,
-                          rgba(14, 165, 233, 0.08) 4px
-                        ),
-                        repeating-conic-gradient(
-                          from 12deg,
-                          rgba(56, 189, 248, 0.72) 0deg 6deg,
-                          rgba(226, 232, 240, 0.9) 6deg 20deg,
-                          rgba(14, 116, 144, 0.65) 20deg 26deg,
-                          rgba(241, 245, 249, 0.92) 26deg 44deg
-                        )
-                      `
-                      : `
-                        repeating-radial-gradient(
-                          circle at 50% 50%,
-                          rgba(255, 255, 255, 0.035) 0px,
-                          rgba(255, 255, 255, 0.035) 1px,
-                          #0b0c10 2px,
-                          #07080b 4px
-                        ),
-                        conic-gradient(
-                          from 0deg,
-                          #090a0f 0deg,
-                          #262833 42deg,
-                          #090a0f 90deg,
-                          #1f212b 135deg,
-                          #090a0f 180deg,
-                          #262833 225deg,
-                          #090a0f 270deg,
-                          #1f212b 315deg,
-                          #090a0f 360deg
-                        )
-                      `,
-                  boxShadow: "0 24px 60px rgba(0, 0, 0, 0.9), inset 0 0 18px rgba(255, 255, 255, 0.14)",
-                  border: vinylFinish === "ice_cyan" ? "2px solid rgba(255,255,255,0.65)" : "2px solid #24181c",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  willChange: "transform",
-                }}
-                ref={vinylRef}
-              >
-                {/* Center Album Art Vinyl Label Sticker */}
+                  {/* 4 GLSL Skins + RPM Selectors */}
+                  <div
+                    className={`flex flex-col gap-2 transition-opacity duration-300 ${
+                      isHudHidden ? "opacity-0 pointer-events-none" : "opacity-100"
+                    }`}
+                  >
+                    <div className="flex gap-1.5">
+                      {[33, 45].map((speed) => (
+                        <button
+                          key={speed}
+                          type="button"
+                          onClick={() => setRpm(speed as 33 | 45)}
+                          className={`ios27-pill ios27-tabular px-3 py-1.5 text-[11px] font-bold cursor-pointer ${
+                            rpm === speed ? "ios27-pill--active" : "text-white/75"
+                          }`}
+                        >
+                          {speed} RPM
+                        </button>
+                      ))}
+                    </div>
+                    {VINYL_SKINS.map((sk) => (
+                      <button
+                        key={sk.id}
+                        type="button"
+                        onClick={() => setShaderSkin(sk.id)}
+                        className={`ios27-pill px-3 py-1.5 text-[11px] font-semibold cursor-pointer text-left ${
+                          shaderSkin === sk.id ? "ios27-pill--active" : "text-white/75"
+                        }`}
+                      >
+                        Shader: {sk.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
                 <div
                   style={{
-                    width: "112px",
-                    height: "112px",
-                    borderRadius: "50%",
-                    overflow: "hidden",
-                    position: "relative",
-                    border: "3px solid rgba(255, 255, 255, 0.85)",
-                    boxShadow: "0 4px 14px rgba(0, 0, 0, 0.75)",
                     display: "flex",
+                    flexWrap: "wrap",
                     alignItems: "center",
                     justifyContent: "center",
+                    gap: "16px",
+                    position: "relative",
+                    padding: "16px 24px",
+                    maxWidth: "100%",
                   }}
                 >
-                  <img
-                    src={
-                      track.album_art_url ||
-                      "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=300&auto=format&fit=crop&q=80"
-                    }
-                    alt=""
-                    style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                  />
-                  <span
+                  {/* Left: Cardboard Vinyl Slipcase Jacket Sleeve */}
+                  <div
                     style={{
-                      position: "absolute",
-                      width: "12px",
-                      height: "12px",
-                      borderRadius: "50%",
-                      background: "#090a0f",
-                      border: "2px solid rgba(255, 255, 255, 0.7)",
+                      width: "330px",
+                      height: "330px",
+                      borderRadius: "10px",
+                      overflow: "hidden",
+                      boxShadow: "24px 28px 64px rgba(0, 0, 0, 0.85), -4px 0 12px rgba(0, 0, 0, 0.6)",
+                      border: "1px solid rgba(255, 255, 255, 0.18)",
+                      position: "relative",
+                      zIndex: 3,
+                      flexShrink: 0,
                     }}
-                  />
+                  >
+                    <img
+                      src={
+                        track.album_art_url ||
+                        "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=600&auto=format&fit=crop&q=85"
+                      }
+                      alt={track.album}
+                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                    />
+                  </div>
+
+                  {/* Center-Right: Emerging Grooved Splatter Vinyl Disc + Tonearm */}
+                  <div
+                    style={{
+                      position: "relative",
+                      width: "340px",
+                      height: "340px",
+                      marginLeft: "-96px",
+                      zIndex: 2,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <div
+                      onClick={() =>
+                        setVinylFinish((prev) =>
+                          prev === "splatter" ? "ice_cyan" : prev === "ice_cyan" ? "classic" : "splatter",
+                        )
+                      }
+                      title="Clicca per cambiare finitura vinile (Splatter / Ice Cyan / Classic)"
+                      style={{
+                        width: "326px",
+                        height: "326px",
+                        borderRadius: "50%",
+                        cursor: "pointer",
+                        background:
+                          vinylFinish === "ice_cyan"
+                            ? "radial-gradient(circle, rgba(56,189,248,0.85), #0c4a6e)"
+                            : "radial-gradient(circle, #18181b 20%, #09090b 80%)",
+                        boxShadow: "0 24px 60px rgba(0, 0, 0, 0.9)",
+                        border: "2px solid rgba(255,255,255,0.22)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                      ref={vinylRef}
+                    >
+                      <div
+                        style={{
+                          width: "112px",
+                          height: "112px",
+                          borderRadius: "50%",
+                          overflow: "hidden",
+                          border: "3px solid rgba(255, 255, 255, 0.85)",
+                        }}
+                      >
+                        <img
+                          src={
+                            track.album_art_url ||
+                            "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=300&auto=format&fit=crop&q=80"
+                          }
+                          alt=""
+                          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
 
-              {/* Precision Metallic Tonearm Assembly (IMG_0140.jpg right side) */}
-              <svg
-                width="160"
-                height="300"
-                viewBox="0 0 160 300"
-                fill="none"
-                style={{
-                  position: "absolute",
-                  top: "-10px",
-                  right: "-64px",
-                  pointerEvents: "none",
-                  transformOrigin: "115px 44px",
-                  transform: track.is_playing ? "rotate(18deg)" : "rotate(0deg)",
-                  transition: "transform 0.75s cubic-bezier(0.22, 1, 0.36, 1)",
-                  filter: "drop-shadow(0 10px 18px rgba(0,0,0,0.75))",
-                }}
-              >
-                {/* Gimbal Base */}
-                <circle cx="115" cy="44" r="24" fill="#1C1D24" stroke="rgba(255,255,255,0.22)" strokeWidth="1.5" />
-                <circle cx="115" cy="44" r="14" fill="#8E8E93" />
-                {/* Counterweight */}
-                <rect x="106" y="10" width="18" height="16" rx="4" fill="#636366" />
-                {/* Brushed Aluminum Arm Tube */}
-                <path
-                  d="M115 44 L102 195 L74 238"
-                  stroke="#E5E5EA"
-                  strokeWidth="6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+              {karaokeMode === "split" && (
+                <SyncedLyrics
+                  lyrics={lyrics}
+                  positionSecs={track.position_seconds}
+                  layoutMode="split"
+                  loading={lyricsLoading}
+                  onSeek={(sec) => void handleLyricSeek(sec)}
                 />
-                {/* Cartridge Headshell */}
-                <g transform="rotate(32 74 238)">
-                  <rect x="64" y="228" width="18" height="28" rx="3" fill="#18191F" stroke="#FFFFFF" strokeWidth="1.2" />
-                  <rect x="69" y="254" width="8" height="5" rx="1" fill="#FF9500" />
-                </g>
-              </svg>
+              )}
             </div>
 
-            {/* Minimal Speed & Vinyl Finish Selector Pills */}
-            <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginLeft: "68px" }}>
-              {[33, 45].map((speed) => (
-                <button
-                  key={speed}
-                  type="button"
-                  onClick={() => setRpm(speed as 33 | 45)}
-                  style={{
-                    padding: "7px 14px",
-                    borderRadius: "999px",
-                    border: "1px solid rgba(255,255,255,0.16)",
-                    background: rpm === speed ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.06)",
-                    color: "#ffffff",
-                    fontSize: "11px",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    fontVariantNumeric: "tabular-nums",
-                  }}
-                >
-                  {speed} RPM
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() =>
-                  setVinylFinish((prev) =>
-                    prev === "splatter" ? "ice_cyan" : prev === "ice_cyan" ? "classic" : "splatter",
-                  )
-                }
-                style={{
-                  padding: "7px 14px",
-                  borderRadius: "999px",
-                  border: "1px solid rgba(255,255,255,0.16)",
-                  background: "rgba(255,255,255,0.08)",
-                  color: "#ffffff",
-                  fontSize: "11px",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
-              >
-                {vinylFinish === "splatter" ? "Splatter" : vinylFinish === "ice_cyan" ? "Ice Cyan" : "Classic"}
-              </button>
-            </div>
+            {karaokeMode === "center" && (
+              <SyncedLyrics
+                lyrics={lyrics}
+                positionSecs={track.position_seconds}
+                layoutMode="center"
+                loading={lyricsLoading}
+                onSeek={(sec) => void handleLyricSeek(sec)}
+              />
+            )}
           </div>
         )}
 
@@ -801,23 +878,11 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
         )}
       </div>
 
-      {/* ==================================================================== */}
-      {/* 🎛️ FLOATING LIQUID GLASS CONTROLS PILL                              */}
-      {/* ==================================================================== */}
+      {/* Floating Liquid Glass Controls Pill */}
       <div
-        className="apple-liquid-glass"
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "12px",
-          width: "100%",
-          maxWidth: "840px",
-          padding: "14px 20px",
-          borderRadius: "28px",
-          transition: "all 0.28s var(--ease-apple-spring)",
-        }}
+        className={`ios27-card flex flex-wrap items-center justify-between gap-3 w-full max-w-[880px] transition-opacity duration-300 ${
+          isHudHidden ? "opacity-0 pointer-events-none" : "opacity-100"
+        }`}
       >
         {/* Track Title and Artist */}
         <div style={{ display: "flex", flexDirection: "column", maxWidth: "220px" }}>
@@ -848,21 +913,10 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
 
             <button
               onClick={handleTogglePlay}
-              style={{
-                width: "42px",
-                height: "42px",
-                borderRadius: "50%",
-                background: "#bf5af2",
-                border: "none",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "#ffffff",
-                cursor: "pointer",
-                boxShadow: "0 0 16px rgba(191, 90, 242, 0.6)",
-              }}
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-[#0a84ff] text-white shadow-lg cursor-pointer hover:brightness-110 active:scale-95 transition-all"
+              title={track.is_playing ? "Pausa" : "Play"}
             >
-              {track.is_playing ? <Pause size={20} /> : <Play size={20} />}
+              {track.is_playing ? <Pause size={18} /> : <Play size={18} />}
             </button>
 
             <button
@@ -920,23 +974,16 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
                 key={preset.id}
                 type="button"
                 onClick={() => setRoomPreset(preset.id)}
-                style={{
-                  padding: "4px 10px",
-                  borderRadius: "999px",
-                  border: "none",
-                  background: roomPreset === preset.id ? "#bf5af2" : "rgba(255,255,255,0.08)",
-                  color: "#ffffff",
-                  fontSize: "10px",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
+                className={`ios27-pill px-2.5 py-1 text-[10px] font-semibold cursor-pointer ${
+                  roomPreset === preset.id ? "ios27-pill--active" : "text-white/75"
+                }`}
               >
                 {preset.label}
               </button>
             ))}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "10px", color: "#d1d1d6" }}>
-            <span>Pitch {pitchPercent > 0 ? `+${pitchPercent}%` : `${pitchPercent}%`}</span>
+            <span className="ios27-tabular">Pitch {pitchPercent > 0 ? `+${pitchPercent}%` : `${pitchPercent}%`}</span>
             <input
               type="range"
               min={-8}
@@ -944,7 +991,7 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
               step={0.5}
               value={pitchPercent}
               onChange={(e) => setPitchPercent(parseFloat(e.target.value))}
-              style={{ width: "76px", accentColor: "#bf5af2", cursor: "pointer" }}
+              style={{ width: "76px", accentColor: "#0a84ff", cursor: "pointer" }}
               title="DJ Deck Pitch Control (±8%)"
             />
             <button

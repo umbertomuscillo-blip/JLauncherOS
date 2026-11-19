@@ -15,6 +15,7 @@ import {
   Settings,
   Snowflake,
   Sparkles,
+  Wand2,
   X,
   Zap,
 } from 'lucide-react';
@@ -275,6 +276,17 @@ export const LauncherTopBar: React.FC = () => {
             <GraduationCap size={15} />
           </button>
 
+          {/* 5c. Direct 1-Click Prompterrr AST Button (Option+P) */}
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'SET_PROMPTERRR_MODAL_OPEN', open: true })}
+            aria-label="Apri Prompterrr AST"
+            title="Prompterrr AST Architect-Critic (Option+P)"
+            className={`${iconBtnClass} text-sky-200 ring-1 ring-sky-400/35 hover:bg-sky-500/20`}
+          >
+            <Wand2 size={15} />
+          </button>
+
           {/* 6. Settings & Tools Menu */}
           <div className="relative" ref={settingsRef}>
             <button
@@ -351,6 +363,21 @@ export const LauncherTopBar: React.FC = () => {
                   <span className="flex items-center gap-2.5">
                     <GraduationCap size={14} className="text-purple-300" />
                     <span>Help Memoria & Hub ITPS</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setSettingsMenuOpen(false);
+                    dispatch({ type: 'SET_PROMPTERRR_MODAL_OPEN', open: true });
+                  }}
+                  className={menuItemClass}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Wand2 size={14} className="text-sky-300" />
+                    <span>Prompterrr Architect (⌥P)</span>
                   </span>
                 </button>
 

@@ -1,9 +1,13 @@
 import React, { useState, useEffect } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { Check, Clock, Copy, Cpu, Sparkles, X, Zap } from "lucide-react";
+import { Check, Clock, Copy, Cpu, FolderGit2, Sparkles, X, Zap } from "lucide-react";
 import { useIPCBridge } from "@/context/IPCBridgeContext";
 import { resolveAppleSpring, SPRING_SHEET } from "@/lib/appleSprings";
-import type { TokenStreamEvent, PipelineCompleteEvent } from "../../types/ipc_schema";
+import type {
+  TokenStreamEvent,
+  PipelineCompleteEvent,
+  PrompterrrProjectEntry,
+} from "../../types/ipc_schema";
 
 export interface PromptPipelineViewProps {
   onClose?: () => void;
@@ -15,10 +19,27 @@ export const PromptPipelineView: React.FC<PromptPipelineViewProps> = ({ onClose 
   const [promptInput, setPromptInput] = useState<string>(
     "Genera un modulo Rust/AppKit per il rendering a 60 FPS su display Mac."
   );
+  const [catalog, setCatalog] = useState<PrompterrrProjectEntry[]>([]);
+  const [targetProject, setTargetProject] = useState<string>("auto");
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [streamedText, setStreamedText] = useState<string>("");
   const [pipelineMetrics, setPipelineMetrics] = useState<PipelineCompleteEvent | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (status !== "AUTHENTICATED") return;
+    let cancelled = false;
+    void call<{ projects: PrompterrrProjectEntry[] }>("prompterrr.getCatalog")
+      .then((res) => {
+        if (!cancelled && res.result?.projects) {
+          setCatalog(res.result.projects);
+        }
+      })
+      .catch((err) => console.error("[PromptPipelineView] getCatalog fallito:", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [status, call]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -61,6 +82,8 @@ export const PromptPipelineView: React.FC<PromptPipelineViewProps> = ({ onClose 
         mode: "architect_critic",
         temperature: 0.2,
         enable_cache: true,
+        target_project: targetProject === "auto" ? undefined : targetProject,
+        copy_to_clipboard: false,
       });
       if (result) {
         setPipelineMetrics(result);
@@ -131,9 +154,32 @@ export const PromptPipelineView: React.FC<PromptPipelineViewProps> = ({ onClose 
 
       {/* Input Prompt Card */}
       <div className="ios27-card flex flex-col gap-2">
-        <label htmlFor="prompterrr-input" className="ios27-ink-secondary text-[11px] font-medium">
-          Obiettivo o richiesta di sviluppo
-        </label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label htmlFor="prompterrr-input" className="ios27-ink-secondary text-[11px] font-medium">
+            Obiettivo o richiesta di sviluppo
+          </label>
+          <div className="flex items-center gap-1.5">
+            <FolderGit2 size={12} className="text-sky-300" />
+            <label htmlFor="prompterrr-project-select" className="sr-only">
+              Progetto Target AST
+            </label>
+            <select
+              id="prompterrr-project-select"
+              value={targetProject}
+              onChange={(e) => setTargetProject(e.target.value)}
+              className="ios27-pill px-2.5 py-0.5 text-[11px] font-medium text-white/90 bg-white/[0.06] focus:outline-none focus:ring-1 focus:ring-sky-400/60 cursor-pointer"
+            >
+              <option value="auto" className="bg-neutral-900 text-white">
+                Routing Auto-AST
+              </option>
+              {catalog.map((proj) => (
+                <option key={proj.name} value={proj.name} className="bg-neutral-900 text-white">
+                  {proj.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
         <textarea
           id="prompterrr-input"
           value={promptInput}
@@ -186,19 +232,38 @@ export const PromptPipelineView: React.FC<PromptPipelineViewProps> = ({ onClose 
 
       {/* Metrics Footer */}
       {pipelineMetrics && (
-        <div className="ios27-card ios27-tabular flex flex-wrap items-center justify-between gap-3 text-xs">
-          <span className="flex items-center gap-1.5 text-white/85">
-            <Clock size={13} className="text-sky-300" />
-            <span>Tempo: <strong>{pipelineMetrics.duration_ms} ms</strong></span>
-          </span>
-          <span className="flex items-center gap-1.5 text-white/85">
-            <Zap size={13} className="text-amber-300" />
-            <span>Cache Hit: <strong>{pipelineMetrics.cache_hit ? "Attiva" : "No"}</strong></span>
-          </span>
-          <span className="flex items-center gap-1.5 text-white/85">
-            <Cpu size={13} className="text-emerald-300" />
-            <span>Token risparmiati: <strong>{pipelineMetrics.tokens_saved}</strong></span>
-          </span>
+        <div className="ios27-card ios27-tabular flex flex-col gap-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="flex items-center gap-1.5 text-white/85">
+              <Clock size={13} className="text-sky-300" />
+              <span>Tempo: <strong>{pipelineMetrics.duration_ms} ms</strong></span>
+            </span>
+            <span className="flex items-center gap-1.5 text-white/85">
+              <Zap size={13} className="text-amber-300" />
+              <span>Cache Hit: <strong>{pipelineMetrics.cache_hit ? "Attiva" : "No"}</strong></span>
+            </span>
+            <span className="flex items-center gap-1.5 text-white/85">
+              <Cpu size={13} className="text-emerald-300" />
+              <span>Token risparmiati: <strong>{pipelineMetrics.tokens_saved}</strong></span>
+            </span>
+          </div>
+          {pipelineMetrics.route && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2 text-[11px]">
+              <span className="text-sky-200 font-medium">
+                Target: <strong>{pipelineMetrics.route.project_name}</strong> ({Math.round(pipelineMetrics.route.confidence * 100)}%)
+                {typeof pipelineMetrics.scanned_files_count === "number"
+                  ? ` • ${pipelineMetrics.scanned_files_count} file AST`
+                  : ""}
+              </span>
+              <div className="flex flex-wrap items-center gap-1">
+                {pipelineMetrics.route.detected_skills.slice(0, 4).map((skill) => (
+                  <span key={skill} className="ios27-pill px-2 py-0.5 text-[10px] text-white/80">
+                    @{skill}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </motion.div>

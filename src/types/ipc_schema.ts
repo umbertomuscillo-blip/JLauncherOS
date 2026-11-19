@@ -150,6 +150,24 @@ export interface DiskAlarmEvent {
 // NAMESPACE: prompterrr
 // =============================================================================
 
+export interface PrompterrrRouteInfo {
+  project_name: string;
+  project_path: string;
+  detected_skills: string[];
+  confidence: number;
+  reasoning: string;
+  available_projects?: string[];
+}
+
+export interface PrompterrrProjectEntry {
+  name: string;
+  path: string;
+  exists: boolean;
+  description: string;
+  primary_stack: string[];
+  default_skills: string[];
+}
+
 export interface SubmitPromptParams {
   prompt?: string;
   prompt_input?: string;
@@ -157,6 +175,8 @@ export interface SubmitPromptParams {
   mode?: "architect_critic" | "standard";
   temperature?: number;
   enable_cache?: boolean;
+  target_project?: string;
+  copy_to_clipboard?: boolean;
 }
 
 export interface SubmitPromptResult {
@@ -165,6 +185,8 @@ export interface SubmitPromptResult {
   cache_hit: boolean;
   tokens_saved: number;
   final_prompt: string;
+  route?: PrompterrrRouteInfo;
+  scanned_files_count?: number;
 }
 
 export type ExecutePipelineParams = SubmitPromptParams;
@@ -192,6 +214,8 @@ export interface PipelineCompleteEvent {
   cache_hit: boolean;
   tokens_saved: number;
   final_prompt: string;
+  route?: PrompterrrRouteInfo;
+  scanned_files_count?: number;
 }
 
 // =============================================================================
