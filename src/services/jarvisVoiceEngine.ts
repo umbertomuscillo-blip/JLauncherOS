@@ -26,7 +26,18 @@ let cachedFocusStatus: FocusStatus = {
   is_silenced: false,
 };
 
+export type DaemonFocusMode = 'NORMAL' | 'DEEP_WORK' | 'STUDY';
+let daemonFocusMode: DaemonFocusMode = 'NORMAL';
+
 let isCurrentlySpeaking = false;
+
+export function setDaemonFocusMode(mode: DaemonFocusMode): void {
+  daemonFocusMode = mode;
+}
+
+export function getDaemonFocusMode(): DaemonFocusMode {
+  return daemonFocusMode;
+}
 
 export function isJarvisSpeaking(): boolean {
   return isCurrentlySpeaking;
@@ -58,25 +69,31 @@ export async function refreshFocusState(): Promise<FocusStatus> {
 }
 
 export function isJarvisSilenced(): boolean {
-  return cachedFocusStatus.is_silenced || cachedFocusStatus.is_dnd_active;
+  return cachedFocusStatus.is_silenced || cachedFocusStatus.is_dnd_active || daemonFocusMode !== 'NORMAL';
 }
 
 /**
  * Riproduce un avviso vocale stile interfaccia di bordo di JARVIS.
- * Se macOS è in modalità Full Immersion o Sonno, la voce viene AUTOMATICAMENTE soppressa
- * per non disturbare l'utente (la musica in background continua indisturbata).
+ * Se macOS è in modalità Full Immersion o il daemon è in DEEP_WORK/STUDY,
+ * la voce viene AUTOMATICAMENTE soppressa per non disturbare l'utente.
  */
 export async function speakJarvis(
   text: string,
   settings: Partial<VoiceEngineSettings> = {},
 ): Promise<{ spoken: boolean; reason?: string }> {
-  // 1. Controlla lo stato di Focus di macOS
+  // 1. Controlla lo stato di Focus unificato (macOS DND + Daemon FocusManager)
   const focus = await refreshFocusState();
   if (focus.is_silenced || focus.is_dnd_active) {
     console.info(
       `[jarvisVoiceEngine] Avviso vocale soppresso per Full Immersion attiva (${focus.mode_name}): "${text}"`,
     );
     return { spoken: false, reason: 'FULL_IMMERSION_ACTIVE' };
+  }
+  if (daemonFocusMode !== 'NORMAL') {
+    console.info(
+      `[jarvisVoiceEngine] Avviso vocale soppresso per Daemon Focus attivo (${daemonFocusMode}): "${text}"`,
+    );
+    return { spoken: false, reason: 'DAEMON_FOCUS_ACTIVE' };
   }
 
   // 2. Controllo supporto SpeechSynthesis nel runtime

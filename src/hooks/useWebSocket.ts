@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { setDaemonFocusMode } from "@/services/jarvisVoiceEngine";
 import type {
   JsonRpcNotification,
   HandshakeResult,
@@ -210,6 +211,7 @@ export const useWebSocket = (url: string = "ws://127.0.0.1:8765/ws"): UseWebSock
             setLastRttMs(rttMs);
             if (result.system_mode) {
               setFocusMode(result.system_mode);
+              setDaemonFocusMode(result.system_mode);
             }
           }
         } catch (handshakeErr: any) {
@@ -236,6 +238,17 @@ export const useWebSocket = (url: string = "ws://127.0.0.1:8765/ws"): UseWebSock
               if (data.error) {
                 pending.reject(data.error);
               } else {
+                if (
+                  data.result &&
+                  typeof data.result === "object" &&
+                  typeof data.result.active_mode === "string" &&
+                  (data.result.active_mode === "NORMAL" ||
+                    data.result.active_mode === "DEEP_WORK" ||
+                    data.result.active_mode === "STUDY")
+                ) {
+                  setFocusMode(data.result.active_mode);
+                  setDaemonFocusMode(data.result.active_mode);
+                }
                 pending.resolve({ result: data.result, rttMs });
               }
             }
@@ -243,6 +256,17 @@ export const useWebSocket = (url: string = "ws://127.0.0.1:8765/ws"): UseWebSock
           // Gestione notifica push (senza campo id, contiene method)
           else if (data && data.method) {
             const notif = data as JsonRpcNotification;
+            if (
+              notif.method === "event.system.focusChanged" &&
+              notif.params &&
+              typeof (notif.params as { active_mode?: unknown }).active_mode === "string"
+            ) {
+              const mode = (notif.params as { active_mode: FocusMode }).active_mode;
+              if (mode === "NORMAL" || mode === "DEEP_WORK" || mode === "STUDY") {
+                setFocusMode(mode);
+                setDaemonFocusMode(mode);
+              }
+            }
             const handlers = subscribersRef.current.get(notif.method);
             if (handlers) {
               handlers.forEach((fn) => {

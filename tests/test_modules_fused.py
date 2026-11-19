@@ -176,20 +176,20 @@ async def test_full_fused_ipc_interaction():
             assert voice_resp.get("id") == 3
             assert voice_resp["result"]["listening"] is True
 
-            # 4. media.controlPlayback via IPC
+            # 4. system.getFocusStatus via IPC (Single Source of Truth Focus)
             await ws.send(
                 json.dumps({
                     "jsonrpc": "2.0",
                     "id": 4,
-                    "method": "media.controlPlayback",
-                    "params": {"action": "play"},
+                    "method": "system.getFocusStatus",
+                    "params": {},
                 })
             )
-            media_resp = json.loads(await ws.recv())
-            if "method" in media_resp:
-                media_resp = json.loads(await ws.recv())
-            assert media_resp.get("id") == 4
-            assert media_resp["result"]["is_playing"] is True
+            focus_resp = json.loads(await ws.recv())
+            if "method" in focus_resp:
+                focus_resp = json.loads(await ws.recv())
+            assert focus_resp.get("id") == 4
+            assert "active_mode" in focus_resp["result"]
 
             # 5. memory.scan via IPC
             await ws.send(

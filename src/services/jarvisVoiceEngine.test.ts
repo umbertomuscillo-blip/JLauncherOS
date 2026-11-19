@@ -1,9 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as tauriBridge from './tauriBridge';
-import { isJarvisSilenced, speakJarvis, refreshFocusState } from './jarvisVoiceEngine';
+import {
+  isJarvisSilenced,
+  speakJarvis,
+  refreshFocusState,
+  setDaemonFocusMode,
+  getDaemonFocusMode,
+} from './jarvisVoiceEngine';
 
 describe('jarvisVoiceEngine & Full Immersion Audio Focus', () => {
   it('suppresses speech synthesis when macOS Full Immersion (DND) is active', async () => {
+    setDaemonFocusMode('NORMAL');
     // Mock getFocusStatus per simulare modalità Non Disturbare / Sonno
     vi.spyOn(tauriBridge, 'getFocusStatus').mockResolvedValue({
       is_dnd_active: true,
@@ -20,7 +27,27 @@ describe('jarvisVoiceEngine & Full Immersion Audio Focus', () => {
     expect(result.reason).toBe('FULL_IMMERSION_ACTIVE');
   });
 
+  it('suppresses speech synthesis when daemon FocusManager is in STUDY or DEEP_WORK', async () => {
+    vi.spyOn(tauriBridge, 'getFocusStatus').mockResolvedValue({
+      is_dnd_active: false,
+      mode_name: 'Normale',
+      is_silenced: false,
+    });
+
+    setDaemonFocusMode('STUDY');
+    expect(getDaemonFocusMode()).toBe('STUDY');
+    expect(isJarvisSilenced()).toBe(true);
+
+    const result = await speakJarvis('Notifica non urgente');
+    expect(result.spoken).toBe(false);
+    expect(result.reason).toBe('DAEMON_FOCUS_ACTIVE');
+
+    setDaemonFocusMode('NORMAL');
+    expect(isJarvisSilenced()).toBe(false);
+  });
+
   it('allows speech preparation when macOS focus is normal', async () => {
+    setDaemonFocusMode('NORMAL');
     // Mock getFocusStatus per simulare modalità normale
     vi.spyOn(tauriBridge, 'getFocusStatus').mockResolvedValue({
       is_dnd_active: false,

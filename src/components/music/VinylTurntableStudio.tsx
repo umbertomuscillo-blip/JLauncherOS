@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useIPCBridge } from "@/context/IPCBridgeContext";
 import { useVisibilityPause } from "@/context/VisibilityPauseContext";
 import {
   getMediaStatus,
   mediaPlayPause,
   mediaNextTrack,
   mediaPreviousTrack,
+  mediaSeek,
 } from "@/services/tauriBridge";
 import type { MediaTrackState } from "../../types/ipc_schema";
 import {
@@ -35,7 +35,6 @@ export interface VinylTurntableStudioProps {
 }
 
 export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onClose }) => {
-  const { call, subscribe } = useIPCBridge();
   const { isAnimationPaused } = useVisibilityPause();
 
   const [track, setTrack] = useState<MediaTrackState>({
@@ -112,25 +111,6 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
       window.clearInterval(interval);
     };
   }, [isAnimationPaused]);
-
-  // Caricamento Dati Iniziali e Sottoscrizione WebSocket Daemon
-  useEffect(() => {
-    const fetchState = async () => {
-      try {
-        const state = await call<MediaTrackState>("media.getPlaybackState");
-        if (state?.result) setTrack(state.result);
-      } catch (e) {
-        console.warn("Fetch playback state fallito:", e);
-      }
-    };
-    fetchState();
-
-    const unsub = subscribe("event.media.trackChanged", (updated: MediaTrackState) => {
-      setTrack((prev) => ({ ...prev, ...updated }));
-    });
-
-    return () => unsub();
-  }, [call, subscribe]);
 
   // Animazione Rotazione Vinile a 60 FPS con Delta-Time Fisico (useRef per eliminare re-render parassiti)
   useEffect(() => {
@@ -265,39 +245,50 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
     try {
       await mediaPlayPause();
       setTrack((prev) => ({ ...prev, is_playing: !prev.is_playing }));
-    } catch {
-      try {
-        const res = await call<MediaTrackState>("media.controlPlayback", { action: "play_pause" });
-        if (res?.result) setTrack((prev) => ({ ...prev, ...res.result }));
-      } catch (e) {
-        console.error("Errore play/pause:", e);
-      }
+    } catch (e) {
+      console.error("[VinylTurntableStudio] Errore mediaPlayPause nativo:", e);
     }
   };
 
   const handleNext = async () => {
     try {
       await mediaNextTrack();
-    } catch {
-      try {
-        const res = await call<MediaTrackState>("media.controlPlayback", { action: "next" });
-        if (res?.result) setTrack((prev) => ({ ...prev, ...res.result }));
-      } catch (e) {
-        console.error("Errore next:", e);
+      const updated = await getMediaStatus();
+      if (updated) {
+        setTrack((prev) => ({
+          ...prev,
+          title: updated.title || prev.title,
+          artist: updated.artist || prev.artist,
+          album: updated.album || prev.album,
+          duration_seconds: updated.durationSecs || prev.duration_seconds,
+          position_seconds: updated.positionSecs || 0,
+          is_playing: updated.state === "playing",
+          album_art_url: updated.artworkUrl || prev.album_art_url,
+        }));
       }
+    } catch (e) {
+      console.error("[VinylTurntableStudio] Errore mediaNextTrack nativo:", e);
     }
   };
 
   const handlePrevious = async () => {
     try {
       await mediaPreviousTrack();
-    } catch {
-      try {
-        const res = await call<MediaTrackState>("media.controlPlayback", { action: "previous" });
-        if (res?.result) setTrack((prev) => ({ ...prev, ...res.result }));
-      } catch (e) {
-        console.error("Errore prev:", e);
+      const updated = await getMediaStatus();
+      if (updated) {
+        setTrack((prev) => ({
+          ...prev,
+          title: updated.title || prev.title,
+          artist: updated.artist || prev.artist,
+          album: updated.album || prev.album,
+          duration_seconds: updated.durationSecs || prev.duration_seconds,
+          position_seconds: updated.positionSecs || 0,
+          is_playing: updated.state === "playing",
+          album_art_url: updated.artworkUrl || prev.album_art_url,
+        }));
       }
+    } catch (e) {
+      console.error("[VinylTurntableStudio] Errore mediaPreviousTrack nativo:", e);
     }
   };
 
@@ -895,7 +886,11 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
               onChange={async (e) => {
                 const newPos = parseInt(e.target.value, 10);
                 setTrack((p) => ({ ...p, position_seconds: newPos }));
-                await call("media.seek", { position_seconds: newPos });
+                if (localAudioUrl && audioElRef.current) {
+                  audioElRef.current.currentTime = newPos;
+                } else {
+                  await mediaSeek(newPos);
+                }
               }}
               style={{ flex: 1, accentColor: "#bf5af2", cursor: "pointer" }}
             />

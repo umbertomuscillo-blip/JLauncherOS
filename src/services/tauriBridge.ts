@@ -393,6 +393,17 @@ export async function mediaPreviousTrack(): Promise<boolean> {
   return safeInvoke<boolean>('media_previous_track');
 }
 
+/**
+ * Esegue il seek alla posizione specificata (in secondi) sul player attivo macOS.
+ */
+export async function mediaSeek(positionSecs: number): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    console.info('[tauriBridge] (Mock) mediaSeek', positionSecs);
+    return true;
+  }
+  return safeInvoke<boolean>('media_seek', { positionSecs: Math.max(0, positionSecs) });
+}
+
 // ───────────────── Hardware & System Monitor (Step 5B) ─────────────────
 
 let mockCpu = 18;

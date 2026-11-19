@@ -286,3 +286,29 @@ pub fn media_previous_track() -> Result<bool, String> {
 
     Ok(false)
 }
+
+/// Esegue il seek temporale (in secondi) sulla traccia in riproduzione su Spotify o Apple Music.
+#[tauri::command]
+pub fn media_seek(position_secs: f64) -> Result<bool, String> {
+    let clamped = if position_secs.is_finite() {
+        position_secs.max(0.0)
+    } else {
+        0.0
+    };
+
+    if is_process_running("Spotify") {
+        let script = format!("tell application \"Spotify\" to set player position to {clamped:.3}");
+        if run_applescript(&script).is_ok() {
+            return Ok(true);
+        }
+    }
+
+    if is_process_running("Music") {
+        let script = format!("tell application \"Music\" to set player position to {clamped:.3}");
+        if run_applescript(&script).is_ok() {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}

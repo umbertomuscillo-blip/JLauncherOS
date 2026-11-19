@@ -32,9 +32,13 @@ import {
   type WidgetConfig,
   type WorkflowItem,
 } from '~types';
+import { emit, listen } from '@tauri-apps/api/event';
 import { autoPlace, buildOccupancy, firstFreeCell, moveOrSwap, normalizePages, reconcile, type CellTarget } from '@/lib/gridLayout';
-import { defaultPersisted, loadLayout, saveLayout } from '@/lib/layoutStorage';
-import { getNotchMetrics } from '@/services/tauriBridge';
+import { STORAGE_KEY, defaultPersisted, loadLayout, saveLayout } from '@/lib/layoutStorage';
+import { getNotchMetrics, getWindowLabel, isTauriRuntime } from '@/services/tauriBridge';
+import { UIModalProvider, type UIModalStateSlice } from '@/context/UIModalContext';
+
+export const PERSISTED_STATE_CHANGED_EVENT = 'state://persisted-changed' as const;
 
 export interface LauncherState {
   activeSpaceId: string;
@@ -66,6 +70,7 @@ export interface LauncherState {
   isIdeaVaultModalOpen: boolean;
   isHelpMemoriaModalOpen: boolean;
   isWorkflowModalOpen: boolean;
+  isPrompterrrModalOpen: boolean;
   editingWorkflowId: string | null;
   uninstallingAppId: string | null;
   notchMetrics: NotchMetrics;
@@ -99,6 +104,7 @@ export type LauncherAction =
   | { type: 'SET_SPACE_MODAL_OPEN'; open: boolean }
   | { type: 'SET_IDEA_VAULT_MODAL_OPEN'; open: boolean }
   | { type: 'SET_HELP_MEMORIA_MODAL_OPEN'; open: boolean }
+  | { type: 'SET_PROMPTERRR_MODAL_OPEN'; open: boolean }
   | { type: 'OPEN_WORKFLOW_BUILDER'; workflowId?: string }
   | { type: 'CLOSE_WORKFLOW_BUILDER' }
   | { type: 'SAVE_WORKFLOW'; workflow: WorkflowItem; targetPlacement?: CellTarget }
@@ -372,6 +378,7 @@ const initialState: LauncherState = {
   isIdeaVaultModalOpen: false,
   isHelpMemoriaModalOpen: false,
   isWorkflowModalOpen: false,
+  isPrompterrrModalOpen: false,
   editingWorkflowId: null,
   uninstallingAppId: null,
   notchMetrics: DEFAULT_NOTCH_METRICS,
@@ -613,6 +620,9 @@ function launcherReducer(state: LauncherState, action: LauncherAction): Launcher
 
     case 'SET_HELP_MEMORIA_MODAL_OPEN':
       return { ...state, isHelpMemoriaModalOpen: action.open };
+
+    case 'SET_PROMPTERRR_MODAL_OPEN':
+      return { ...state, isPrompterrrModalOpen: action.open };
 
     case 'OPEN_WORKFLOW_BUILDER':
       return {
@@ -1266,6 +1276,7 @@ const LauncherDispatchContext = createContext<Dispatch<LauncherAction> | null>(n
 export const LauncherStateProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [state, dispatch] = useReducer(launcherReducer, initialState);
   const hydratedRef = useRef(false);
+  const suppressNextPersistRef = useRef(false);
 
   // 1. Hydrate on initial mount
   useEffect(() => {
@@ -1273,16 +1284,64 @@ export const LauncherStateProvider: FC<{ children: ReactNode }> = ({ children })
     hydratedRef.current = true;
     const res = loadLayout();
     if (res.status === 'ok' && res.data) {
+      suppressNextPersistRef.current = true;
       dispatch({ type: 'HYDRATE', data: res.data });
     } else if (res.status === 'corrupt') {
       console.warn('[LauncherState] Layout corrotto, fallback ai default');
+      suppressNextPersistRef.current = true;
       dispatch({ type: 'HYDRATE', data: defaultPersisted() });
     }
   }, []);
 
-  // 2. Persist with debounce
+  // 1b. Sincronizzazione Dual-Window (launcher <-> notch) via Tauri Event + StorageEvent fallback
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    const myLabel = getWindowLabel() ?? 'web';
+
+    const applyRemoteLayout = () => {
+      const res = loadLayout();
+      if (res.status === 'ok' && res.data) {
+        suppressNextPersistRef.current = true;
+        dispatch({ type: 'HYDRATE', data: res.data });
+      }
+    };
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY) {
+        applyRemoteLayout();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+
+    if (isTauriRuntime()) {
+      listen<{ source?: string }>(PERSISTED_STATE_CHANGED_EVENT, (evt) => {
+        if (evt.payload?.source && evt.payload.source === myLabel) return;
+        applyRemoteLayout();
+      })
+        .then((fn) => {
+          if (cancelled) fn();
+          else unlisten = fn;
+        })
+        .catch((err) => {
+          console.warn('[LauncherState] listen sync dual-window fallito:', err);
+        });
+    }
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('storage', onStorage);
+      unlisten?.();
+    };
+  }, []);
+
+  // 2. Persist with debounce + emit cross-window sync
   useEffect(() => {
     if (!hydratedRef.current) return;
+    if (suppressNextPersistRef.current) {
+      suppressNextPersistRef.current = false;
+      return;
+    }
     const timer = setTimeout(() => {
       // Aggiorna lo snapshot dello spazio attivo prima di persistere
       const updatedSpaces = state.spaces.map((sp) => {
@@ -1315,6 +1374,11 @@ export const LauncherStateProvider: FC<{ children: ReactNode }> = ({ children })
       const res = saveLayout(payload);
       if (!res.ok && res.error) {
         console.error('[LauncherState] Errore salvataggio:', res.error);
+      } else if (res.ok && isTauriRuntime()) {
+        const source = getWindowLabel() ?? 'unknown';
+        void emit(PERSISTED_STATE_CHANGED_EVENT, { source, timestamp: Date.now() }).catch((err) => {
+          console.warn('[LauncherState] emit sync dual-window fallito:', err);
+        });
       }
     }, 250);
 
@@ -1394,10 +1458,47 @@ export const LauncherStateProvider: FC<{ children: ReactNode }> = ({ children })
     };
   }, []);
 
+  const uiSlice = useMemo<UIModalStateSlice>(
+    () => ({
+      searchQuery: state.searchQuery,
+      editMode: state.editMode,
+      viewIndex: state.viewIndex,
+      openFolderId: state.openFolderId,
+      isBatchCreatorOpen: state.isBatchCreatorOpen,
+      isThemeModalOpen: state.isThemeModalOpen,
+      customizingAppId: state.customizingAppId,
+      isSpaceModalOpen: state.isSpaceModalOpen,
+      isIdeaVaultModalOpen: state.isIdeaVaultModalOpen,
+      isHelpMemoriaModalOpen: state.isHelpMemoriaModalOpen,
+      isWorkflowModalOpen: state.isWorkflowModalOpen,
+      isPrompterrrModalOpen: state.isPrompterrrModalOpen,
+      editingWorkflowId: state.editingWorkflowId,
+      uninstallingAppId: state.uninstallingAppId,
+    }),
+    [
+      state.searchQuery,
+      state.editMode,
+      state.viewIndex,
+      state.openFolderId,
+      state.isBatchCreatorOpen,
+      state.isThemeModalOpen,
+      state.customizingAppId,
+      state.isSpaceModalOpen,
+      state.isIdeaVaultModalOpen,
+      state.isHelpMemoriaModalOpen,
+      state.isWorkflowModalOpen,
+      state.isPrompterrrModalOpen,
+      state.editingWorkflowId,
+      state.uninstallingAppId,
+    ],
+  );
+
   return (
     <LauncherStateContext.Provider value={state}>
       <LauncherDispatchContext.Provider value={dispatch}>
-        {children}
+        <UIModalProvider uiState={uiSlice} theme={state.theme}>
+          {children}
+        </UIModalProvider>
       </LauncherDispatchContext.Provider>
     </LauncherStateContext.Provider>
   );

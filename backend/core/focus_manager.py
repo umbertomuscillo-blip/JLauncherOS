@@ -62,6 +62,14 @@ class FocusManager:
         """Ritorna True se la modalità corrente richiede silenzio assoluto."""
         return self.active_mode in ("DEEP_WORK", "STUDY")
 
+    def get_status(self) -> dict:
+        """Ritorna lo snapshot completo dello stato Focus corrente."""
+        return {
+            "active_mode": self.active_mode,
+            "is_silenced": self.is_silenced(),
+            "expires_at": self.expires_at.isoformat() if self.expires_at else "",
+        }
+
     def register_listener(self, callback: Callable[[FocusModeType, FocusModeType], None]) -> None:
         """Registra un callback invocato ad ogni cambio di stato."""
         self._listeners.append(callback)

@@ -1,56 +1,29 @@
-"""Test suite per le nuove funzionalità LaunchMe in JLauncherOS:
-Clipboard Manager, Media Controller, Drop Shelf & AirDrop, Weather Service,
-Spaces/Workflows e System App Scanner.
+"""Test suite per le funzionalità LaunchMe nel backend Python (Pocket Shelf e Spaces/Workflows)
+e per il router JSON-RPC modulare di JLauncherOS (Single Source of Truth Rust vs Python).
 """
 
 import pytest
 
+from core.focus_manager import focus_manager
 from core.router import IPCRouter
-from modules.clipboard import clipboard_manager
-from modules.media import media_controller
 from modules.shelf import shelf_manager
 from modules.spaces import spaces_manager
-from modules.system_apps import app_scanner
-from modules.weather import weather_service
 
 
 @pytest.mark.asyncio
-async def test_clipboard_manager_history_and_copy():
-    """Verifica che la cronologia appunti filtri e memorizzi correttamente."""
-    history = await clipboard_manager.get_history_async(filter_type="all")
-    assert isinstance(history, list)
-    assert len(history) > 0
+async def test_focus_manager_get_status_and_silence():
+    """Verifica focus_manager.get_status e coerenza is_silenced."""
+    res = focus_manager.set_mode("STUDY", duration_minutes=45)
+    assert res["active_mode"] == "STUDY"
+    status = focus_manager.get_status()
+    assert status["active_mode"] == "STUDY"
+    assert status["is_silenced"] is True
+    assert status["expires_at"] != ""
 
-    # Verifica filtro colori
-    colors = await clipboard_manager.get_history_async(filter_type="color")
-    assert all(c["content_type"] == "color" for c in colors)
-
-    # Verifica copia di un elemento
-    if colors:
-        success = await clipboard_manager.copy_item_async(colors[0]["item_id"])
-        assert success is True
-
-
-@pytest.mark.asyncio
-async def test_media_controller_playback_and_seek():
-    """Verifica che il media controller aggiorni stato e traccia."""
-    # Force simulated player mode for unit test determinism
-    media_controller._current_track["player_app"] = "Vinyl Studio"
-    media_controller._current_track["is_playing"] = False
-
-    state = await media_controller.get_playback_state_async()
-    assert "title" in state
-    assert "artist" in state
-    assert "is_playing" in state
-    initial_playing = state["is_playing"]
-
-    # Toggle play/pause
-    toggled = await media_controller.control_playback_async("play_pause")
-    assert toggled["is_playing"] != initial_playing
-
-    # Seek
-    seeked = await media_controller.seek_async(120)
-    assert seeked["position_seconds"] == 120
+    focus_manager.set_mode("NORMAL")
+    normal_status = focus_manager.get_status()
+    assert normal_status["active_mode"] == "NORMAL"
+    assert normal_status["is_silenced"] is False
 
 
 @pytest.mark.asyncio
@@ -74,75 +47,56 @@ async def test_shelf_and_airdrop():
 
 
 @pytest.mark.asyncio
-async def test_weather_service():
-    """Verifica il servizio meteo con previsione oraria e settimanale."""
-    weather = await weather_service.get_weather_async(city="Cupertino")
-    assert weather["city"] == "Cupertino"
-    assert "temperature" in weather
-    assert "condition" in weather
-    assert len(weather["hourly"]) > 0
-    assert len(weather["daily"]) > 0
-
-
-@pytest.mark.asyncio
 async def test_spaces_and_workflows():
     """Verifica la commutazione degli Spaces e l'import/export .launchmespaces."""
     all_spaces = spaces_manager.get_all_spaces()
     assert len(all_spaces["spaces"]) >= 4
 
-    # Switch space
     switched = spaces_manager.switch_space("space_design")
     assert switched is not None
     assert switched["id"] == "space_design"
 
-    # Export space
     exported = spaces_manager.export_space("space_design")
     assert exported["format"] == "launchmespaces"
     assert exported["space"]["name"] == "Design & 3D Studio"
 
-    # Batch launch workflow simulation
     launch_res = await spaces_manager.batch_launch_workflow_async("space_design")
     assert launch_res["success"] is True
 
 
 @pytest.mark.asyncio
-async def test_app_scanner_and_uninstall_preview():
-    """Verifica la scansione delle app e l'anteprima disinstallazione pulita."""
-    apps = await app_scanner.get_applications_async()
-    assert isinstance(apps, list)
-    assert len(apps) > 0
-    assert any(a["category"] in ("Dev", "Design", "Productivity", "Media", "Utilities", "System") for a in apps)
-
-    # Anteprima disinstallazione
-    preview = await app_scanner.get_uninstall_preview_async("/Applications/Safari.app")
-    assert "remnants" in preview
-    assert "total_bytes" in preview
-
-
-@pytest.mark.asyncio
 async def test_router_dispatch_new_methods():
-    """Verifica l'intero ciclo di routing JSON-RPC per i nuovi comandi."""
+    """Verifica il routing modulare JSON-RPC e la registrazione dinamica di namespace."""
     router = IPCRouter(expected_auth_token="TEST_SECRET")
+    assert set(router.list_namespaces()) >= {"system", "memory", "prompterrr", "voice_shelf_spaces", "agent_social_wz"}
 
     # 1. Handshake
     hs_req = '{"jsonrpc": "2.0", "id": 1, "method": "system.handshake", "params": {"auth_token": "TEST_SECRET"}}'
     hs_resp, is_auth = await router.dispatch(hs_req, False)
     assert is_auth is True
 
-    # 2. clipboard.getHistory
-    clip_req = '{"jsonrpc": "2.0", "id": 2, "method": "clipboard.getHistory", "params": {"filter_type": "all"}}'
-    clip_resp, _ = await router.dispatch(clip_req, True)
-    assert '"count":' in clip_resp
+    # 2. shelf.getFiles
+    sh_req = '{"jsonrpc": "2.0", "id": 2, "method": "shelf.getFiles", "params": {}}'
+    sh_resp, _ = await router.dispatch(sh_req, True)
+    assert '"count":' in sh_resp
 
-    # 3. weather.getCurrent
-    w_req = '{"jsonrpc": "2.0", "id": 3, "method": "weather.getCurrent", "params": {"city": "Rome"}}'
-    w_resp, _ = await router.dispatch(w_req, True)
-    assert '"Rome"' in w_resp
+    # 3. system.getFocusStatus
+    f_req = '{"jsonrpc": "2.0", "id": 3, "method": "system.getFocusStatus", "params": {}}'
+    f_resp, _ = await router.dispatch(f_req, True)
+    assert '"active_mode":' in f_resp
 
     # 4. spaces.getSpaces
     sp_req = '{"jsonrpc": "2.0", "id": 4, "method": "spaces.getSpaces", "params": {}}'
     sp_resp, _ = await router.dispatch(sp_req, True)
     assert '"space_coding"' in sp_resp
+
+    # 5. Registrazione dinamica custom handler
+    async def custom_echo(_r, p):
+        return {"echo": p.get("msg")}
+
+    router.register_handler("custom.echo", custom_echo)
+    c_resp, _ = await router.dispatch('{"jsonrpc": "2.0", "id": 5, "method": "custom.echo", "params": {"msg": "ok"}}', True)
+    assert '"echo":"ok"' in c_resp or '"echo": "ok"' in c_resp
 
 
 @pytest.mark.asyncio

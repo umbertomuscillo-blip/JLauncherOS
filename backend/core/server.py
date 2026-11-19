@@ -91,7 +91,10 @@ class IPCWebSocketServer:
         )
 
         for client, res in zip(targets, results):
-            if isinstance(res, Exception):
+            if isinstance(res, ConnectionClosed):
+                logger.debug("Broadcast saltato per client già disconnesso %s", client)
+                self.authenticated_clients.discard(client)
+            elif isinstance(res, Exception):
                 logger.warning("Fallimento nell'invio broadcast a %s: %s", client, res)
 
     async def start(self) -> None:
@@ -115,6 +118,9 @@ class IPCWebSocketServer:
         """Arresta ordinatamente il server chiudendo tutte le connessioni attive."""
         logger.info("Arresto di IPCWebSocketServer in corso...")
         self._is_running = False
+
+        if hasattr(self.router, "shutdown_tasks"):
+            await self.router.shutdown_tasks()
 
         # Chiusura di tutti i client connessi
         all_clients = list(self.connected_clients)

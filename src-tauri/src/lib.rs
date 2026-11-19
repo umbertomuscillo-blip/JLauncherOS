@@ -144,6 +144,7 @@ pub fn run() {
             media_system_bridge::media_play_pause,
             media_system_bridge::media_next_track,
             media_system_bridge::media_previous_track,
+            media_system_bridge::media_seek,
             hardware_monitor::get_hardware_stats,
             notch_detector::get_notch_metrics,
             get_focus_status,
