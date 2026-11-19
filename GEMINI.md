@@ -1,10 +1,11 @@
 # JLauncherOS — Workspace Rules & Linee Guida di Progetto
 
 > [!IMPORTANT]
-> **Stack Architetturale:**
+> **Stack Architetturale Consolidato (Ecosistema a 2 App):**
 > - **Hardware & Windowing:** Tauri v2 (Rust) + Cocoa AppKit Dual-Window (`launcher` trasparente + `notch` overlay).
-> - **Frontend:** React 18, TypeScript, Tailwind CSS v4, Lucide React, Framer Motion (Target: 60 FPS fluido).
-> - **Backend Locale:** Python 3.12 `asyncio` Daemon (`backend/main.py`), WebSocket su `127.0.0.1:8765`, Virtualenv in `backend/venv/`.
+> - **Frontend (`JLauncherOS`):** React 18, TypeScript, Tailwind CSS v4, Lucide React, Framer Motion, Three.js / R3F v8 (lazy-loaded `VinylStage3D`) + Apple Design iOS 27 Spatial Liquid Glass.
+> - **Backend Locale (`JLauncherOS`):** Python 3.14 `asyncio` Daemon (`backend/main.py`), WebSocket su `127.0.0.1:8765`, Virtualenv in `backend/venv/`, SQLite WAL + FTS5 BM25 (`memory_engine.py`), Prompterrr AST (`Option+P`), Bojia BLE `0x69 0x96` + FFT 30–140 Hz (`modules/iot/`).
+> - **Studio Accademico (`UniHubITPS`):** App desktop web standalone in `/Users/umbertomuscillo/Developer/UniHubITPS` (`bin/launch_unihub.sh`) connessa a `~/University_ITPS/unihub_state.json` e al ponte Focus `ws://127.0.0.1:8765`.
 
 ---
 
@@ -50,7 +51,8 @@
 
 ---
 
-## 5. Contesto Consolidato `Help Memoria` & Carriera Universitaria ITPS (`v2.4`)
-- **Fonte di verità consolidata:** `@docs/sources/JARVIS_v2.4_HELP_MEMORIA_AND_ACADEMIC_HUB_CONSOLIDATION.md` e `@backend/modules/help_memoria/system_academic_hub.py`.
-- **Storage & Thermal Rules:** Il disco APFS (`245.1 GB`) mantiene `~78 GB` liberi grazie al purge di `com.spotify.client`, `.npm/_cacache` e `DerivedData`. Il surriscaldamento CPU è monitorato contro il loop Chromium di `Spotify Helper (Renderer)`.
-- **Hub Universitario ITPS (Canale L-Z):** La ex cartella `~/Downloads/Help Memoria` è stata interamente migrata e rimossa; l'unico archivio consolidato è `~/University_ITPS` (1° anno: 21/60 CFU superati con media 28.8, Colizzi Lun/Ven ore 14:00, Discreta L-Z, Linguaggi M-Z, Analisi Vaira; 2° anno: Prog II Java Esonero 1 superato con 11/16 e 2° Esonero il 15/01/2027 con `8. Ereditarietà.pdf`, Reti Gruppo G34 `RetiCalc-2627-ITPSUniba-G34` con codice C `client-TCP_G34`/`serverTCP_G34` pronto per la scadenza TCP 02/12/2026, Basi di Dati SQL01_2026 e Statistica Crismale con 32 PDF + 80 tracce).
+## 5. Contesto Consolidato `Help Memoria`, Carriera Universitaria ITPS & Ecosistema Unificato (Fasi 0–5)
+- **Fonte di verità consolidata:** `@docs/sources/JARVIS_v2.4_HELP_MEMORIA_AND_ACADEMIC_HUB_CONSOLIDATION.md`, `@backend/modules/help_memoria/system_academic_hub.py`, `@backend/connectors/esse3_client.py` e `/Users/umbertomuscillo/Developer/UniHubITPS`.
+- **Moduli Satellite Fusione Completata:** I vecchi repository satellite (`VisualSpotify`, `AgentZeroFriction`, `jarvis-core`, `progetto gestione led camera`) sono stati interamente unificati in `JLauncherOS` (3D GLSL + LRCLIB Karaoke, Prompterrr AST `Option+P`, Memory WAL FTS5 + Connettori, Bojia BLE `0x69 0x96` + FFT, `AmbientNotchAgent`) e ritirati dal disco.
+- **Storage & Thermal Rules:** Il disco APFS (`245.1 GB`) mantiene spazio sano grazie al purge di `com.spotify.client`, `.npm/_cacache`, `DerivedData` e `rust_cargo_target`. Il surriscaldamento CPU è monitorato contro il loop Chromium di `Spotify Helper (Renderer)`.
+- **Hub Universitario ITPS (Canale L-Z):** La ex cartella `~/Downloads/Help Memoria` è stata interamente migrata e rimossa; l'unico archivio consolidato è `~/University_ITPS` con stato persistente `~/University_ITPS/unihub_state.json` (1° anno: 21/60 CFU superati con media 28.8, Colizzi Lun/Ven ore 14:00, Discreta L-Z, Linguaggi M-Z, Analisi Vaira 15 teoremi; 2° anno: Prog II Java Esonero 1 superato con 11/16 e 2° Esonero il 15/01/2027 con `8. Ereditarietà.pdf`, Reti Gruppo G34 `RetiCalc-2627-ITPSUniba-G34` pronto per la scadenza TCP 02/12/2026, Basi di Dati SQL01_2026 e Statistica Crismale con 32 PDF + 80 tracce).

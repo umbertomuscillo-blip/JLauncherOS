@@ -241,3 +241,26 @@ Distillare e trasferire in `JLauncherOS` l'intero patrimonio conoscitivo delle 2
 2. **Espansione Cleaner APFS:** Aggiunti i target `spotify_cache` (`~/Library/Caches/com.spotify.client`) e `npm_cache` (`~/.npm/_cacache`) responsabili di oltre 30 GB di bloat.
 3. **Academic Hub ITPS (`AcademicHubManager`):** Stato completo 1° e 2° anno Canale L-Z (21/60 CFU 1° anno media 28.8, Esonero 1 Java 11/16 e target Esonero 2 il 15/01/2027, Gruppo G34 Reti `RetiCalc-2627-ITPSUniba-G34` scadenza 02/12/2026, Colizzi Lun/Ven ore 14:00, Analisi Vaira) e accesso 1-click ai Kit Esame e alle cartelle `~/University_ITPS`.
 4. **Cablaggio UI Completo:** Modale a 3 Tab `DiskDashboard.tsx` montato in `AppLauncher.tsx` e accessibile da `LauncherTopBar.tsx` (`Impostazioni ⚙️ -> Help Memoria & Hub ITPS`).
+
+---
+
+## 8. Unificazione Ecosistema Fasi 0–5: Architecture 2-App (`JLauncherOS` + `UniHubITPS`) (Completata)
+
+### Obiettivo Primario
+Unificare i rami e i repository satellite frammentati (`VisualSpotify`, `AgentZeroFriction`, `jarvis-core`, `progetto gestione led camera`) in un ecosistema coerente a due applicazioni — **JLauncherOS** (macOS Native Shell + Ambient Engine) e **UniHubITPS** (Desktop Academic Cockpit) — con stile **Apple Design iOS 27 Spatial Liquid Glass**, Single Source of Truth Rust/Python e ritiro dei repository legacy ridondanti.
+
+### File `@` Coinvolti (Sintesi Unificazione)
+- `@backend/modules/iot/{bojia_protocol.py,led_controller.py,audio_sync.py}` (Bojia BLE `0x69 0x96`, `response=False`, clamp 40ms, FFT 30–140 Hz)
+- `@backend/core/{memory_engine.py,focus_manager.py,audio_listener.py,agent_org.py,router.py}` (`SQLite WAL + FTS5 BM25`, Focus->LED sync, 6° agente `AmbientNotchAgent`, router modulare `@backend/core/handlers/`)
+- `@backend/connectors/{apple_calendar.py,esse3_client.py}` (`Apple Calendar` async + `.ics`, `Esse3Client` allineato 21/60 CFU 28.8/30)
+- `@backend/modules/prompterrr/{ecosystem_router.py,context_mapper.py,git_manager.py,prompt_templates.py,pipeline.py}` (`Option+P`, AST Python/TS, catalogo ecosistemico)
+- `@src/styles/launchme.css`, `@src/lib/appleSprings.ts`, `@index.html` (`#ios27-liquid-refraction` SVG + `.ios27-*` 4-layer optical glass)
+- `@src/components/music/{VinylShader.ts,VinylStage3D.tsx,lrclib.ts,SyncedLyrics.tsx,useDominantColors.ts,VinylTurntableStudio.tsx}` (Three.js/R3F v8 lazy-loaded, 4 GLSL shaders, `InstancedMesh` particles, LRCLIB Karaoke, LED Sync)
+- `@/Users/umbertomuscillo/Developer/UniHubITPS/` (React 18 + KaTeX locale + Vite API `~/University_ITPS/unihub_state.json` + `.ics` + Ponte Focus `:8765`)
+
+### Deliverables Verificati
+1. **Fase 0–1:** Eliminati 7 file orfani e 4 moduli Python duplicati; Rust Source of Truth per App/Media (`media_seek` nativo); `FocusManager` <-> `jarvisVoiceEngine` sync; `UIModalContext` & Dual-Window storage sync.
+2. **Fase 2:** Sistema ottico **Apple Design iOS 27** senza opacità piatte o emoji chrome su `DiskDashboard.tsx`, `PromptPipelineView.tsx`, `DynamicNotchOverlay.tsx` e `LaunchMeDock.tsx`.
+3. **Fase 3:** Bojia BLE + FFT reattivo con `Queue(maxsize=4)`, pillole `LED` e `Bass Pulse` nel Notch, SQLite FTS5 `bm25`, `AmbientNotchAgent`, teardown `< 2.2s`.
+4. **Fase 4:** Prompterrr AST reale montato in `AppLauncher.tsx` (`Option+P`) + bottone `LauncherTopBar.tsx`; `VinylStage3D` in chunk Vite separato con 4 GLSL skins, `disposeObject3D` GPU cleanup, karaoke `LRCLIB` (`Off/Split/Center/Zen`) e Stage Mode.
+5. **Fase 5:** `UniHubITPS` standalone con Hub KaTeX Analisi Vaira (15 teoremi + 4 esercizi), 8 materie, Calendario `.ics`, `bin/launch_unihub.sh` e rimozione definitiva dei 4 repository satellite obsoleti.
