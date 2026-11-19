@@ -293,11 +293,35 @@ export const DynamicNotchOverlay: React.FC = () => {
     );
     const offTr = subscribe('event.voice.transcript', (p: { text?: string }) => setTranscript(p.text ?? ''));
     const offBarge = subscribe('event.voice.bargeIn', () => stopJarvisSpeech('vad_mic'));
+    const offDiskAlarm = subscribe(
+      'event.memory.diskAlarm',
+      (p: { message?: string; recommendation?: string; available_human?: string }) => {
+        const msgText =
+          p.message ||
+          p.recommendation ||
+          (p.available_human
+            ? `Spazio disco basso (${p.available_human})`
+            : 'Allarme spazio disco APFS');
+        setActiveAlert(msgText);
+        if (alertTimerRef.current !== null) {
+          window.clearTimeout(alertTimerRef.current);
+        }
+        alertTimerRef.current = window.setTimeout(() => {
+          setActiveAlert(null);
+          alertTimerRef.current = null;
+        }, 4500);
+      },
+    );
     return () => {
       offRun();
       offDone();
       offTr();
       offBarge();
+      offDiskAlarm();
+      if (alertTimerRef.current !== null) {
+        window.clearTimeout(alertTimerRef.current);
+        alertTimerRef.current = null;
+      }
     };
   }, [subscribe]);
 

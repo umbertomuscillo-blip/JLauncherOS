@@ -291,6 +291,7 @@ export const DiskDashboard: React.FC<{ onClose?: () => void }> = ({ onClose }) =
                   { id: "npm_cache", label: "Cache NPM (~/.npm/_cacache)" },
                   { id: "logs", label: "System Logs (~/Library/Logs)" },
                   { id: "trash", label: "Cestino (~/.Trash)" },
+                  { id: "rust_cargo_target", label: "Rust/Tauri Build Target (src-tauri/target)" },
                 ].map((cat) => (
                   <label
                     key={cat.id}

@@ -24,6 +24,7 @@ class CacheCleaner:
             "npm_cache": self.home / ".npm" / "_cacache",
             "logs": self.home / "Library" / "Logs",
             "trash": self.home / ".Trash",
+            "rust_cargo_target": self.home / "Downloads" / "JLauncherOS" / "src-tauri" / "target",
         }
 
     def _sync_clean_category(self, category: str, path: Path, dry_run: bool = False) -> Dict[str, Any]:

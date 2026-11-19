@@ -25,6 +25,7 @@ class DiskScanner:
             "logs": self.home / "Library" / "Logs",
             "xcode_derived_data": self.home / "Library" / "Developer" / "Xcode" / "DerivedData",
             "trash": self.home / ".Trash",
+            "rust_cargo_target": self.home / "Downloads" / "JLauncherOS" / "src-tauri" / "target",
         }
         self.active_scans: Dict[str, Dict[str, Any]] = {}
 

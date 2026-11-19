@@ -46,7 +46,10 @@
       "csp": null,
       "assetProtocol": {
         "enable": true,
-        "scope": ["$CACHE/com.jarvis.jlauncheros/icons/**"]
+        "scope": [
+          "$CACHE/com.jarvis.jlauncheros/icons/**",
+          "$APPDATA/com.jarvis.jlauncheros/**"
+        ]
       }
     }
   },
@@ -54,7 +57,11 @@
     "active": true,
     "targets": "dmg",
     "resources": [
-      "../backend/**/*"
+      "../backend/main.py",
+      "../backend/requirements.txt",
+      "../backend/config/**/*",
+      "../backend/core/**/*",
+      "../backend/modules/**/*"
     ],
     "icon": [
       "icons/32x32.png",

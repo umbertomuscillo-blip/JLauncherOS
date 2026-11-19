@@ -283,3 +283,10 @@ async def test_disk_scanner_directory_async():
     assert len(progress_captured) == 1
     assert progress_captured[0][1]["percentage"] == 100
 
+
+def test_rust_cargo_target_registered():
+    """Verifica che rust_cargo_target sia esposto sia in DiskScanner sia in CacheCleaner."""
+    expected = disk_scanner.home / "Downloads" / "JLauncherOS" / "src-tauri" / "target"
+    assert disk_scanner.known_targets.get("rust_cargo_target") == expected
+    assert cleaner.cleanable_paths.get("rust_cargo_target") == expected
+
