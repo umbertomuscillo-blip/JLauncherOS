@@ -13,20 +13,22 @@ from core.router import IPCRouter
 async def test_agent_org_chart_and_classification():
     """Verifica l'organigramma degli agenti e il routing zero-token."""
     chart = agent_orchestrator.get_org_chart()
-    assert len(chart) == 5
+    assert len(chart) == 6
     roles = [a["role"] for a in chart]
     assert AgentRole.SYSADMIN.value in roles
     assert AgentRole.SOCIALSCOUT.value in roles
     assert AgentRole.WZBUSINESS.value in roles
     assert AgentRole.UNISTEM.value in roles
     assert AgentRole.CODEDEV.value in roles
+    assert AgentRole.AMBIENTNOTCH.value in roles
 
     # Verifica classificazione zero-token
     assert agent_orchestrator.classify_intent_zero_token("Ho salvato questo reel su tiktok") == AgentRole.SOCIALSCOUT
     assert agent_orchestrator.classify_intent_zero_token("Invia un messaggio su whatsapp al gruppo") == AgentRole.WZBUSINESS
     assert agent_orchestrator.classify_intent_zero_token("Pulisci la cache xcode e spazio disco") == AgentRole.SYSADMIN
     assert agent_orchestrator.classify_intent_zero_token("Spiegami la derivata dell'esame di matematica") == AgentRole.UNISTEM
-    assert agent_orchestrator.classify_intent_zero_token("Fai girare il vinile a 33 giri sul notch") == AgentRole.SYSADMIN
+    assert agent_orchestrator.classify_intent_zero_token("Fai girare il vinile a 33 giri sul notch") == AgentRole.AMBIENTNOTCH
+    assert agent_orchestrator.classify_intent_zero_token("Accendi i LED della scrivania in modalità bass pulse") == AgentRole.AMBIENTNOTCH
     assert agent_orchestrator.classify_intent_zero_token("Esegui pytest e compila con cargo") == AgentRole.CODEDEV
 
 
@@ -115,7 +117,7 @@ async def test_router_agent_and_social_rpc():
     resp_str, _ = await router.dispatch(req, is_authenticated=True)
     resp = json.loads(resp_str)
     assert "result" in resp
-    assert len(resp["result"]) == 5
+    assert len(resp["result"]) == 6
 
     # 2. social.listIdeas
     req2 = json.dumps({"jsonrpc": "2.0", "id": 2, "method": "social.listIdeas"})
@@ -257,5 +259,5 @@ async def test_router_new_voice_and_collaboration_rpc():
     res_tm_str, _ = await router.dispatch(req_treemap, is_authenticated=True)
     res_tm = json.loads(res_tm_str)
     assert res_tm["result"]["status"] == "ok"
-    assert res_tm["result"]["agents_count"] == 5
+    assert res_tm["result"]["agents_count"] == 6
 

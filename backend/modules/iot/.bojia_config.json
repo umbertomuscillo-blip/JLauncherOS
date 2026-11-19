@@ -1,0 +1,8 @@
+{
+  "device_uuid": "7D0E3C2E-3922-EF14-C972-087B01A81F89",
+  "device_name": "BJ_LED_M",
+  "write_char_uuid": "0000ee02-0000-1000-8000-00805f9b34fb",
+  "char_supports_write_no_resp": true,
+  "protocol_variant": "bj_led_m",
+  "min_delay_ms": 40
+}

@@ -24,6 +24,7 @@ class AgentRole(str, Enum):
     CODEDEV = "CodeDevAgent"
     SOCIALSCOUT = "SocialScoutAgent"
     WZBUSINESS = "WZBusinessAgent"
+    AMBIENTNOTCH = "AmbientNotchAgent"
 
 
 class AgentModelTier(str, Enum):
@@ -120,6 +121,14 @@ class AgentOrchestrator:
                 max_token_budget=2500,
                 preferred_model=AgentModelTier.FLASH,
             ),
+            AgentRole.AMBIENTNOTCH: AgentSpec(
+                role=AgentRole.AMBIENTNOTCH,
+                name="Ambient & Dynamic Notch Agent",
+                description="Controllo Dynamic Notch, Vinyl Studio 3D/Karaoke, Bojia BLE LED e FFT bass sync.",
+                allowed_tools=["notch_controller", "vinyl_studio", "bojia_led_ble", "audio_reactive_fft", "focus_manager"],
+                max_token_budget=2200,
+                preferred_model=AgentModelTier.LOCAL_M4,
+            ),
         }
         self._tickets: Dict[str, TaskTicket] = {}
         self._collaboration_history: List[InterAgentMessage] = []
@@ -155,6 +164,26 @@ class AgentOrchestrator:
         if any(
             w in p_lower
             for w in [
+                "notch",
+                "isola",
+                "vinile",
+                "giradischi",
+                "timer",
+                "orologio",
+                "focus mode",
+                "led",
+                "bojia",
+                "luci",
+                "bassi",
+                "ambient",
+                "karaoke",
+                "strobo",
+            ]
+        ):
+            return AgentRole.AMBIENTNOTCH
+        if any(
+            w in p_lower
+            for w in [
                 "disco",
                 "apfs",
                 "pulizia",
@@ -169,13 +198,6 @@ class AgentOrchestrator:
                 "cpu",
                 "spotify",
                 "memoria",
-                "notch",
-                "isola",
-                "vinile",
-                "giradischi",
-                "timer",
-                "orologio",
-                "focus mode",
             ]
         ):
             return AgentRole.SYSADMIN
@@ -299,6 +321,19 @@ class AgentOrchestrator:
                     "status": "wz_bus_connected",
                     "outbound_queue_size": len(wz_connector.get_outbound_queue()),
                 }
+            elif ticket.assigned_to == AgentRole.AMBIENTNOTCH:
+                from core.audio_listener import audio_listener
+                from core.focus_manager import focus_manager
+                from modules.iot import audio_sync_service, led_service
+
+                ticket.result = {
+                    "handled_by": AgentRole.AMBIENTNOTCH.value,
+                    "status": "ambient_ready",
+                    "led": led_service.get_status(),
+                    "audio_sync": audio_sync_service.get_status(),
+                    "focus": focus_manager.get_status(),
+                    "audio_listener": audio_listener.get_status(),
+                }
             else:
                 ticket.result = {
                     "handled_by": ticket.assigned_to.value,
@@ -354,6 +389,8 @@ class AgentOrchestrator:
                 partner = AgentRole.SYSADMIN
             elif lead == AgentRole.WZBUSINESS:
                 partner = AgentRole.SOCIALSCOUT
+            elif lead == AgentRole.AMBIENTNOTCH:
+                partner = AgentRole.SYSADMIN
             else:
                 partner = AgentRole.SYSADMIN
         else:

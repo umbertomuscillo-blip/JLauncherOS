@@ -13,9 +13,12 @@ import sys
 from typing import Optional, Set
 
 from config.settings import settings
+from core.audio_listener import audio_listener
+from core.memory_engine import memory_engine
 from core.router import IPCRouter
 from core.server import IPCWebSocketServer
 from core.thread_pool import shutdown_thread_pool
+from modules.iot import audio_sync_service, led_service
 
 # Configurazione logging avanzato (Zero Silent Failures)
 logging.basicConfig(
@@ -60,10 +63,27 @@ async def ppid_watchdog(interval: float = 1.0) -> None:
         sys.exit(1)
 
 
+async def ordered_teardown(server: IPCWebSocketServer) -> None:
+    """Teardown ordinato garantito < 2.2s (WebSocket -> Audio Sync -> BLE -> SQLite -> Pool)."""
+    await server.stop()
+    await audio_sync_service.stop()
+    audio_listener.stop()
+    try:
+        await asyncio.wait_for(led_service.disconnect(timeout=1.0), timeout=1.0)
+    except Exception as exc:
+        logger.error("Errore disconnect LED BLE in shutdown: %s", exc, exc_info=True)
+    try:
+        await asyncio.wait_for(memory_engine.close(), timeout=0.6)
+    except Exception as exc:
+        logger.error("Errore chiusura MemoryEngine in shutdown: %s", exc, exc_info=True)
+
+
 async def daemon_lifecycle(shutdown_event: asyncio.Event) -> None:
     """Lifecycle principale del demone backend."""
     logger.info("JARVIS Daemon attivo e in ascolto. Radice: %s", settings.PROJECT_ROOT)
     logger.info("IPC Secret presente: %s", bool(settings.JLAUNCHER_IPC_SECRET))
+
+    await memory_engine.initialize()
 
     router = IPCRouter(expected_auth_token=settings.JLAUNCHER_IPC_SECRET)
     server = IPCWebSocketServer(
@@ -79,11 +99,10 @@ async def daemon_lifecycle(shutdown_event: asyncio.Event) -> None:
         await shutdown_event.wait()
         logger.info("Ricevuta notifica di terminazione nel lifecycle del demone.")
     except asyncio.CancelledError:
-        logger.info("Task daemon_lifecycle cancellato. Chiusura pulita di IPCWebSocketServer...")
-        await server.stop()
+        logger.info("Task daemon_lifecycle cancellato. Chiusura ordinata...")
         raise
     finally:
-        await server.stop()
+        await ordered_teardown(server)
 
 
 async def shutdown(loop: asyncio.AbstractEventLoop, sig: signal.Signals, shutdown_event: asyncio.Event) -> None:

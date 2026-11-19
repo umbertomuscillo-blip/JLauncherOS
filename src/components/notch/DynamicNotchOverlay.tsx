@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { resolveAppleSpring, SPRING_NOTCH } from '@/lib/appleSprings';
 import {
+  Activity,
   CheckCircle2,
   Clock,
   FolderDown,
   Info,
   Layers,
   LayoutGrid,
+  Lightbulb,
   Music,
   Pause,
   Pipette,
@@ -214,6 +216,8 @@ export const DynamicNotchOverlay: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NotchTab>('bento');
   const [bentoTimerSecs, setBentoTimerSecs] = useState<number>(19 * 60 + 26);
   const [bentoTimerRunning, setBentoTimerRunning] = useState<boolean>(false);
+  const [ledPower, setLedPower] = useState<boolean>(false);
+  const [ledAudioSync, setLedAudioSync] = useState<boolean>(false);
 
   const lang: LaunchMeLang = (theme.language as LaunchMeLang) || 'it';
   const msg = getMessages(lang);
@@ -295,6 +299,13 @@ export const DynamicNotchOverlay: React.FC = () => {
     );
     const offTr = subscribe('event.voice.transcript', (p: { text?: string }) => setTranscript(p.text ?? ''));
     const offBarge = subscribe('event.voice.bargeIn', () => stopJarvisSpeech('vad_mic'));
+    const offLed = subscribe(
+      'event.iot.ledUpdated',
+      (p: { power?: boolean; audio_sync_active?: boolean }) => {
+        if (typeof p.power === 'boolean') setLedPower(p.power);
+        if (typeof p.audio_sync_active === 'boolean') setLedAudioSync(p.audio_sync_active);
+      },
+    );
     const offDiskAlarm = subscribe(
       'event.memory.diskAlarm',
       (p: { message?: string; recommendation?: string; available_human?: string }) => {
@@ -319,6 +330,7 @@ export const DynamicNotchOverlay: React.FC = () => {
       offDone();
       offTr();
       offBarge();
+      offLed();
       offDiskAlarm();
       if (alertTimerRef.current !== null) {
         window.clearTimeout(alertTimerRef.current);
@@ -326,6 +338,59 @@ export const DynamicNotchOverlay: React.FC = () => {
       }
     };
   }, [subscribe]);
+
+  // Inizializza lo stato LED Bojia all'autenticazione IPC
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let cancelled = false;
+    void call<{ power?: boolean; audio_sync_active?: boolean }>('iot.led.getStatus')
+      .then((res) => {
+        if (cancelled) return;
+        const payload = res.result;
+        if (payload && typeof payload.power === 'boolean') setLedPower(payload.power);
+        if (payload && typeof payload.audio_sync_active === 'boolean') {
+          setLedAudioSync(payload.audio_sync_active);
+        }
+      })
+      .catch((err) => console.error('[DynamicNotch] iot.led.getStatus fallito:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, call]);
+
+  const handleToggleLedPower = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      const next = !ledPower;
+      setLedPower(next);
+      if (!isAuthenticated) return;
+      void call<{ power?: boolean }>('iot.led.setPower', { power: next })
+        .then((res) => {
+          if (typeof res.result?.power === 'boolean') setLedPower(res.result.power);
+        })
+        .catch((err) => console.error('[DynamicNotch] iot.led.setPower fallito:', err));
+    },
+    [ledPower, isAuthenticated, call],
+  );
+
+  const handleToggleLedAudioSync = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      const next = !ledAudioSync;
+      setLedAudioSync(next);
+      if (!isAuthenticated) return;
+      const rpcMethod = next ? 'iot.led.startAudioSync' : 'iot.led.stopAudioSync';
+      const params = next ? { mode: 'bass_pulse' } : {};
+      void call<{ audio_sync_active?: boolean }>(rpcMethod, params)
+        .then((res) => {
+          if (typeof res.result?.audio_sync_active === 'boolean') {
+            setLedAudioSync(res.result.audio_sync_active);
+          }
+        })
+        .catch((err) => console.error(`[DynamicNotch] ${rpcMethod} fallito:`, err));
+    },
+    [ledAudioSync, isAuthenticated, call],
+  );
 
   // Gestione tastiera: Esc/Spazio = barge-in su JARVIS; Esc chiude espansione
   useEffect(() => {
@@ -802,17 +867,47 @@ export const DynamicNotchOverlay: React.FC = () => {
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsMediaExpanded(false);
-                  }}
-                  className="p-1 rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-colors"
-                  title="Comprimi Notch"
-                >
-                  <X size={12} />
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleToggleLedPower}
+                    aria-pressed={ledPower}
+                    title="Accendi/Spegni LED Stanza (Bojia BLE)"
+                    className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors ${
+                      ledPower
+                        ? 'bg-amber-500/25 text-amber-200 border-amber-400/40'
+                        : 'bg-white/[0.06] text-white/55 border-white/10 hover:text-white'
+                    }`}
+                  >
+                    <Lightbulb size={10} />
+                    <span>LED</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleToggleLedAudioSync}
+                    aria-pressed={ledAudioSync}
+                    title="Sincronia Bassi 30-140Hz (Bass Pulse)"
+                    className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors ${
+                      ledAudioSync
+                        ? 'bg-sky-500/25 text-sky-200 border-sky-400/40'
+                        : 'bg-white/[0.06] text-white/55 border-white/10 hover:text-white'
+                    }`}
+                  >
+                    <Activity size={10} />
+                    <span>Bass Pulse</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsMediaExpanded(false);
+                    }}
+                    className="p-1 rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-colors"
+                    title="Comprimi Notch"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
               </div>
 
               {/* Contenuto Tab */}

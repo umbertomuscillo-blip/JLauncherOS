@@ -13,13 +13,20 @@ logger = logging.getLogger("jlauncheros.focus_manager")
 FocusModeType = Literal["NORMAL", "DEEP_WORK", "STUDY"]
 
 
+def _default_led_focus_sync(_previous: FocusModeType, active: FocusModeType) -> None:
+    """Sincronizza la striscia LED Bojia BLE quando cambia il Focus Mode."""
+    from modules.iot.led_controller import led_service
+
+    led_service.apply_focus_mode_sync(active)
+
+
 class FocusManager:
     """Gestore centralizzato dello stato di concentrazione e focus."""
 
     def __init__(self) -> None:
         self.active_mode: FocusModeType = "NORMAL"
         self.expires_at: Optional[datetime.datetime] = None
-        self._listeners: List[Callable[[FocusModeType, FocusModeType], None]] = []
+        self._listeners: List[Callable[[FocusModeType, FocusModeType], None]] = [_default_led_focus_sync]
 
     def set_mode(
         self,
