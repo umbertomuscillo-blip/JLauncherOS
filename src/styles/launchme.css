@@ -418,13 +418,16 @@ input[type='range'].lm-scrubber:hover::-webkit-slider-thumb {
 @media (prefers-reduced-transparency: reduce) {
   .lm-material,
   .apple-liquid-glass,
-  .apple-liquid-glass-card {
-    background-color: #14161c;
+  .apple-liquid-glass-card,
+  .ios27-sheet,
+  .ios27-card {
+    background-color: rgba(18, 20, 26, 0.96);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
 
-  .lm-material::after {
+  .lm-material::after,
+  .ios27-sheet::after {
     display: none;
   }
 }
@@ -432,8 +435,172 @@ input[type='range'].lm-scrubber:hover::-webkit-slider-thumb {
 @media (prefers-contrast: more) {
   .lm-material,
   .apple-liquid-glass,
-  .apple-liquid-glass-card {
+  .apple-liquid-glass-card,
+  .ios27-sheet,
+  .ios27-card {
     background-color: #0b0d12;
     border-color: rgba(255, 255, 255, 0.42);
   }
+}
+
+/* ── Apple Design iOS 27 — Spatial Liquid Glass System ───────────────────────
+   Gerarchia a 4 livelli con geometria concentrica (R_inner = R_outer - pad):
+   L0 Void (#07080a) -> L1 .ios27-sheet (32px, pad 16px)
+                     -> L2 .ios27-card  (20px, pad 12px)
+                     -> L3 .ios27-pill  (999px / 12px, zero nested blur) */
+.ios27-sheet {
+  position: relative;
+  isolation: isolate;
+  border-radius: 32px;
+  padding: 16px;
+  background-color: color-mix(
+    in oklab,
+    hsl(var(--ambient-hue) 34% 12%) calc(var(--glass-fill-alpha) + 4%),
+    transparent
+  );
+  background-image: linear-gradient(
+    165deg,
+    color-mix(in oklab, white calc(7% + var(--ambient-lum) * 8%), transparent) 0%,
+    transparent 42%,
+    color-mix(in oklab, black calc((1 - var(--ambient-lum)) * 22%), transparent) 100%
+  );
+  box-shadow:
+    0 24px 64px -16px rgba(0, 0, 0, 0.65),
+    0 2px 6px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(32px) saturate(195%) brightness(1.04);
+  -webkit-backdrop-filter: blur(32px) saturate(195%) brightness(1.04);
+}
+
+.ios27-sheet::before,
+.ios27-card::before,
+.ios27-specular-rim::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 0.75px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.52) 0%,
+    rgba(255, 255, 255, 0.06) 46%,
+    rgba(255, 255, 255, 0.22) 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ios27-sheet::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.035;
+  mix-blend-mode: overlay;
+  background-image: var(--grain-tile);
+  background-size: 140px 140px;
+}
+
+.ios27-sheet > *,
+.ios27-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+.ios27-card {
+  position: relative;
+  border-radius: 20px;
+  padding: 12px;
+  background-color: rgba(255, 255, 255, 0.045);
+  background-image: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.04) 0%,
+    transparent 60%
+  );
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+}
+
+.ios27-card::before {
+  padding: 0.75px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(255, 255, 255, 0.04) 50%,
+    rgba(255, 255, 255, 0.12) 100%
+  );
+}
+
+.ios27-pill {
+  position: relative;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.065);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.78);
+  transition:
+    background-color 0.18s var(--ease-apple-spring),
+    border-color 0.18s var(--ease-apple-spring),
+    color 0.16s linear,
+    transform 0.16s var(--ease-apple-spring),
+    box-shadow 0.22s var(--ease-apple-spring);
+}
+
+.ios27-pill:hover {
+  background-color: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.ios27-pill:active {
+  transform: scale(0.97);
+  transition-duration: 90ms;
+}
+
+.ios27-pill--active {
+  --ios27-accent: var(--accent-blue-airdrop);
+  background-color: color-mix(in oklab, var(--ios27-accent) 28%, rgba(255, 255, 255, 0.14));
+  border-color: color-mix(in oklab, var(--ios27-accent) 55%, rgba(255, 255, 255, 0.32));
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 8px 22px -6px color-mix(in oklab, var(--ios27-accent) 45%, transparent);
+}
+
+.ios27-control {
+  position: relative;
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition:
+    background-color 0.18s var(--ease-apple-spring),
+    border-color 0.18s var(--ease-apple-spring),
+    transform 0.12s var(--ease-apple-spring);
+}
+
+.ios27-control:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.ios27-control:active {
+  transform: scale(0.97);
+  transition-duration: 90ms;
+}
+
+.ios27-ink-secondary {
+  color: rgba(255, 255, 255, 0.64);
+  mix-blend-mode: plus-lighter;
+}
+
+.ios27-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.ios27-refraction-edge {
+  backdrop-filter: blur(28px) saturate(190%) url(#ios27-liquid-refraction);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
 }

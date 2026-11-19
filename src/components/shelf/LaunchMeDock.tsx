@@ -160,7 +160,7 @@ export const LaunchMeDock: React.FC<LaunchMeDockProps> = ({ onOpenVinylStudio })
   return (
     <div
       data-launchme-dock="true"
-      className={`flex items-center max-w-[calc(100vw-24px)] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden select-none transition-all duration-300 ${
+      className={`ios27-specular-rim relative flex items-center max-w-[calc(100vw-24px)] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden select-none transition-all duration-300 ${
         isPods ? 'gap-2' : isCompact ? 'gap-1.5' : 'gap-2.5'
       } ${DOCK_CONTAINER_CLASSES[activeDockStyle]}`}
     >

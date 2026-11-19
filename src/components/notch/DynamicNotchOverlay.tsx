@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { resolveAppleSpring, SPRING_NOTCH } from '@/lib/appleSprings';
 import {
   CheckCircle2,
   Clock,
@@ -187,6 +188,7 @@ export const DynamicNotchOverlay: React.FC = () => {
     : rawNotchMetrics;
 
   const { isAnimationPaused } = useVisibilityPause();
+  const prefersReduced = useReducedMotion();
   const { call, subscribe, isAuthenticated } = useIPCBridge();
 
   const [jarvisCard, setJarvisCard] = useState<JarvisCard | null>(null);
@@ -451,14 +453,7 @@ export const DynamicNotchOverlay: React.FC = () => {
 
   const dim = computeNotchDimensions(visualState, notchMetrics, activeTab);
 
-  // Fisica a molla: stessa curva del resto della UI, con massa bassa perché
-  // l'oggetto è piccolo e deve rispondere entro un frame.
-  const springTransition = {
-    type: 'spring' as const,
-    stiffness: 420,
-    damping: 34,
-    mass: 0.9,
-  };
+  const springTransition = resolveAppleSpring(Boolean(prefersReduced), SPRING_NOTCH);
 
   return (
     <div
@@ -521,7 +516,7 @@ export const DynamicNotchOverlay: React.FC = () => {
         className={`relative transition-colors duration-200 cursor-pointer ${
           // Nessuna ombra sul notch hardware: un'ombra su un elemento fuso con
           // la cornice è la bugia che smaschera l'overlay.
-          hasNotch ? 'bg-black text-white' : 'bg-black/90 text-white backdrop-blur-2xl border border-white/10 shadow-2xl shadow-black/80'
+          hasNotch ? 'bg-black text-white' : 'ios27-specular-rim bg-black/88 text-white backdrop-blur-3xl shadow-2xl shadow-black/80'
         }`}
         title={
           visualState === 'media'

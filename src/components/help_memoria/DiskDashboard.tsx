@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { useIPCBridge } from "@/context/IPCBridgeContext";
 import { useVisibilityPause } from "@/context/VisibilityPauseContext";
 import { useLauncherDispatch } from "@/context/LauncherStateContext";
+import { resolveAppleSpring, SPRING_SHEET } from "@/lib/appleSprings";
 import { showInFinder, launchApp } from "@/services/tauriBridge";
 import {
   FolderOpen,
@@ -14,14 +16,19 @@ import {
   Calendar,
   ExternalLink,
   RefreshCw,
+  Sparkles,
 } from "lucide-react";
 import type { DiskScanProgressEvent } from "../../types/ipc_schema";
+
+const UNIHUB_LAUNCH_SCRIPT = "/Users/umbertomuscillo/Developer/UniHubITPS/bin/launch_unihub.sh";
+const UNIVERSITY_ROOT_DIR = "/Users/umbertomuscillo/University_ITPS";
 
 export const DiskDashboard: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
   const dispatch = useLauncherDispatch();
   const { status, call, subscribe } = useIPCBridge();
   const { isAnimationPaused } = useVisibilityPause();
-  const [activeTab, setActiveTab] = useState<"academic" | "schedule" | "storage" | "thermal">("academic");
+  const prefersReduced = useReducedMotion();
+  const [activeTab, setActiveTab] = useState<"storage" | "thermal" | "unihub">("storage");
 
   const [telemetry, setTelemetry] = useState<any>({
     available_human: "77.9 GB",
@@ -43,10 +50,21 @@ export const DiskDashboard: React.FC<{ onClose?: () => void }> = ({ onClose }) =
     "logs",
   ]);
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     if (onClose) onClose();
     else dispatch({ type: "SET_HELP_MEMORIA_MODAL_OPEN", open: false });
-  };
+  }, [onClose, dispatch]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        handleClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleClose]);
 
   const fetchTelemetry = useCallback(async () => {
     if (isAnimationPaused) return;
@@ -145,94 +163,68 @@ export const DiskDashboard: React.FC<{ onClose?: () => void }> = ({ onClose }) =
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-2xl p-6 select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-md p-6 select-none"
     >
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: "16px",
-          padding: "24px",
-          borderRadius: "24px",
-          background: "rgba(20, 20, 24, 0.94)",
-          border: "1px solid rgba(255, 255, 255, 0.14)",
-          boxShadow: "0 24px 60px rgba(0,0,0,0.75)",
-          color: "#f5f5f7",
-          maxWidth: "820px",
-          width: "100%",
-          maxHeight: "86vh",
-          overflowY: "auto",
-          fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif",
-        }}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.97, y: 10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.97, y: 10 }}
+        transition={resolveAppleSpring(Boolean(prefersReduced), SPRING_SHEET)}
+        onClick={(e) => e.stopPropagation()}
+        className="ios27-sheet flex w-full max-w-[820px] max-h-[86vh] flex-col gap-4 overflow-y-auto text-white"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/10 pb-3">
-          <div>
-            <h2 className="text-lg font-semibold tracking-tight text-white flex items-center gap-2">
-              <span>🧠 Help Memoria & Hub Universitario ITPS</span>
-              <span className="rounded-full bg-sky-500/20 px-2.5 py-0.5 text-[11px] font-medium text-sky-300">
-                M4 Edge-First
-              </span>
-            </h2>
-            <p className="text-xs text-white/55 mt-0.5">
-              Storage APFS • Diagnostica Riscaldamento CPU • Carriera ITPS Canale L-Z (Zero-Presunzioni)
-            </p>
+        <div className="flex items-center justify-between border-b border-white/10 pb-3 px-1">
+          <div className="flex items-center gap-3">
+            <div className="ios27-control flex h-9 w-9 items-center justify-center text-sky-300">
+              <Sparkles size={17} strokeWidth={1.75} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-[16px] font-semibold tracking-tight text-white">
+                  Mac Health Studio
+                </h2>
+                <span className="ios27-pill px-2.5 py-0.5 text-[10px] font-medium text-sky-300">
+                  M4 Edge-First
+                </span>
+              </div>
+              <p className="ios27-ink-secondary text-xs mt-0.5">
+                Storage APFS, Thermal Watchdog e ponte rapido verso UniHub ITPS
+              </p>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            aria-label="Chiudi Help Memoria"
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white/75 hover:bg-white/20 hover:text-white cursor-pointer"
-          >
-            <X size={16} />
-          </button>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void launchApp(UNIHUB_LAUNCH_SCRIPT)}
+              className="ios27-pill flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+            >
+              <GraduationCap size={13} strokeWidth={1.75} className="text-sky-300" />
+              <span>Apri UniHub ITPS</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleClose}
+              aria-label="Chiudi Mac Health Studio"
+              className="ios27-pill flex h-8 w-8 items-center justify-center text-white/75 hover:text-white cursor-pointer"
+            >
+              <X size={16} strokeWidth={1.75} />
+            </button>
+          </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab("academic");
-              void fetchAcademic();
-            }}
-            className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-              activeTab === "academic"
-                ? "bg-purple-500 text-white"
-                : "bg-white/5 text-white/70 hover:bg-white/10"
-            }`}
-          >
-            <GraduationCap size={14} />
-            <span>1. Materie, Appelli L-Z & Kit</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab("schedule");
-              void fetchAcademic();
-            }}
-            className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-              activeTab === "schedule"
-                ? "bg-emerald-500 text-black"
-                : "bg-white/5 text-white/70 hover:bg-white/10"
-            }`}
-          >
-            <Calendar size={14} />
-            <span>2. Orario Aula D & Piano Studio</span>
-          </button>
-
+        {/* Navigation Segmented Pills */}
+        <div className="flex flex-wrap items-center gap-2 px-1">
           <button
             type="button"
             onClick={() => setActiveTab("storage")}
-            className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-              activeTab === "storage"
-                ? "bg-sky-500 text-white"
-                : "bg-white/5 text-white/70 hover:bg-white/10"
+            className={`ios27-pill flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
+              activeTab === "storage" ? "ios27-pill--active" : ""
             }`}
           >
-            <HardDrive size={14} />
-            <span>3. Storage SSD & Cache</span>
+            <HardDrive size={14} strokeWidth={1.75} />
+            <span>Storage APFS & Cache</span>
           </button>
 
           <button
@@ -241,49 +233,59 @@ export const DiskDashboard: React.FC<{ onClose?: () => void }> = ({ onClose }) =
               setActiveTab("thermal");
               void fetchThermal();
             }}
-            className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-              activeTab === "thermal"
-                ? "bg-amber-500 text-black"
-                : "bg-white/5 text-white/70 hover:bg-white/10"
+            className={`ios27-pill flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
+              activeTab === "thermal" ? "ios27-pill--active" : ""
             }`}
           >
-            <Flame size={14} />
-            <span>4. CPU Watchdog</span>
+            <Flame size={14} strokeWidth={1.75} />
+            <span>CPU & Thermal Watchdog</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("unihub");
+              void fetchAcademic();
+            }}
+            className={`ios27-pill flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
+              activeTab === "unihub" ? "ios27-pill--active" : ""
+            }`}
+          >
+            <GraduationCap size={14} strokeWidth={1.75} />
+            <span>UniHub ITPS Quick Card</span>
           </button>
         </div>
 
         {/* TAB 1: STORAGE APFS */}
         {activeTab === "storage" && (
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3">
             {telemetry && (
-              <div style={{ background: "rgba(255, 255, 255, 0.04)", padding: "14px", borderRadius: "14px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px", marginBottom: "8px" }}>
+              <div className="ios27-card flex flex-col gap-2">
+                <div className="ios27-tabular flex items-center justify-between text-[13px]">
                   <span>
-                    Spazio Libero: <strong style={{ color: "#30d158" }}>{telemetry.available_human}</strong>
+                    Spazio disponibile:{" "}
+                    <strong className="text-emerald-300">{telemetry.available_human}</strong>
                   </span>
-                  <span style={{ color: "#86868b" }}>
+                  <span className="ios27-ink-secondary">
                     Totale: {telemetry.total_human} ({telemetry.used_percentage}% usato)
                   </span>
                 </div>
-                <div style={{ width: "100%", height: "8px", background: "rgba(255, 255, 255, 0.1)", borderRadius: "4px", overflow: "hidden" }}>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
                   <div
-                    style={{
-                      width: `${telemetry.used_percentage}%`,
-                      height: "100%",
-                      background: telemetry.used_percentage > 90 ? "#ff453a" : "#0a84ff",
-                      borderRadius: "4px",
-                      transition: "width 0.4s ease",
-                    }}
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      telemetry.used_percentage > 90 ? "bg-red-400" : "bg-sky-400"
+                    }`}
+                    style={{ width: `${telemetry.used_percentage}%` }}
                   />
                 </div>
               </div>
             )}
 
-            <div>
-              <div style={{ fontSize: "12px", color: "#86868b", marginBottom: "8px", textTransform: "uppercase" }}>
-                Target di Scansione Selezionati
+            <div className="ios27-card flex flex-col gap-2.5">
+              <div className="ios27-ink-secondary text-[11px] font-semibold uppercase tracking-wide">
+                Target di Scansione APFS
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {[
                   { id: "xcode_derived_data", label: "Xcode DerivedData" },
                   { id: "spotify_cache", label: "Cache Spotify (com.spotify.client)" },
@@ -292,97 +294,89 @@ export const DiskDashboard: React.FC<{ onClose?: () => void }> = ({ onClose }) =
                   { id: "logs", label: "System Logs (~/Library/Logs)" },
                   { id: "trash", label: "Cestino (~/.Trash)" },
                   { id: "rust_cargo_target", label: "Rust/Tauri Build Target (src-tauri/target)" },
-                ].map((cat) => (
-                  <label
-                    key={cat.id}
-                    onClick={() => toggleTarget(cat.id)}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "8px",
-                      padding: "8px 12px",
-                      borderRadius: "10px",
-                      background: selectedTargets.includes(cat.id) ? "rgba(10, 132, 255, 0.15)" : "rgba(255, 255, 255, 0.03)",
-                      border: `1px solid ${selectedTargets.includes(cat.id) ? "rgba(10, 132, 255, 0.4)" : "rgba(255, 255, 255, 0.06)"}`,
-                      cursor: "pointer",
-                      fontSize: "12px",
-                      userSelect: "none",
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedTargets.includes(cat.id)}
-                      onChange={() => {}}
-                      style={{ accentColor: "#0a84ff" }}
-                    />
-                    {cat.label}
-                  </label>
-                ))}
+                ].map((cat) => {
+                  const selected = selectedTargets.includes(cat.id);
+                  return (
+                    <label
+                      key={cat.id}
+                      className={`ios27-control flex items-center gap-2.5 px-3 py-2 text-xs cursor-pointer ${
+                        selected ? "border-sky-400/45 bg-sky-500/15 text-white" : "text-white/75"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        onChange={() => toggleTarget(cat.id)}
+                        className="accent-sky-400"
+                      />
+                      <span className="truncate">{cat.label}</span>
+                    </label>
+                  );
+                })}
               </div>
             </div>
 
-            <div style={{ display: "flex", gap: "10px" }}>
+            <div className="flex items-center gap-2.5">
               <button
+                type="button"
                 onClick={handleStartScan}
                 disabled={status !== "AUTHENTICATED" || isScanning}
-                style={{
-                  flex: 1,
-                  padding: "10px 14px",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  borderRadius: "10px",
-                  border: "none",
-                  background: "#0a84ff",
-                  color: "#ffffff",
-                  cursor: status === "AUTHENTICATED" && !isScanning ? "pointer" : "not-allowed",
-                  opacity: isScanning ? 0.6 : 1,
-                }}
+                className={`ios27-pill flex-1 py-2.5 text-xs font-semibold cursor-pointer ${
+                  status === "AUTHENTICATED" && !isScanning
+                    ? "ios27-pill--active"
+                    : "opacity-45 cursor-not-allowed"
+                }`}
               >
-                {isScanning ? "Scansione in corso..." : "Avvia Scansione APFS"}
+                {isScanning ? "Scansione APFS in corso..." : "Avvia Scansione APFS"}
               </button>
 
               {scanResults && (
                 <button
+                  type="button"
                   onClick={handleClean}
                   disabled={isCleaning}
-                  style={{
-                    padding: "10px 16px",
-                    fontSize: "13px",
-                    fontWeight: 600,
-                    borderRadius: "10px",
-                    border: "none",
-                    background: "#30d158",
-                    color: "#000000",
-                    cursor: isCleaning ? "not-allowed" : "pointer",
-                  }}
+                  className="ios27-pill px-4 py-2.5 text-xs font-semibold bg-emerald-500/25 border-emerald-400/45 text-emerald-200 hover:bg-emerald-500/35 cursor-pointer"
                 >
-                  {isCleaning ? "Pulizia..." : "Esegui Pulizia Sicura"}
+                  {isCleaning
+                    ? "Pulizia in corso..."
+                    : `Pulisci ${(scanResults.discovered_cleanable_bytes / (1024 * 1024)).toFixed(1)} MB`}
                 </button>
               )}
             </div>
 
             {isScanning && scanProgress && (
-              <div style={{ background: "rgba(0, 0, 0, 0.4)", padding: "10px 14px", borderRadius: "10px", fontSize: "12px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
-                  <span style={{ color: "#0a84ff" }}>Scansione in corso...</span>
+              <div className="ios27-card ios27-tabular flex flex-col gap-1 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-sky-300 font-medium">Scansione...</span>
                   <span>{scanProgress.percentage}%</span>
                 </div>
-                <div style={{ color: "#86868b", fontSize: "11px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <div className="ios27-ink-secondary truncate text-[11px]">
                   {scanProgress.current_path}
                 </div>
               </div>
             )}
 
             {scanResults && (
-              <div style={{ background: "rgba(48, 209, 88, 0.08)", border: "1px solid rgba(48, 209, 88, 0.2)", padding: "12px", borderRadius: "10px", fontSize: "12px" }}>
-                <div>File Rilevati: <strong>{scanResults.scanned_files}</strong></div>
-                <div>Spazio Liberabile: <strong style={{ color: "#30d158" }}>{(scanResults.discovered_cleanable_bytes / (1024 * 1024)).toFixed(1)} MB</strong></div>
+              <div className="ios27-card ios27-tabular flex items-center justify-between text-xs border border-emerald-400/25 bg-emerald-500/10">
+                <span>
+                  File rilevati: <strong>{scanResults.scanned_files}</strong>
+                </span>
+                <span>
+                  Spazio liberabile:{" "}
+                  <strong className="text-emerald-300">
+                    {(scanResults.discovered_cleanable_bytes / (1024 * 1024)).toFixed(1)} MB
+                  </strong>
+                </span>
               </div>
             )}
 
             {cleanSummary && (
-              <div style={{ background: "rgba(48, 209, 88, 0.15)", border: "1px solid #30d158", padding: "12px", borderRadius: "10px", fontSize: "13px", color: "#30d158", textAlign: "center" }}>
-                🎉 Pulizia Completata: <strong>{cleanSummary.freed_human}</strong> liberati ({cleanSummary.deleted_files_count} file rimossi)!
+              <div className="ios27-card ios27-tabular flex items-center justify-center gap-2 border border-emerald-400/35 bg-emerald-500/15 text-xs text-emerald-200">
+                <CheckCircle2 size={15} className="text-emerald-300 shrink-0" />
+                <span>
+                  Pulizia completata: <strong>{cleanSummary.freed_human}</strong> liberati (
+                  {cleanSummary.deleted_files_count} elementi rimossi)
+                </span>
               </div>
             )}
           </div>
@@ -391,55 +385,62 @@ export const DiskDashboard: React.FC<{ onClose?: () => void }> = ({ onClose }) =
         {/* TAB 2: THERMAL & CPU WATCHDOG */}
         {activeTab === "thermal" && (
           <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between rounded-xl bg-white/5 p-3 text-xs">
+            <div className="ios27-card ios27-tabular flex items-center justify-between text-xs">
               <div className="flex items-center gap-4">
                 <span>
-                  CPU Globale: <strong className="text-amber-300">{thermalData?.system_cpu_percent ?? 0}%</strong>
+                  CPU Globale:{" "}
+                  <strong className="text-amber-300">{thermalData?.system_cpu_percent ?? 0}%</strong>
                 </span>
                 <span>
-                  RAM Usata: <strong className="text-sky-300">{thermalData?.ram_used_percentage ?? 0}%</strong> ({thermalData?.ram_available_human ?? "N.D."} liberi)
+                  RAM Usata:{" "}
+                  <strong className="text-sky-300">{thermalData?.ram_used_percentage ?? 0}%</strong>{" "}
+                  <span className="ios27-ink-secondary">
+                    ({thermalData?.ram_available_human ?? "N.D."} liberi)
+                  </span>
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => void fetchThermal()}
-                className="flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1 text-xs hover:bg-white/20 cursor-pointer"
+                className="ios27-pill flex items-center gap-1.5 px-3 py-1 text-xs cursor-pointer"
               >
                 <RefreshCw size={12} />
                 <span>Aggiorna</span>
               </button>
             </div>
 
-            {/* Known Knowledge Box: Spotify Helper Renderer */}
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-              <div className="font-semibold flex items-center gap-1.5 mb-1">
-                <AlertTriangle size={14} className="text-amber-400" />
-                <span>Regola Anti-Surriscaldamento Mac (Storico Help Memoria 11 & 18 Nov)</span>
+            <div className="ios27-card border border-amber-400/25 bg-amber-500/10 text-xs">
+              <div className="font-semibold flex items-center gap-1.5 text-amber-200 mb-1">
+                <AlertTriangle size={14} className="text-amber-300 shrink-0" />
+                <span>Regola Anti-Surriscaldamento M4 (Spotify Helper Renderer)</span>
               </div>
               <p className="text-white/80 leading-relaxed">
-                Il surriscaldamento anomalo sul tuo Mac è causato principalmente da <strong>Spotify Helper (Renderer)</strong> in loop Chromium (&gt;130–193% CPU).
-                Per evitarlo definitivamente: <em>Spotify → Impostazioni (⌘,) → Compatibilità → Disattiva &quot;Abilita accelerazione hardware&quot;</em>.
+                I picchi termici su M4 derivano spesso dal processo{" "}
+                <strong>Spotify Helper (Renderer)</strong> in loop Chromium. Disattiva{" "}
+                <em>Impostazioni Spotify → Compatibilità → Accelerazione hardware</em> se ricorre.
               </p>
             </div>
 
             {thermalData?.runaway_alerts?.length > 0 && (
               <div className="flex flex-col gap-2">
-                <div className="text-xs font-semibold text-red-400 uppercase">Processi Runaway Rilevati (&gt;80% CPU)</div>
+                <div className="text-[11px] font-semibold text-red-300 uppercase">
+                  Processi Runaway Rilevati (&gt;80% CPU)
+                </div>
                 {thermalData.runaway_alerts.map((proc: any) => (
                   <div
                     key={proc.pid}
-                    className="flex items-center justify-between rounded-xl border border-red-500/40 bg-red-500/15 p-3 text-xs"
+                    className="ios27-card ios27-tabular flex items-center justify-between border border-red-400/35 bg-red-500/12 text-xs"
                   >
                     <div>
                       <div className="font-semibold text-red-200">
                         {proc.name} (PID {proc.pid}) — {proc.cpu_percent}% CPU • {proc.memory_human}
                       </div>
-                      <div className="text-white/70 mt-0.5">{proc.remediation}</div>
+                      <div className="ios27-ink-secondary mt-0.5">{proc.remediation}</div>
                     </div>
                     <button
                       type="button"
                       onClick={() => void handleKillProcess(proc.pid)}
-                      className="rounded-lg bg-red-500 px-3 py-1.5 font-semibold text-white hover:bg-red-600 cursor-pointer"
+                      className="ios27-pill bg-red-500/30 border-red-400/50 px-3 py-1.5 font-semibold text-white hover:bg-red-500/45 cursor-pointer"
                     >
                       Termina PID
                     </button>
@@ -448,19 +449,25 @@ export const DiskDashboard: React.FC<{ onClose?: () => void }> = ({ onClose }) =
               </div>
             )}
 
-            <div className="text-xs text-white/60 uppercase mt-1">Top Processi Attivi su M4</div>
-            <div className="grid grid-cols-1 gap-1.5">
+            <div className="ios27-card flex flex-col gap-1.5">
+              <div className="ios27-ink-secondary text-[11px] font-semibold uppercase mb-1">
+                Top Processi Attivi su M4
+              </div>
               {(thermalData?.top_processes ?? []).map((p: any) => (
                 <div
                   key={p.pid}
-                  className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-2 text-xs"
+                  className="ios27-control ios27-tabular flex items-center justify-between px-3 py-2 text-xs"
                 >
                   <span className="font-medium text-white/90">
-                    {p.name} <span className="text-white/40">(PID {p.pid})</span>
+                    {p.name} <span className="ios27-ink-secondary">(PID {p.pid})</span>
                   </span>
                   <div className="flex items-center gap-3">
-                    <span className="text-white/60">{p.memory_human}</span>
-                    <span className={`font-semibold ${p.cpu_percent > 80 ? "text-red-400" : "text-emerald-400"}`}>
+                    <span className="ios27-ink-secondary">{p.memory_human}</span>
+                    <span
+                      className={`font-semibold ${
+                        p.cpu_percent > 80 ? "text-red-300" : "text-emerald-300"
+                      }`}
+                    >
                       {p.cpu_percent}% CPU
                     </span>
                   </div>
@@ -470,215 +477,96 @@ export const DiskDashboard: React.FC<{ onClose?: () => void }> = ({ onClose }) =
           </div>
         )}
 
-        {/* TAB 3: ACADEMIC HUB ITPS (CANALE L-Z) */}
-        {activeTab === "academic" && (
+        {/* TAB 3: UNIHUB ITPS QUICK CARD (App Dedicata Esterna) */}
+        {activeTab === "unihub" && (
           <div className="flex flex-col gap-3">
-            {/* Summary Banner */}
-            <div className="grid grid-cols-3 gap-2.5 text-xs">
-              <div className="rounded-xl bg-purple-500/15 border border-purple-500/30 p-3">
-                <div className="text-white/60">1° Anno ITPS (Canale L-Z)</div>
-                <div className="text-base font-bold text-purple-200 mt-0.5">
-                  21 / 60 CFU Superati
-                </div>
-                <div className="text-[11px] text-white/70">Media ponderata: 28,8 / 30 (39 CFU da chiudere)</div>
+            <div className="ios27-card flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-col gap-1">
+                <span className="ios27-ink-secondary text-[11px] font-semibold uppercase">
+                  Spazio Accademico Dedicato — Canale L-Z
+                </span>
+                <h3 className="text-[15px] font-semibold text-white">
+                  UniHub ITPS Desktop Application
+                </h3>
+                <p className="ios27-ink-secondary text-xs max-w-[460px]">
+                  Calendario interattivo, tracker padronanza delle 8 materie, Hub KaTeX Analisi 1 e
+                  avvio Focus + LED sincronizzato risiedono nell&apos;app dedicata UniHub ITPS.
+                </p>
               </div>
-              <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/30 p-3">
-                <div className="text-white/60">Priorità #1 Sessione</div>
-                <div className="text-sm font-bold text-emerald-200 mt-0.5">
-                  Prog II Java — 15/01/2027
-                </div>
-                <div className="text-[11px] text-white/70">Esonero 1: 11/16 ✅ • Basta ≥ 8/16 al 2° Esonero</div>
+              <button
+                type="button"
+                onClick={() => void launchApp(UNIHUB_LAUNCH_SCRIPT)}
+                className="ios27-pill ios27-pill--active flex items-center gap-2 px-4 py-2 text-xs font-semibold cursor-pointer"
+              >
+                <ExternalLink size={14} />
+                <span>Lancia UniHub ITPS</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="ios27-card ios27-tabular flex flex-col gap-1">
+                <span className="ios27-ink-secondary text-[11px]">Carriera 1° Anno ITPS</span>
+                <strong className="text-base text-white">21 / 60 CFU Superati</strong>
+                <span className="text-emerald-300 text-[11px]">
+                  Media ponderata 28,8 / 30 • 39 CFU da chiudere
+                </span>
               </div>
-              <div className="rounded-xl bg-sky-500/15 border border-sky-500/30 p-3">
-                <div className="text-white/60">Progetto Reti (Novielli)</div>
-                <div className="text-sm font-bold text-sky-200 mt-0.5">
-                  Gruppo G34 (con F. Nigro)
-                </div>
-                <div className="text-[11px] text-white/70">Scadenza Lab 1 TCP: 02/12/2026</div>
+
+              <div className="ios27-card ios27-tabular flex flex-col gap-1">
+                <span className="ios27-ink-secondary text-[11px]">Scadenze Ravvicinate</span>
+                <strong className="text-sm text-white">Reti TCP G34: 02/12/2026</strong>
+                <span className="text-sky-300 text-[11px]">
+                  2° Esonero Java Boffoli: 15/01/2027 (Esonero 1: 11/16)
+                </span>
               </div>
             </div>
 
-            {/* Deadlines List */}
-            <div className="rounded-xl bg-white/5 p-3">
-              <div className="text-xs font-semibold text-white/80 uppercase mb-2 flex items-center gap-1.5">
-                <Calendar size={13} className="text-purple-300" />
-                <span>Calendario Scadenze & Appelli Ufficiali L-Z / M-Z</span>
-              </div>
-              <div className="grid grid-cols-1 gap-1.5 max-h-[160px] overflow-y-auto pr-1">
-                {(academicData?.deadlines ?? []).map((d: any, i: number) => (
-                  <div key={i} className="flex items-center justify-between rounded-lg bg-black/30 px-3 py-1.5 text-xs">
-                    <div>
-                      <span className="font-semibold text-purple-300 mr-2">{d.date}</span>
-                      <span className="text-white/90">{d.title}</span>
-                    </div>
-                    <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] text-white/70">{d.course}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Courses & Zero-Presunzioni Kits */}
-            <div className="text-xs font-semibold text-white/70 uppercase">
-              Stato Materie 1° & 2° Anno e Kit &quot;Zero-Presunzioni&quot;
-            </div>
-            <div className="grid grid-cols-1 gap-2 max-h-[210px] overflow-y-auto pr-1">
-              {(academicData?.courses ?? []).map((c: any) => (
-                <div
-                  key={c.code}
-                  className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-xs"
-                >
-                  <div className="flex-1 pr-3">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-white">
-                        [{c.year}° Anno • {c.cfu} CFU] {c.name}
-                      </span>
-                      <span className="text-white/50">({c.professor})</span>
-                      {c.status === "PASSED" && (
-                        <span className="flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                          <CheckCircle2 size={10} /> {c.grade}
-                        </span>
-                      )}
-                      {c.status === "PARTIAL_PASSED" && (
-                        <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
-                          {c.grade}
-                        </span>
-                      )}
-                      {c.status === "PROJECT_ACTIVE" && (
-                        <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
-                          {c.grade}
-                        </span>
-                      )}
-                    </div>
-                    {c.exam_dates_lz && c.exam_dates_lz.length > 0 && (
-                      <div className="flex flex-wrap gap-1 mt-1">
-                        {c.exam_dates_lz.map((dt: string, idx: number) => (
-                          <span
-                            key={idx}
-                            className="rounded bg-purple-500/20 border border-purple-500/30 px-1.5 py-0.5 text-[10px] font-mono text-purple-200"
-                          >
-                            📅 {dt}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    {c.strategy && <div className="text-white/65 text-[11px] mt-1">{c.strategy}</div>}
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {c.kit_path && (
-                      <button
-                        type="button"
-                        onClick={() => void launchApp(c.kit_path)}
-                        className="flex items-center gap-1 rounded-lg bg-purple-500/25 border border-purple-400/40 px-2.5 py-1 text-[11px] font-semibold text-purple-200 hover:bg-purple-500/40 cursor-pointer"
-                      >
-                        <ExternalLink size={11} />
-                        <span>Kit Esame</span>
-                      </button>
-                    )}
-                    {c.secondary_path && (
-                      <button
-                        type="button"
-                        onClick={() => void launchApp(c.secondary_path)}
-                        className="flex items-center gap-1 rounded-lg bg-sky-500/20 border border-sky-400/40 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/35 cursor-pointer"
-                      >
-                        <ExternalLink size={11} />
-                        <span>{c.secondary_label || "Extra"}</span>
-                      </button>
-                    )}
-                    {c.folder_path && (
-                      <button
-                        type="button"
-                        onClick={() => void showInFinder(c.folder_path)}
-                        className="flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] text-white/80 hover:bg-white/20 cursor-pointer"
-                      >
-                        <FolderOpen size={11} />
-                        <span>Cartella</span>
-                      </button>
-                    )}
-                  </div>
+            {academicData?.deadlines && academicData.deadlines.length > 0 && (
+              <div className="ios27-card flex flex-col gap-1.5">
+                <div className="ios27-ink-secondary flex items-center gap-1.5 text-[11px] font-semibold uppercase mb-1">
+                  <Calendar size={12} />
+                  <span>Prossimi Appelli & Scadenze L-Z</span>
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 2: WEEKLY SCHEDULE AULA D & STUDY PLAN */}
-        {activeTab === "schedule" && (
-          <div className="flex flex-col gap-3">
-            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3 text-xs">
-              <div className="font-semibold text-emerald-300 uppercase mb-2">
-                🗓️ Orario Settimanale Lezioni (Aula D) + Ricevimento Fisso Colizzi (Lun/Ven 14:00)
-              </div>
-              <div className="grid grid-cols-1 gap-1.5">
-                {(academicData?.weekly_schedule ?? []).map((row: any, idx: number) => (
+                {academicData.deadlines.slice(0, 4).map((d: any, i: number) => (
                   <div
-                    key={idx}
-                    className="grid grid-cols-12 gap-2 rounded-lg bg-black/35 px-3 py-2 text-[11px] items-center"
+                    key={i}
+                    className="ios27-control ios27-tabular flex items-center justify-between px-3 py-1.5 text-xs"
                   >
-                    <div className="col-span-2 font-bold text-emerald-200">{row.day}</div>
-                    <div className="col-span-4 text-white/85">{row.morning}</div>
-                    <div className="col-span-4 font-medium text-amber-200">{row.afternoon}</div>
-                    <div className="col-span-2 text-white/60 text-right">{row.evening}</div>
+                    <span>
+                      <strong className="text-sky-300 mr-2">{d.date}</strong>
+                      <span className="text-white/90">{d.title}</span>
+                    </span>
+                    <span className="ios27-ink-secondary text-[11px]">{d.course}</span>
                   </div>
                 ))}
               </div>
-            </div>
+            )}
 
-            <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-xs">
-              <div className="font-semibold text-purple-300 uppercase mb-2">
-                🎯 Piano Strategico di Studio in 3 Fasi (Novembre 2026 → Aprile 2027)
-              </div>
-              <div className="grid grid-cols-1 gap-2">
-                {(academicData?.study_plan_phases ?? []).map((p: any, idx: number) => (
-                  <div key={idx} className="rounded-lg bg-black/30 border border-white/10 p-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-white">{p.title}</span>
-                      <span className="rounded-full bg-purple-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-purple-200">
-                        {p.phase}
-                      </span>
-                    </div>
-                    <p className="text-white/70 text-[11px] mt-1 leading-relaxed">{p.details}</p>
-                  </div>
-                ))}
-              </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void showInFinder(UNIVERSITY_ROOT_DIR)}
+                className="ios27-pill flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium cursor-pointer"
+              >
+                <FolderOpen size={13} />
+                <span>Apri ~/University_ITPS</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void showInFinder(
+                    `${UNIVERSITY_ROOT_DIR}/Anno_2_Corrente/Reti_di_Calcolatori_Novielli/RetiCalc-2627-ITPSUniba-G34/consegnaTCP`
+                  )
+                }
+                className="ios27-pill flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium cursor-pointer"
+              >
+                <FolderOpen size={13} />
+                <span>Cartella Reti TCP G34</span>
+              </button>
             </div>
           </div>
         )}
-
-        {/* Footer Quick Links */}
-        <div className="flex items-center justify-between border-t border-white/10 pt-3 text-xs">
-          <span className="text-white/50">Archivi Locali Sincronizzati:</span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void showInFinder("/Users/umbertomuscillo/University_ITPS")}
-              className="flex items-center gap-1.5 rounded-lg bg-purple-500/20 border border-purple-500/40 px-3 py-1.5 text-xs font-semibold text-purple-200 hover:bg-purple-500/30 cursor-pointer"
-            >
-              <FolderOpen size={13} />
-              <span>Apri ~/University_ITPS</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                void showInFinder(
-                  "/Users/umbertomuscillo/University_ITPS/Anno_2_Corrente/Reti_di_Calcolatori_Novielli/RetiCalc-2627-ITPSUniba-G34/consegnaTCP"
-                )
-              }
-              className="flex items-center gap-1.5 rounded-lg bg-sky-500/20 border border-sky-500/40 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/30 cursor-pointer"
-            >
-              <FolderOpen size={13} />
-              <span>Apri Progetto TCP Reti G34</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void launchApp("/Users/umbertomuscillo/University_ITPS/Dashboard_Universitaria_ITPS.html")}
-              className="flex items-center gap-1.5 rounded-lg bg-emerald-500/20 border border-emerald-500/40 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/30 cursor-pointer"
-            >
-              <ExternalLink size={13} />
-              <span>Apri Portale Web ITPS</span>
-            </button>
-          </div>
-        </div>
-      </div>
+      </motion.div>
     </div>
   );
 };
