@@ -64,6 +64,7 @@ export interface LauncherState {
   customizingAppId: string | null;
   isSpaceModalOpen: boolean;
   isIdeaVaultModalOpen: boolean;
+  isHelpMemoriaModalOpen: boolean;
   isWorkflowModalOpen: boolean;
   editingWorkflowId: string | null;
   uninstallingAppId: string | null;
@@ -97,6 +98,7 @@ export type LauncherAction =
   | { type: 'DELETE_SPACE'; spaceId: string }
   | { type: 'SET_SPACE_MODAL_OPEN'; open: boolean }
   | { type: 'SET_IDEA_VAULT_MODAL_OPEN'; open: boolean }
+  | { type: 'SET_HELP_MEMORIA_MODAL_OPEN'; open: boolean }
   | { type: 'OPEN_WORKFLOW_BUILDER'; workflowId?: string }
   | { type: 'CLOSE_WORKFLOW_BUILDER' }
   | { type: 'SAVE_WORKFLOW'; workflow: WorkflowItem; targetPlacement?: CellTarget }
@@ -185,53 +187,90 @@ export type LauncherAction =
   | {
       type: 'DELETE_WIDGET';
       widgetId: string;
+    }
+  | {
+      type: 'SORT_AZ';
+      enabled?: boolean;
+    }
+  | {
+      type: 'AUTO_GROUP_FOLDERS';
     };
+
+export const DEFAULT_INITIAL_FOLDERS: FolderItem[] = [
+  {
+    id: 'default-folder-work',
+    name: 'Lavoro',
+    appIds: [
+      'com.apple.mail',
+      'com.apple.reminders',
+      'com.apple.Freeform',
+      'notion.id',
+      'com.tinyspeck.slackmacgap',
+      'com.apple.Shortcuts',
+      'com.apple.Preview',
+      'com.apple.TextEdit',
+      'com.apple.keychainaccess',
+    ],
+    finderShortcuts: [],
+    style: { type: 'default', folderShape: 'squircle_3x3' },
+  },
+  {
+    id: 'default-folder-media',
+    name: 'Social & Media',
+    appIds: [
+      'com.apple.TV',
+      'com.apple.Podcasts',
+      'com.apple.QuickTimePlayerX',
+      'com.apple.VoiceMemos',
+      'com.hnc.Discord',
+      'com.valvesoftware.steam',
+    ],
+    finderShortcuts: [],
+    style: { type: 'emoji', colorHex: '#38bdf8', emoji: '🎧', folderShape: 'macos_tabbed' },
+  },
+];
 
 export const DEFAULT_INITIAL_WIDGETS: WidgetConfig[] = [
   {
-    id: 'default-widget-music',
-    type: 'music',
-    size: '2x1',
-    settings: { style: 'minimal' },
-  },
-  {
     id: 'default-widget-weather',
     type: 'weather',
-    size: '2x1',
-    settings: { style: 'compact', cityName: 'Bari, Italia', latitude: 41.1171, longitude: 16.8719 },
+    size: '1x2',
+    settings: { style: 'bold', cityName: 'Bari, Italia', latitude: 41.1171, longitude: 16.8719 },
   },
   {
     id: 'default-widget-clock',
     type: 'clock',
-    size: '1x1',
-    settings: { style: 'analog' },
+    size: '1x2',
+    settings: { style: 'digital_flip' },
   },
   {
-    id: 'default-widget-hardware',
-    type: 'hardware',
-    size: '2x1',
-    settings: { style: 'gauges' },
+    id: 'default-widget-music',
+    type: 'music',
+    size: '2x2',
+    settings: { style: 'vinyl', vinylSkin: 'white' },
+  },
+  {
+    id: 'default-widget-calendar',
+    type: 'calendar',
+    size: '2x2',
+    settings: { style: 'dot_matrix' },
+  },
+  {
+    id: 'default-widget-forecast',
+    type: 'weather',
+    size: '2x2',
+    settings: { style: 'forecast', cityName: 'Bari, Italia', latitude: 41.1171, longitude: 16.8719 },
   },
 ];
 
 export const DEFAULT_WIDGET_PLACEMENTS: GridCellPlacement[] = [
   {
-    id: 'placement-default-music',
-    pageIndex: 0,
-    row: 0,
-    col: 0,
-    rowSpan: 1,
-    colSpan: 2,
-    itemType: 'widget',
-    itemId: 'default-widget-music',
-  },
-  {
     id: 'placement-default-weather',
     pageIndex: 0,
     row: 0,
-    col: 2,
-    rowSpan: 1,
-    colSpan: 2,
+    col: 0,
+    rowSpan: 2,
+    colSpan: 1,
     itemType: 'widget',
     itemId: 'default-widget-weather',
   },
@@ -239,27 +278,77 @@ export const DEFAULT_WIDGET_PLACEMENTS: GridCellPlacement[] = [
     id: 'placement-default-clock',
     pageIndex: 0,
     row: 0,
-    col: 4,
-    rowSpan: 1,
+    col: 1,
+    rowSpan: 2,
     colSpan: 1,
     itemType: 'widget',
     itemId: 'default-widget-clock',
   },
   {
-    id: 'placement-default-hardware',
+    id: 'placement-default-music',
     pageIndex: 0,
-    row: 0,
-    col: 5,
-    rowSpan: 1,
+    row: 2,
+    col: 0,
+    rowSpan: 2,
     colSpan: 2,
     itemType: 'widget',
-    itemId: 'default-widget-hardware',
+    itemId: 'default-widget-music',
+  },
+  {
+    id: 'placement-default-folder-work',
+    pageIndex: 0,
+    row: 0,
+    col: 2,
+    rowSpan: 1,
+    colSpan: 1,
+    itemType: 'folder',
+    itemId: 'default-folder-work',
+  },
+  {
+    id: 'placement-default-folder-media',
+    pageIndex: 0,
+    row: 0,
+    col: 3,
+    rowSpan: 1,
+    colSpan: 1,
+    itemType: 'folder',
+    itemId: 'default-folder-media',
+  },
+  {
+    id: 'placement-default-calendar',
+    pageIndex: 0,
+    row: 0,
+    col: 6,
+    rowSpan: 2,
+    colSpan: 2,
+    itemType: 'widget',
+    itemId: 'default-widget-calendar',
+  },
+  {
+    id: 'placement-default-forecast',
+    pageIndex: 0,
+    row: 2,
+    col: 6,
+    rowSpan: 2,
+    colSpan: 2,
+    itemType: 'widget',
+    itemId: 'default-widget-forecast',
   },
 ];
 
 const initialState: LauncherState = {
   activeSpaceId: DEFAULT_GLOBAL_SETTINGS.activeSpaceId,
-  spaces: [createDefaultSpace('default', 'Predefinito', DEFAULT_WIDGET_PLACEMENTS, [], [], DEFAULT_THEME_WALLPAPER, DEFAULT_INITIAL_WIDGETS)],
+  spaces: [
+    createDefaultSpace(
+      'default',
+      'Predefinito',
+      DEFAULT_WIDGET_PLACEMENTS,
+      DEFAULT_INITIAL_FOLDERS,
+      [],
+      DEFAULT_THEME_WALLPAPER,
+      DEFAULT_INITIAL_WIDGETS,
+    ),
+  ],
   workflows: [],
   widgets: DEFAULT_INITIAL_WIDGETS,
   searchQuery: '',
@@ -274,13 +363,14 @@ const initialState: LauncherState = {
   theme: DEFAULT_THEME_WALLPAPER,
   editMode: false,
   viewIndex: 0,
-  folders: [],
+  folders: DEFAULT_INITIAL_FOLDERS,
   openFolderId: null,
   isBatchCreatorOpen: false,
   isThemeModalOpen: false,
   customizingAppId: null,
   isSpaceModalOpen: false,
   isIdeaVaultModalOpen: false,
+  isHelpMemoriaModalOpen: false,
   isWorkflowModalOpen: false,
   editingWorkflowId: null,
   uninstallingAppId: null,
@@ -521,6 +611,9 @@ function launcherReducer(state: LauncherState, action: LauncherAction): Launcher
     case 'SET_IDEA_VAULT_MODAL_OPEN':
       return { ...state, isIdeaVaultModalOpen: action.open };
 
+    case 'SET_HELP_MEMORIA_MODAL_OPEN':
+      return { ...state, isHelpMemoriaModalOpen: action.open };
+
     case 'OPEN_WORKFLOW_BUILDER':
       return {
         ...state,
@@ -602,7 +695,10 @@ function launcherReducer(state: LauncherState, action: LauncherAction): Launcher
         };
 
       const rowSpan =
-        action.widget.size === '2x2' || action.widget.size === '4x2' || action.widget.size === '3x2'
+        action.widget.size === '1x2' ||
+        action.widget.size === '2x2' ||
+        action.widget.size === '4x2' ||
+        action.widget.size === '3x2'
           ? 2
           : action.widget.size === '4x4'
           ? 4
@@ -1031,6 +1127,108 @@ function launcherReducer(state: LauncherState, action: LauncherAction): Launcher
 
     case 'OPEN_APP_CUSTOMIZER':
       return { ...state, customizingAppId: action.appId };
+
+    case 'SORT_AZ': {
+      const enabled = action.enabled ?? !state.theme.sortAlphabetically;
+      if (!enabled) {
+        return {
+          ...state,
+          theme: { ...state.theme, sortAlphabetically: false },
+          lastNotice: 'Ordinamento libero ripristinato',
+        };
+      }
+      const nonAppPlacements = state.placements.filter((p) => p.itemType !== 'app');
+      const appTitleMap = new Map(state.apps.map((a) => [a.id, (a.customName?.trim() || a.name).toLowerCase()]));
+      const appsInFolders = new Set(state.folders.flatMap((f) => f.appIds));
+      const hiddenSet = new Set(state.hiddenAppIds);
+      const sortedAppIds = state.apps
+        .filter((a) => !hiddenSet.has(a.id) && !appsInFolders.has(a.id))
+        .sort((a, b) => (appTitleMap.get(a.id) ?? a.name).localeCompare(appTitleMap.get(b.id) ?? b.name))
+        .map((a) => a.id);
+      const sorted = autoPlace(nonAppPlacements, sortedAppIds, state.grid);
+      return {
+        ...state,
+        placements: normalizePages(sorted.placements).placements,
+        theme: { ...state.theme, sortAlphabetically: true },
+        lastNotice: 'App ordinate A-Z',
+      };
+    }
+
+    case 'AUTO_GROUP_FOLDERS': {
+      const appsAlreadyInFolder = new Set(state.folders.flatMap((f) => f.appIds));
+      const hiddenSet = new Set(state.hiddenAppIds);
+      const unfoldered = state.apps.filter((a) => !hiddenSet.has(a.id) && !appsAlreadyInFolder.has(a.id));
+
+      const buckets = new Map<AppCategory, string[]>();
+      for (const app of unfoldered) {
+        if (app.category === 'other' || app.category === 'hidden' || app.category === 'recent') continue;
+        const list = buckets.get(app.category) ?? [];
+        list.push(app.id);
+        buckets.set(app.category, list);
+      }
+
+      const categoryNames: Record<string, { name: string; emoji: string; colorHex: string }> = {
+        development: { name: 'Sviluppo', emoji: '⚡', colorHex: '#0A84FF' },
+        productivity: { name: 'Produttività', emoji: '💼', colorHex: '#30D158' },
+        media: { name: 'Media & Design', emoji: '🎨', colorHex: '#BF5AF2' },
+        utilities: { name: 'Utility', emoji: '🛠️', colorHex: '#64748B' },
+        games: { name: 'Giochi', emoji: '🎮', colorHex: '#FF9F0A' },
+      };
+
+      const nextFolders = [...state.folders];
+      const movedAppIds = new Set<string>();
+      const newFolderPlacements: GridCellPlacement[] = [];
+      let nextPlacements = [...state.placements];
+
+      for (const [cat, appIds] of buckets.entries()) {
+        if (appIds.length < 2) continue;
+        const meta = categoryNames[cat] ?? { name: cat, emoji: '📁', colorHex: '#38bdf8' };
+        const existing = nextFolders.find((f) => f.name.toLowerCase() === meta.name.toLowerCase());
+        if (existing) {
+          existing.appIds = Array.from(new Set([...existing.appIds, ...appIds]));
+        } else {
+          const folderId = `folder-auto-${cat}-${Date.now()}`;
+          nextFolders.push({
+            id: folderId,
+            name: meta.name,
+            appIds,
+            finderShortcuts: [],
+            style: { type: 'default', folderShape: 'squircle_3x3', colorHex: meta.colorHex, emoji: meta.emoji },
+          });
+          const occ = buildOccupancy([...nextPlacements, ...newFolderPlacements]);
+          const free = firstFreeCell(occ, state.grid, 0) ?? firstFreeCell(occ, state.grid);
+          if (free) {
+            newFolderPlacements.push({
+              id: `placement-${folderId}`,
+              pageIndex: free.pageIndex,
+              row: free.row,
+              col: free.col,
+              rowSpan: 1,
+              colSpan: 1,
+              itemType: 'folder',
+              itemId: folderId,
+            });
+          }
+        }
+        for (const id of appIds) movedAppIds.add(id);
+      }
+
+      if (movedAppIds.size === 0) {
+        return { ...state, lastNotice: 'App già organizzate in cartelle' };
+      }
+
+      nextPlacements = [
+        ...nextPlacements.filter((p) => !(p.itemType === 'app' && movedAppIds.has(p.itemId))),
+        ...newFolderPlacements,
+      ];
+
+      return {
+        ...state,
+        folders: nextFolders,
+        placements: normalizePages(nextPlacements).placements,
+        lastNotice: 'App raggruppate automaticamente in cartelle',
+      };
+    }
 
     case 'CLOSE_APP_CUSTOMIZER':
       return { ...state, customizingAppId: null };

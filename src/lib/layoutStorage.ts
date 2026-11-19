@@ -13,7 +13,7 @@ import {
   type WorkflowItem,
 } from '~types';
 
-export const STORAGE_KEY = 'launchme.clone.v1.layout';
+export const STORAGE_KEY = 'launchme.clone.v3.layout';
 
 export interface StorageLoadResult {
   status: 'empty' | 'ok' | 'corrupt';
@@ -106,7 +106,7 @@ export function isValidWidgetConfig(w: unknown): w is WidgetConfig {
     'animations',
     'affirmation',
   ];
-  const validSizes = ['1x1', '2x1', '2x2', '4x2', '3x2', '4x4'];
+  const validSizes = ['1x1', '1x2', '2x1', '2x2', '4x2', '3x2', '4x4'];
   return (
     typeof o.id === 'string' &&
     typeof o.type === 'string' &&

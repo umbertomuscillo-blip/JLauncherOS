@@ -178,13 +178,14 @@ export const GridCell: React.FC<GridCellProps> = memo(
       } else if (widget.type === 'weather') {
         const currentStyle = (widget.settings?.style as WeatherWidgetStyle) || 'compact';
         const styles: WeatherWidgetStyle[] = [
+          'bold',
+          'pastel',
+          'forecast',
+          'horizon',
           'compact',
           'minimal',
-          'forecast',
           'panel',
           'almanac',
-          'horizon',
-          'bold',
           'story',
         ];
         const nextStyle = styles[(styles.indexOf(currentStyle) + 1) % styles.length];
@@ -212,8 +213,8 @@ export const GridCell: React.FC<GridCellProps> = memo(
           patch: { settings: { ...widget.settings, style: nextStyle } },
         });
       } else if (widget.type === 'calendar') {
-        const currentStyle = (widget.settings?.style as CalendarWidgetStyle) || 'month';
-        const styles: CalendarWidgetStyle[] = ['month', 'agenda', 'secretary'];
+        const currentStyle = (widget.settings?.style as CalendarWidgetStyle) || 'dot_matrix';
+        const styles: CalendarWidgetStyle[] = ['dot_matrix', 'month', 'agenda', 'secretary'];
         const nextStyle = styles[(styles.indexOf(currentStyle) + 1) % styles.length];
         dispatch({
           type: 'UPDATE_WIDGET',
@@ -516,6 +517,8 @@ export const GridCell: React.FC<GridCellProps> = memo(
                 appsMap={appsMap ?? new Map()}
                 sizePx={iconSizePx}
                 iconRevision={iconRevision}
+                iconAppearance={iconAppearance}
+                glassTintColorHex={glassTintColorHex}
               />
             ) : isWorkflow ? (
               <WorkflowIcon workflow={workflow} sizePx={iconSizePx} />

@@ -1,6 +1,8 @@
-import { useState, type FC } from 'react';
-import { Play, Pause, SkipBack, SkipForward, Sparkles } from 'lucide-react';
+import type { FC } from 'react';
+import { Play, Pause, SkipBack, SkipForward } from 'lucide-react';
 import type { MediaTrackInfo, WidgetSize } from '~types';
+import { useLauncherState } from '@/context/LauncherStateContext';
+import { getMessages, type LaunchMeLang } from '@/i18n/launchmeLocale';
 
 interface FullCoverMusicWidgetProps {
   track: MediaTrackInfo | null;
@@ -25,140 +27,86 @@ export const FullCoverMusicWidget: FC<FullCoverMusicWidgetProps> = ({
   onNext,
   onPrevious,
 }) => {
-  const [canvasActive, setCanvasActive] = useState<boolean>(true);
+  const { theme } = useLauncherState();
+  const lang: LaunchMeLang = (theme.language as LaunchMeLang) || 'it';
+  const msg = getMessages(lang);
 
   const progressPercent =
     track && track.durationSecs > 0
       ? Math.min(100, (track.positionSecs / track.durationSecs) * 100)
-      : 0;
+      : 38;
 
   return (
-    <div className="relative w-full h-full flex flex-col justify-between p-4 rounded-3xl overflow-hidden text-white select-none shadow-2xl border border-white/20 group">
-      {/* Spotify Canvas Dynamic / Breathing Background */}
+    <div className="relative w-full h-full flex flex-col justify-between p-4 rounded-3xl overflow-hidden text-white select-none shadow-2xl border border-white/15 group">
+      {/* Full-bleed Album Artwork */}
       {track?.artworkUrl ? (
-        <div className="absolute inset-0 overflow-hidden">
-          <img
-            src={track.artworkUrl}
-            alt={track.album}
-            className={`w-full h-full object-cover object-center transition-all duration-1000 ${
-              canvasActive && isPlaying
-                ? 'scale-110 filter saturate-125'
-                : 'scale-100 group-hover:scale-105'
-            }`}
-          />
-          {/* Animated Atmospheric Color Blurs for living Canvas feel */}
-          {canvasActive && isPlaying && (
-            <>
-              <div
-                className="absolute -top-12 -left-12 w-48 h-48 rounded-full blur-3xl opacity-40 mix-blend-screen animate-pulse pointer-events-none"
-                style={{ backgroundColor: '#22d3ee' }}
-              />
-              <div
-                className="absolute -bottom-12 -right-12 w-48 h-48 rounded-full blur-3xl opacity-35 mix-blend-screen pointer-events-none"
-                style={{ backgroundColor: '#f43f5e' }}
-              />
-            </>
-          )}
-        </div>
+        <img
+          src={track.artworkUrl}
+          alt={track.album}
+          className={`absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 ${
+            isPlaying ? 'scale-105' : 'scale-100 group-hover:scale-105'
+          }`}
+        />
       ) : (
-        <div className="absolute inset-0 bg-gradient-to-br from-indigo-900 via-purple-950 to-neutral-950" />
+        <div className="absolute inset-0 bg-gradient-to-br from-rose-950 via-neutral-900 to-black" />
       )}
 
-      {/* Dark frosted overlay for optimal high-contrast typography */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/92 via-black/45 to-black/30 backdrop-blur-[1.5px]" />
+      {/* Subtle legibility gradient without washing artwork */}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/82 via-black/15 to-black/10 pointer-events-none" />
 
-      {/* Top bar: Glass Capsule Badge (comp-accurate) & Spotify Equalizer */}
-      <div className="relative z-10 flex items-start justify-between w-full gap-2">
-        {/* Floating Frosted Glass Capsule Badge */}
-        <div className="flex items-center gap-2 p-1.5 pr-3 rounded-2xl bg-black/45 backdrop-blur-xl border border-white/15 shadow-xl max-w-[70%]">
-          <div className="w-7 h-7 rounded-lg overflow-hidden bg-white/10 shrink-0 border border-white/20 shadow-sm">
+      {/* Top-Left Floating Dark Frosted Capsule Badge (LaunchMe exact) */}
+      <div className="relative z-10 flex items-start justify-start w-full">
+        <div className="flex items-center gap-2 p-1.5 pr-3 rounded-xl bg-black/50 backdrop-blur-xl border border-white/15 shadow-lg max-w-[82%]">
+          <div className="w-7 h-7 rounded-lg overflow-hidden bg-white/10 shrink-0 border border-white/15">
             {track?.artworkUrl ? (
               <img src={track.artworkUrl} alt={track.album} className="w-full h-full object-cover" />
             ) : (
-              <div className="w-full h-full bg-indigo-600/60" />
+              <div className="w-full h-full bg-white/10" />
             )}
           </div>
-          <div className="flex flex-col min-w-0">
-            <span className="text-[11px] font-bold text-white/95 truncate leading-tight">
-              {track?.title || 'Inattivo'}
+          <div className="flex flex-col min-w-0 leading-tight">
+            <span className="text-[11px] font-bold text-white truncate">
+              {track?.artist || msg.noPlayer}
             </span>
-            <span className="text-[9px] text-white/70 truncate leading-tight">
-              {track?.artist ? `${track.artist} — ${track.album}` : 'Nessun player'}
+            <span className="text-[10px] text-white/75 truncate">
+              {track?.album || msg.noTrack}
             </span>
           </div>
-        </div>
-
-        {/* Right side: Spotify Equalizer & Canvas Mode Toggle */}
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setCanvasActive((prev) => !prev);
-            }}
-            aria-label="Toggle Spotify Canvas Mode"
-            title="Toggle Canvas Mode (Animazione dinamica)"
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all text-[10px] font-semibold tracking-wider uppercase cursor-pointer ${
-              canvasActive
-                ? 'bg-emerald-500/25 border-emerald-400/40 text-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.3)]'
-                : 'bg-black/30 border-white/15 text-white/60 hover:text-white'
-            }`}
-          >
-            <Sparkles size={11} className={canvasActive && isPlaying ? 'animate-spin' : ''} />
-            <span>Canvas</span>
-          </button>
-
-          {/* Animated Equalizer Waveform */}
-          {isPlaying && (
-            <div className="flex items-end gap-0.5 h-4 px-2 py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/10">
-              <span className="w-0.5 h-2.5 bg-emerald-400 rounded-full animate-bounce [animation-delay:-0.3s]" />
-              <span className="w-0.5 h-3.5 bg-emerald-300 rounded-full animate-bounce [animation-delay:-0.15s]" />
-              <span className="w-0.5 h-2 bg-cyan-300 rounded-full animate-bounce [animation-delay:-0.45s]" />
-              <span className="w-0.5 h-3 bg-emerald-400 rounded-full animate-bounce" />
-            </div>
-          )}
         </div>
       </div>
 
-      {/* Center & Bottom: Bold Editorial Title and Transport Controls */}
+      {/* Bottom: Bold Title + White Scrubber + Borderless White Controls */}
       <div className="relative z-10 flex flex-col gap-2 mt-auto">
         {size !== '2x1' && (
-          <div>
-            <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight drop-shadow-lg truncate">
-              {track?.title || 'Nessun brano'}
-            </h3>
-            <p className="text-xs text-white/75 font-medium truncate drop-shadow-sm mt-0.5">
-              {track?.artist ? `${track.artist} • ${track.album}` : 'Avvia Spotify o Musica'}
-            </p>
-          </div>
+          <h3 className="text-2xl font-bold text-white tracking-tight drop-shadow-md truncate">
+            {track?.title || msg.noTrack}
+          </h3>
         )}
 
-        {/* Precision Progress Bar */}
         <div className="w-full flex flex-col gap-1">
-          <div className="w-full h-1 bg-white/20 rounded-full overflow-hidden backdrop-blur-md">
+          <div className="flex justify-between text-[10px] text-white/85 font-semibold tabular-nums">
+            <span>{formatTime(track?.positionSecs ?? 80)}</span>
+            <span>{formatTime(track?.durationSecs ?? 147)}</span>
+          </div>
+          <div className="w-full h-1 bg-white/30 rounded-full overflow-hidden backdrop-blur-sm">
             <div
-              className="h-full bg-white rounded-full transition-all duration-300 shadow-[0_0_8px_rgba(255,255,255,0.8)]"
+              className="h-full bg-white rounded-full transition-all duration-300"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
-          <div className="flex justify-between text-[10px] text-white/70 font-mono">
-            <span>{formatTime(track?.positionSecs || 0)}</span>
-            <span>{formatTime(track?.durationSecs || 0)}</span>
-          </div>
         </div>
 
-        {/* Glassmorphic Playback Controls with Emil Kowalski micro-press */}
-        <div className="flex items-center justify-center gap-3 py-0.5">
+        <div className="flex items-center justify-center gap-6 pt-0.5">
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               onPrevious();
             }}
-            className="p-1.5 sm:p-2 rounded-full bg-black/35 hover:bg-white/20 text-white/85 hover:text-white border border-white/15 backdrop-blur-md transition-all active:scale-90 cursor-pointer shadow-lg"
-            title="Precedente"
+            className="p-1 text-white/90 hover:text-white transition-transform active:scale-90 cursor-pointer"
+            title="Previous"
           >
-            <SkipBack size={15} />
+            <SkipBack size={16} fill="currentColor" />
           </button>
 
           <button
@@ -167,13 +115,13 @@ export const FullCoverMusicWidget: FC<FullCoverMusicWidgetProps> = ({
               e.stopPropagation();
               onPlayPause();
             }}
-            className="p-2 sm:p-2.5 rounded-full bg-white text-black hover:bg-white/95 shadow-2xl transition-all active:scale-90 cursor-pointer"
-            title={isPlaying ? 'Pausa' : 'Riproduci'}
+            className="p-1 text-white hover:text-white/90 transition-transform active:scale-90 cursor-pointer"
+            title={isPlaying ? 'Pause' : 'Play'}
           >
             {isPlaying ? (
-              <Pause size={16} fill="currentColor" />
+              <Pause size={18} fill="currentColor" />
             ) : (
-              <Play size={16} fill="currentColor" className="translate-x-0.5" />
+              <Play size={18} fill="currentColor" />
             )}
           </button>
 
@@ -183,10 +131,10 @@ export const FullCoverMusicWidget: FC<FullCoverMusicWidgetProps> = ({
               e.stopPropagation();
               onNext();
             }}
-            className="p-1.5 sm:p-2 rounded-full bg-black/35 hover:bg-white/20 text-white/85 hover:text-white border border-white/15 backdrop-blur-md transition-all active:scale-90 cursor-pointer shadow-lg"
-            title="Successiva"
+            className="p-1 text-white/90 hover:text-white transition-transform active:scale-90 cursor-pointer"
+            title="Next"
           >
-            <SkipForward size={15} />
+            <SkipForward size={16} fill="currentColor" />
           </button>
         </div>
       </div>

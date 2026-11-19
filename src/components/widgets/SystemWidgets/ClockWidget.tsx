@@ -19,7 +19,7 @@ export const ClockWidget: FC<ClockWidgetProps> = memo(({ widget, size = widget.s
   const style: ClockWidgetStyle =
     (widget.settings?.style as ClockWidgetStyle) || 'analog';
 
-  // 120Hz Sweeping / Quartz animation loop per orologi analogici
+  // Sweeping / Quartz animation loop per orologi analogici
   useEffect(() => {
     if (isAnimationPaused || (style !== 'analog' && style !== 'braun')) return;
 
@@ -31,7 +31,7 @@ export const ClockWidget: FC<ClockWidgetProps> = memo(({ widget, size = widget.s
       const m = now.getMinutes();
       const h = now.getHours();
 
-      // Per Braun: scatto netto al quarzo al secondo; per gli altri: sweeping continuo a 120Hz
+      // Per Braun: scatto netto al quarzo al secondo; per gli altri: sweeping continuo
       const secDeg = style === 'braun' ? s * 6 : (s + ms / 1000) * 6;
       const minDeg = (m + s / 60) * 6;
       const hourDeg = ((h % 12) + m / 60) * 30;
@@ -67,7 +67,7 @@ export const ClockWidget: FC<ClockWidgetProps> = memo(({ widget, size = widget.s
     return () => window.clearInterval(timer);
   }, [isAnimationPaused]);
 
-  // ───────────────────────── 1. ANALOG SWISS CLOCK (120Hz) ─────────────────────────
+  // ───────────────────────── 1. ANALOG SWISS CLOCK ─────────────────────────
   if (style === 'analog') {
     const isSmall = size === '1x1';
 
@@ -112,7 +112,7 @@ export const ClockWidget: FC<ClockWidgetProps> = memo(({ widget, size = widget.s
             <div className="w-1 h-13 bg-white/90 rounded-full -translate-y-6.5 shadow-sm" />
           </div>
 
-          {/* Sweeping 120Hz Second Hand */}
+          {/* Sweeping Second Hand */}
           <div
             ref={secondHandRef}
             className="absolute w-full h-full flex justify-center items-center pointer-events-none"
@@ -128,7 +128,7 @@ export const ClockWidget: FC<ClockWidgetProps> = memo(({ widget, size = widget.s
 
         {!isSmall && (
           <span className="text-[10px] font-mono uppercase tracking-widest text-white/50 mt-1">
-            Svizzero • 120Hz
+            Svizzero • Continuo
           </span>
         )}
       </div>

@@ -19,6 +19,7 @@ from modules.clipboard import clipboard_manager
 from modules.help_memoria.apfs_monitor import apfs_monitor
 from modules.help_memoria.cleaner import cleaner
 from modules.help_memoria.disk_scanner import disk_scanner
+from modules.help_memoria.system_academic_hub import academic_hub, thermal_monitor
 from modules.media import media_controller
 from modules.prompterrr.pipeline import prompterrr_pipeline
 from modules.shelf import shelf_manager
@@ -592,6 +593,23 @@ class IPCRouter:
             elif request.method == "memory.getStorageTelemetry":
                 telemetry = apfs_monitor.get_telemetry()
                 res = JsonRpcResponse(id=request.id, result=telemetry)
+                return res.model_dump_json(), False
+
+            elif request.method == "memory.getThermalTelemetry":
+                cpu_thresh = float((request.params or {}).get("cpu_threshold", 80.0))
+                thermal_res = await thermal_monitor.get_thermal_telemetry_async(cpu_threshold=cpu_thresh)
+                res = JsonRpcResponse(id=request.id, result=thermal_res)
+                return res.model_dump_json(), False
+
+            elif request.method == "memory.killProcess":
+                pid = int((request.params or {}).get("pid", 0))
+                kill_res = thermal_monitor.kill_runaway_process(pid)
+                res = JsonRpcResponse(id=request.id, result=kill_res)
+                return res.model_dump_json(), False
+
+            elif request.method == "memory.getAcademicOverview":
+                acad_res = academic_hub.get_academic_overview()
+                res = JsonRpcResponse(id=request.id, result=acad_res)
                 return res.model_dump_json(), False
 
             # --- PROMPTERRR (ARCHITETTO-CRITICO & CONTEXT CACHE) ---

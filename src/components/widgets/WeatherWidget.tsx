@@ -10,6 +10,7 @@ import { AlmanacWeather } from './weather/AlmanacWeather';
 import { HorizonWeather } from './weather/HorizonWeather';
 import { BoldWeather } from './weather/BoldWeather';
 import { StoryWeather } from './weather/StoryWeather';
+import { PastelWeather } from './weather/PastelWeather';
 
 interface WeatherWidgetProps {
   widget: WidgetConfig;
@@ -70,6 +71,8 @@ export const WeatherWidget: FC<WeatherWidgetProps> = memo(({ widget, size = widg
       return <BoldWeather report={report} size={size} />;
     case 'story':
       return <StoryWeather report={report} size={size} />;
+    case 'pastel':
+      return <PastelWeather report={report} size={size} />;
     case 'compact':
     default:
       return <CompactWeather report={report} size={size} />;

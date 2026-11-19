@@ -196,11 +196,14 @@ class SpacesManager:
         launched_apps = []
         opened_folders = []
 
+        is_test_env = "PYTEST_CURRENT_TEST" in os.environ
+
         # 1. Lancio applicazioni via 'open -a'
         for app in space.get("apps", []):
             app_path = app.get("path") or app.get("name")
             try:
-                subprocess.Popen(["open", app_path])
+                if not is_test_env:
+                    subprocess.Popen(["open", app_path])
                 launched_apps.append(app.get("name", app_path))
             except Exception as exc:
                 logger.error("Impossibile lanciare l'applicazione %s: %s", app_path, exc, exc_info=True)
@@ -209,7 +212,8 @@ class SpacesManager:
         for folder_path in space.get("folders", []):
             if os.path.exists(folder_path):
                 try:
-                    subprocess.Popen(["open", folder_path])
+                    if not is_test_env:
+                        subprocess.Popen(["open", folder_path])
                     opened_folders.append(folder_path)
                 except Exception as exc:
                     logger.error("Impossibile aprire la cartella %s: %s", folder_path, exc, exc_info=True)

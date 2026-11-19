@@ -164,7 +164,7 @@ export const FreeLayoutGrid: FC<FreeLayoutGridProps> = ({
   const draggedApp = dragState ? appMap.get(dragState.appId) : undefined;
 
   return (
-    <div className="relative flex-1 flex items-center justify-center w-full max-w-6xl mx-auto px-6 overflow-hidden">
+    <div className="relative flex-1 flex items-center justify-center w-full max-w-[1240px] mx-auto px-6 overflow-hidden">
       <AnimatePresence mode="wait" custom={pageDirection} initial={false}>
         <motion.div
           key={currentGridPage}
@@ -186,7 +186,7 @@ export const FreeLayoutGrid: FC<FreeLayoutGridProps> = ({
             gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))`,
             gridTemplateRows: `repeat(${grid.rows}, minmax(0, 1fr))`,
           }}
-          className="mx-auto w-full max-w-6xl h-full max-h-full gap-3 py-2 select-none touch-none pendulum-container"
+          className="mx-auto w-full max-w-[1240px] h-full max-h-full gap-3 py-1 select-none touch-none pendulum-container"
         >
           {cells}
         </motion.div>

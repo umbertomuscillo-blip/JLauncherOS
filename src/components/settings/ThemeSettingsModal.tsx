@@ -266,7 +266,7 @@ export const ThemeSettingsModal: React.FC = () => {
                   <span className="text-xs font-semibold text-white">Ottimizzazione GPU Apple Silicon M4</span>
                 </div>
                 <span className="text-[11px] text-white/50 max-w-sm">
-                  Disattiva il calcolo del vetro trasparente sotto le singole icone per alleggerire la GPU e mantenere 120 FPS.
+                  Disattiva il calcolo del vetro trasparente sotto le singole icone per alleggerire la GPU.
                 </span>
               </div>
               <button

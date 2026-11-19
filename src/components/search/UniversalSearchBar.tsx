@@ -27,10 +27,12 @@ import ClipboardDropdown from './ClipboardDropdown';
 import EmojiSymbolsPicker from './EmojiSymbolsPicker';
 import { useIPCBridge } from '@/context/IPCBridgeContext';
 import { invokeJarvis } from '@/services/jarvisBridge';
+import { getMessages, type LaunchMeLang } from '@/i18n/launchmeLocale';
 
 export const UniversalSearchBar: React.FC = () => {
   const dispatch = useLauncherDispatch();
-  const { apps, iconRevision } = useLauncherState();
+  const { apps, iconRevision, theme } = useLauncherState();
+  const msg = getMessages((theme.language as LaunchMeLang) || 'it');
   const { call } = useIPCBridge();
 
   const [query, setQuery] = useState('');
@@ -285,7 +287,7 @@ export const UniversalSearchBar: React.FC = () => {
           placeholder={
             isJarvisMode
               ? 'JARVIS › chiedi qualcosa e premi Invio (Esc per annullare)...'
-              : 'Cerca app, file, calcola o digita :emoji (⌘K, ⇧J per JARVIS)...'
+              : `${msg.searchPlaceholder} (⌘K, ⇧J JARVIS)...`
           }
           className="w-full bg-transparent text-xs text-white placeholder-white/70 focus:outline-none"
         />

@@ -45,6 +45,7 @@ export interface CustomFolderStyle {
   colorHex?: string;
   emoji?: string;
   coverImagePath?: string;
+  folderShape?: 'squircle_3x3' | 'macos_tabbed';
 }
 
 export interface FinderFolderShortcut {
@@ -72,8 +73,8 @@ export interface WorkflowItem {
 
 // ───────────────────────── Widget ─────────────────────────
 
-/** '3x2' e '4x4' sono riservati alle variazioni calendario/meteo. */
-export type WidgetSize = '1x1' | '2x1' | '2x2' | '4x2' | '3x2' | '4x4';
+/** '1x2', '3x2' e '4x4' sono supportati per widget verticali, meteo e calendario. */
+export type WidgetSize = '1x1' | '1x2' | '2x1' | '2x2' | '4x2' | '3x2' | '4x4';
 
 export type WidgetType =
   | 'music'
@@ -99,7 +100,8 @@ export type WeatherWidgetStyle =
   | 'almanac'
   | 'horizon'
   | 'bold'
-  | 'story';
+  | 'story'
+  | 'pastel';
 
 export type HardwareWidgetStyle = 'gauges' | 'graphs' | 'minimal';
 
@@ -110,7 +112,7 @@ export type ClockWidgetStyle =
   | 'braun'
   | 'mondaine';
 
-export type CalendarWidgetStyle = 'month' | 'agenda' | 'secretary';
+export type CalendarWidgetStyle = 'dot_matrix' | 'month' | 'agenda' | 'secretary';
 
 export interface BatteryStats {
   percentage: number;
@@ -248,6 +250,16 @@ export type WallpaperType =
 export type UiTheme = 'liquid_glass' | 'flat';
 export type GlassMode = 'clear' | 'tinted';
 export type IconAppearance = 'light' | 'dark' | 'tinted' | 'clear_colored';
+export type WallpaperPreset = 'tahoe_cobalt' | 'golden_gate' | 'obsidian_silk';
+export type DockStyle =
+  | 'frosted'
+  | 'obsidian'
+  | 'sunset'
+  | 'outline'
+  | 'pods'
+  | 'compact'
+  | 'tahoe';
+export type AppLanguage = 'it' | 'en' | 'es' | 'fr' | 'de';
 
 export interface WallpaperConfig {
   type: WallpaperType;
@@ -269,6 +281,10 @@ export interface ThemeAndWallpaperConfig {
   centerSearchBar: boolean;
   hideCloseXButton: boolean;
   wallpaper: WallpaperConfig;
+  wallpaperPreset?: WallpaperPreset;
+  dockStyle?: DockStyle;
+  language?: AppLanguage;
+  sortAlphabetically?: boolean;
 }
 
 // ───────────────────────── Clipboard ─────────────────────────
@@ -505,8 +521,8 @@ export interface GestureSettings {
 
 // ───────────────── Griglia, categorie e persistenza (Step 2A) ─────────────────
 
-/** Dimensioni fisse della griglia (7×5 per pagina, massimo 10 pagine). */
-export const GRID_DEFAULTS = { cols: 7, rows: 5, maxPages: 10 } as const;
+/** Dimensioni fisse della griglia Bento LaunchMe v2 (8×5 per pagina, massimo 10 pagine). */
+export const GRID_DEFAULTS = { cols: 8, rows: 5, maxPages: 10 } as const;
 
 export interface GridDimensions {
   cols: number;
@@ -516,16 +532,20 @@ export interface GridDimensions {
 export const DEFAULT_THEME_WALLPAPER: ThemeAndWallpaperConfig = {
   uiTheme: 'liquid_glass',
   glassMode: 'clear',
-  glassTintColorHex: '#000000',
+  glassTintColorHex: '#0a84ff',
   iconAppearance: 'light',
-  disableGlassOnIconsForGpu: true,
-  iconSizePx: 80,
+  disableGlassOnIconsForGpu: false,
+  iconSizePx: 76,
   hideAppTitles: false,
   classicViewEnabled: false,
   showCategoriesPageOnLaunch: false,
-  centerSearchBar: false,
+  centerSearchBar: true,
   hideCloseXButton: false,
-  wallpaper: { type: 'static', blurIntensity: 24 },
+  wallpaper: { type: 'static', blurIntensity: 18 },
+  wallpaperPreset: 'tahoe_cobalt',
+  dockStyle: 'frosted',
+  language: 'it',
+  sortAlphabetically: false,
 };
 
 /** Card della pagina Categorie (tutte le categorie tranne 'other'). */

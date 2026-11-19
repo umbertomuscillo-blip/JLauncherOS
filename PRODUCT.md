@@ -7,7 +7,7 @@
 ### Perché Esiste JLauncherOS:
 - **Superamento dei Limiti di macOS:** Launchpad di sistema è rigido, privo di categorizzazione avanzata, non supporta gli spazi di lavoro e non ha integrazione con l'hardware del Notch.
 - **Privacy e Zero Latenza Locale:** Tutte le funzioni di monitoraggio file, estrazione icone, disinstallazione pulita e indicizzazione avvengono localmente al 100% sul processore M4, senza chiamate cloud esterne.
-- **Esperienza Visiva Senza Compromessi:** Nessun effetto mock sintetico: finestre trasparenti native Cocoa AppKit, icone reali a 256px estratte dai bundle `.icns` del Mac e fluidità ProMotion a 120 FPS.
+- **Esperienza Visiva Senza Compromessi:** Nessun effetto mock sintetico: finestre trasparenti native Cocoa AppKit, icone reali a 256px estratte dai bundle `.icns` del Mac e fluidità fluida a 60 FPS.
 
 ---
 

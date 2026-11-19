@@ -92,7 +92,7 @@ export function useGridDrag(gridContainerRef: React.RefObject<HTMLDivElement | n
       if (pending && activePointerIdRef.current === e.pointerId && !dragState) {
         const dist = Math.hypot(e.clientX - pending.startX, e.clientY - pending.startY);
         if (dist >= DRAG_THRESHOLD_PX) {
-          // Cache container bounding rect once at drag initiation to eliminate 120Hz layout thrashing
+          // Cache container bounding rect once at drag initiation to eliminate layout thrashing
           const container = gridContainerRef.current;
           cachedContainerRectRef.current = container ? container.getBoundingClientRect() : null;
 

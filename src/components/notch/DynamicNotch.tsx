@@ -94,7 +94,7 @@ export const DynamicNotch: React.FC = () => {
           transition: "all 0.35s cubic-bezier(0.16, 1, 0.3, 1)",
           userSelect: "none",
           transform: "translate3d(0, 0, 0)", // Metal/GPU hardware acceleration
-          willChange: "width, height, transform, border-color, box-shadow", // 120 FPS ProMotion
+          willChange: "width, height, transform, border-color, box-shadow",
         }}
       >
         {/* Status Dot / Camera Sensor */}
@@ -114,7 +114,7 @@ export const DynamicNotch: React.FC = () => {
           </span>
         </div>
 
-        {/* Dynamic Waveform Visualizer (120 FPS ProMotion ready) */}
+        {/* Dynamic Waveform Visualizer */}
         {voiceState === "listening" || voiceState === "speaking" ? (
           <div style={{ display: "flex", alignItems: "center", gap: "3px" }}>
             {[0.4, 0.8, 1.0, 0.6, 0.3].map((factor, idx) => (

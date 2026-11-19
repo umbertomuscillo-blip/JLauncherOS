@@ -20,6 +20,8 @@ class CacheCleaner:
         self.cleanable_paths: Dict[str, Path] = {
             "xcode_derived_data": self.home / "Library" / "Developer" / "Xcode" / "DerivedData",
             "caches": self.home / "Library" / "Caches",
+            "spotify_cache": self.home / "Library" / "Caches" / "com.spotify.client",
+            "npm_cache": self.home / ".npm" / "_cacache",
             "logs": self.home / "Library" / "Logs",
             "trash": self.home / ".Trash",
         }

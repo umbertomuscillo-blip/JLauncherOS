@@ -154,10 +154,61 @@ class AgentOrchestrator:
             return AgentRole.WZBUSINESS
         if any(
             w in p_lower
-            for w in ["disco", "apfs", "pulizia", "cache", "disinstalla", "spazio libero", "leftover", "notch", "isola", "vinile", "giradischi", "timer", "orologio", "focus mode"]
+            for w in [
+                "disco",
+                "apfs",
+                "pulizia",
+                "cache",
+                "disinstalla",
+                "spazio libero",
+                "leftover",
+                "riscalda",
+                "caldo",
+                "temperatura",
+                "ventol",
+                "cpu",
+                "spotify",
+                "memoria",
+                "notch",
+                "isola",
+                "vinile",
+                "giradischi",
+                "timer",
+                "orologio",
+                "focus mode",
+            ]
         ):
             return AgentRole.SYSADMIN
-        if any(w in p_lower for w in ["studio", "slide", "esame", "fisica", "chimica", "matematica", "stem", "dispensa"]):
+        if any(
+            w in p_lower
+            for w in [
+                "studio",
+                "slide",
+                "esame",
+                "esonero",
+                "appell",
+                "itps",
+                "colizzi",
+                "boffoli",
+                "vaira",
+                "novielli",
+                "lisi",
+                "noja",
+                "musto",
+                "crismale",
+                "reti",
+                "basi di dati",
+                "discreta",
+                "analisi",
+                "fisica",
+                "chimica",
+                "matematica",
+                "stem",
+                "dispensa",
+                "blueprint",
+                "cfu",
+            ]
+        ):
             return AgentRole.UNISTEM
         if any(w in p_lower for w in ["compila", "test", "cargo", "vite", "bug", "codice", "git", "commit"]):
             return AgentRole.CODEDEV
@@ -211,19 +262,25 @@ class AgentOrchestrator:
             # Binding reale ai moduli locali M4 (import pigri per prevenire import circolari)
             if ticket.assigned_to == AgentRole.SYSADMIN:
                 from modules.help_memoria.apfs_monitor import apfs_monitor
+                from modules.help_memoria.system_academic_hub import thermal_monitor
 
                 telemetry = apfs_monitor.get_telemetry()
+                thermal = await thermal_monitor.get_thermal_telemetry_async()
                 ticket.result = {
                     "handled_by": AgentRole.SYSADMIN.value,
                     "status": "success",
                     "action": "system_inspection_ready",
                     "storage_telemetry": telemetry,
+                    "thermal_telemetry": thermal,
                 }
             elif ticket.assigned_to == AgentRole.UNISTEM:
+                from modules.help_memoria.system_academic_hub import academic_hub
+
                 ticket.result = {
                     "handled_by": AgentRole.UNISTEM.value,
                     "status": "academic_ready",
                     "pipeline_mode": "zero_presunzioni_stem",
+                    "academic_overview": academic_hub.get_academic_overview(),
                 }
             elif ticket.assigned_to == AgentRole.SOCIALSCOUT:
                 from modules.social_ingest.reel_harvester import reel_harvester

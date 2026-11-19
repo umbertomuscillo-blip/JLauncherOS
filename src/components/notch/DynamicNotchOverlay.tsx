@@ -6,10 +6,12 @@ import {
   FolderDown,
   Info,
   Layers,
+  LayoutGrid,
   Music,
   Pause,
   Pipette,
   Play,
+  RotateCcw,
   SkipBack,
   SkipForward,
   Trash2,
@@ -20,11 +22,20 @@ import { useLauncherState } from '@/context/LauncherStateContext';
 import { useVisibilityPause } from '@/context/VisibilityPauseContext';
 import {
   getMediaStatus,
+  launchApp,
   mediaNextTrack,
   mediaPlayPause,
   mediaPreviousTrack,
   setNotchExpanded,
 } from '@/services/tauriBridge';
+import { MacAppSquircleIcon } from '@/components/icons/LaunchMeIcons';
+import { MOCK_APPS } from '@/dev/mockApps';
+import {
+  formatShortMonth,
+  formatShortWeekday,
+  getMessages,
+  type LaunchMeLang,
+} from '@/i18n/launchmeLocale';
 import { useIPCBridge } from '@/context/IPCBridgeContext';
 import { onJarvisInvoke, type JarvisInvokeSource } from '@/services/jarvisBridge';
 import { speakJarvis, stopJarvisSpeech } from '@/services/jarvisVoiceEngine';
@@ -36,7 +47,7 @@ import { ColorSamplingHub } from './ColorSamplingHub';
 import type { MediaTrackInfo, NotchMetrics } from '~types';
 
 export type NotchVisualState = 'jarvis' | 'alert' | 'media-expanded' | 'media' | 'idle';
-export type NotchTab = 'media' | 'shelf' | 'timer' | 'colors';
+export type NotchTab = 'bento' | 'media' | 'shelf' | 'timer' | 'colors';
 
 /**
  * Calcola le dimensioni e il raggio di curvatura del Notch in base allo stato interattivo
@@ -68,6 +79,13 @@ export function computeNotchDimensions(
       };
     case 'media-expanded': {
       const notchPad = hasNotch ? barHeight : 0;
+      if (activeTab === 'bento') {
+        return {
+          width: 720,
+          height: 172 + notchPad,
+          borderRadius: 28,
+        };
+      }
       if (activeTab === 'shelf') {
         return {
           width: 500,
@@ -148,7 +166,7 @@ function summarizeTicket(t: TicketResultPayload): string {
 }
 
 export const DynamicNotchOverlay: React.FC = () => {
-  const { notchMetrics: rawNotchMetrics, lastNotice } = useLauncherState();
+  const { notchMetrics: rawNotchMetrics, lastNotice, apps, theme } = useLauncherState();
   const isBrowserSim =
     typeof window !== 'undefined' && !('__TAURI_INTERNALS__' in window);
   const simParams = isBrowserSim ? new URLSearchParams(window.location.search) : null;
@@ -191,7 +209,26 @@ export const DynamicNotchOverlay: React.FC = () => {
   );
   const [activeAlert, setActiveAlert] = useState<string | null>(null);
   const [isMediaExpanded, setIsMediaExpanded] = useState(false);
-  const [activeTab, setActiveTab] = useState<NotchTab>('media');
+  const [activeTab, setActiveTab] = useState<NotchTab>('bento');
+  const [bentoTimerSecs, setBentoTimerSecs] = useState<number>(19 * 60 + 26);
+  const [bentoTimerRunning, setBentoTimerRunning] = useState<boolean>(false);
+
+  const lang: LaunchMeLang = (theme.language as LaunchMeLang) || 'it';
+  const msg = getMessages(lang);
+
+  useEffect(() => {
+    if (!bentoTimerRunning || isAnimationPaused) return;
+    const id = window.setInterval(() => {
+      setBentoTimerSecs((prev) => {
+        if (prev <= 1) {
+          setBentoTimerRunning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [bentoTimerRunning, isAnimationPaused]);
 
   const alertTimerRef = useRef<number | null>(null);
   const hoverCloseTimerRef = useRef<number | null>(null);
@@ -446,6 +483,7 @@ export const DynamicNotchOverlay: React.FC = () => {
         }}
         style={{
           overflow: 'visible',
+          maxWidth: 'calc(100vw - 16px)',
         }}
         transition={springTransition}
         onClick={() => {
@@ -672,6 +710,21 @@ export const DynamicNotchOverlay: React.FC = () => {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
+                      setActiveTab('bento');
+                    }}
+                    className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium transition-all ${
+                      activeTab === 'bento'
+                        ? 'bg-white/22 text-white font-bold'
+                        : 'text-white/50 hover:text-white'
+                    }`}
+                  >
+                    <LayoutGrid size={11} />
+                    <span>Bento</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setActiveTab('media');
                     }}
                     className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium transition-all ${
@@ -744,7 +797,181 @@ export const DynamicNotchOverlay: React.FC = () => {
               </div>
 
               {/* Contenuto Tab */}
-              {activeTab === 'shelf' ? (
+              {activeTab === 'bento' ? (
+                /* 5-Card LaunchMe Horizontal Bento Notch Strip */
+                (() => {
+                  const now = new Date();
+                  const mins = Math.floor(bentoTimerSecs / 60).toString().padStart(2, '0');
+                  const secs = (bentoTimerSecs % 60).toString().padStart(2, '0');
+                  const durSecs = mediaInfo?.durationSecs || 212;
+                  const posSecs = mediaInfo?.positionSecs || 64;
+                  const posPct = Math.min(100, Math.round((posSecs / durSecs) * 100));
+                  const fmtSec = (v: number) =>
+                    `${Math.floor(v / 60)}:${Math.floor(v % 60).toString().padStart(2, '0')}`;
+                  const city = theme.wallpaper?.weatherCity?.split(',')[0] || msg.defaultCity;
+                  const quickApps = (apps.length > 0 ? apps : MOCK_APPS)
+                    .filter((a) => !a.isHidden)
+                    .slice(0, 6);
+
+                  return (
+                    <div className="grid grid-cols-[minmax(86px,110px)_minmax(136px,190px)_minmax(94px,110px)_minmax(56px,72px)_1fr] gap-1.5 sm:gap-2 w-full flex-1 min-h-0 items-stretch pt-0.5">
+                      {/* 1. Timer Card */}
+                      <div className="flex flex-col items-center justify-between p-2.5 rounded-2xl bg-white/[0.06] border border-amber-500/40 shadow-inner">
+                        <span className="text-[10px] font-semibold text-white/60 tracking-wide">
+                          Timer
+                        </span>
+                        <span className="text-2xl font-bold text-amber-400 tabular-nums tracking-tight leading-none">
+                          {mins}:{secs}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setBentoTimerRunning((prev) => !prev);
+                            }}
+                            className="w-6 h-6 rounded-full bg-amber-500/25 border border-amber-400/50 text-amber-300 flex items-center justify-center hover:bg-amber-500/40 active:scale-90 transition-all cursor-pointer"
+                            title={bentoTimerRunning ? 'Pause Timer' : 'Start Timer'}
+                          >
+                            {bentoTimerRunning ? <Pause size={11} fill="currentColor" /> : <Play size={11} fill="currentColor" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setBentoTimerRunning(false);
+                              setBentoTimerSecs(19 * 60 + 26);
+                            }}
+                            className="w-6 h-6 rounded-full bg-white/10 text-white/65 hover:text-white flex items-center justify-center active:scale-90 transition-all cursor-pointer"
+                            title="Reset Timer"
+                          >
+                            <RotateCcw size={10} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* 2. Full-Bleed Music Card */}
+                      <div className="relative flex flex-col justify-between p-2.5 rounded-2xl overflow-hidden bg-gradient-to-br from-sky-950 via-neutral-900 to-black border border-white/15">
+                        {mediaInfo?.artworkUrl && (
+                          <img
+                            src={mediaInfo.artworkUrl}
+                            alt={mediaInfo.title}
+                            className="absolute inset-0 w-full h-full object-cover opacity-80"
+                          />
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/88 via-black/30 to-black/20 pointer-events-none" />
+
+                        <div className="relative z-10 flex items-center gap-1.5 min-w-0">
+                          <div className="w-5 h-5 rounded bg-white/15 shrink-0 overflow-hidden border border-white/20 flex items-center justify-center">
+                            {mediaInfo?.artworkUrl ? (
+                              <img src={mediaInfo.artworkUrl} alt="" className="w-full h-full object-cover" />
+                            ) : (
+                              <Music size={10} className="text-white/80" />
+                            )}
+                          </div>
+                          <div className="min-w-0 leading-tight">
+                            <p className="text-[10px] font-bold text-white truncate">
+                              {mediaInfo?.artist || msg.noPlayer}
+                            </p>
+                            <p className="text-[8.5px] text-white/65 truncate">
+                              {mediaInfo?.album || 'Apple Music'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="relative z-10 flex flex-col gap-1 mt-auto">
+                          <p className="text-[11px] font-bold text-white truncate">
+                            {mediaInfo?.title || msg.noTrack}
+                          </p>
+                          <div className="w-full h-1 bg-white/25 rounded-full overflow-hidden">
+                            <div className="h-full bg-white rounded-full" style={{ width: `${posPct}%` }} />
+                          </div>
+                          <div className="flex items-center justify-between text-[9px] text-white/70 tabular-nums">
+                            <span>{fmtSec(posSecs)}</span>
+                            <div className="flex items-center gap-3">
+                              <button
+                                type="button"
+                                onClick={handlePrev}
+                                className="text-white/85 hover:text-white cursor-pointer"
+                                title="Previous"
+                              >
+                                <SkipBack size={11} fill="currentColor" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleTogglePlay}
+                                className="text-white hover:scale-110 transition-transform cursor-pointer"
+                                title={isPlaying ? 'Pause' : 'Play'}
+                              >
+                                {isPlaying ? <Pause size={12} fill="currentColor" /> : <Play size={12} fill="currentColor" />}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleNext}
+                                className="text-white/85 hover:text-white cursor-pointer"
+                                title="Next"
+                              >
+                                <SkipForward size={11} fill="currentColor" />
+                              </button>
+                            </div>
+                            <span>{fmtSec(durSecs)}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 3. Quick Apps Grid (3x2) */}
+                      <div className="grid grid-cols-3 grid-rows-2 gap-1 p-1.5 rounded-2xl bg-white/[0.06] border border-white/10 place-items-center">
+                        {quickApps.map((app) => (
+                          <button
+                            key={app.id}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void launchApp(app.path);
+                            }}
+                            title={app.name}
+                            className="hover:scale-110 active:scale-90 transition-transform cursor-pointer flex items-center justify-center"
+                          >
+                            <MacAppSquircleIcon
+                              name={app.name}
+                              category={app.category}
+                              size={26}
+                              appearance={theme.iconAppearance}
+                              tintColorHex={theme.glassTintColorHex}
+                            />
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* 4. Date Stack Card */}
+                      <div className="flex flex-col items-center justify-center p-2 rounded-2xl bg-white/[0.06] border border-white/10 text-center">
+                        <div className="flex items-center gap-1 text-[10px] font-bold tracking-tight">
+                          <span className="text-rose-400">{formatShortWeekday(now, lang)}</span>
+                          <span className="text-white/90">{formatShortMonth(now, lang)}</span>
+                        </div>
+                        <span className="text-3xl font-black text-white leading-none mt-1 tabular-nums">
+                          {now.getDate()}
+                        </span>
+                      </div>
+
+                      {/* 5. Editorial Weather Card */}
+                      <div className="flex flex-col justify-between p-2.5 rounded-2xl bg-white/[0.06] border border-white/10">
+                        <div className="text-[13px] font-bold leading-snug tracking-tight">
+                          <span className="text-white tabular-nums">21°</span>{' '}
+                          <span className="text-white/45 font-semibold">{msg.nowIn}</span>{' '}
+                          <span className="text-white">{city}</span>{' '}
+                          <span className="text-white/45 font-semibold">{msg.feels}</span>{' '}
+                          <span className="text-white tabular-nums">22°</span>
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] text-white/65">
+                          <span>Clear</span>
+                          <span className="text-amber-300 font-semibold tabular-nums">23° / 15°</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()
+              ) : activeTab === 'shelf' ? (
                 <div className="flex-1 w-full flex items-center">
                   <PocketShelf className="w-full h-full" />
                 </div>

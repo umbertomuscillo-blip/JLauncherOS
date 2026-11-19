@@ -1,24 +1,37 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Clock, EyeOff, Folder, RotateCcw } from 'lucide-react';
 import type { AppItem, CategoryCardId } from '~types';
-import { useCategoryBuckets, useLauncherDispatch } from '@/context/LauncherStateContext';
+import { useCategoryBuckets, useLauncherDispatch, useLauncherState } from '@/context/LauncherStateContext';
 import AppIcon from './AppIcon';
 import { launchApp } from '@/services/tauriBridge';
+import { getMessages } from '@/i18n/launchmeLocale';
 
-const CATEGORY_TITLES: Record<CategoryCardId, { label: string; icon: React.ReactNode }> = {
-  recent: { label: 'Usate di recente', icon: <Clock size={18} /> },
-  hidden: { label: 'Nascoste', icon: <EyeOff size={18} /> },
-  productivity: { label: 'Produttività', icon: <Folder size={18} /> },
-  development: { label: 'Sviluppo', icon: <Folder size={18} /> },
-  games: { label: 'Giochi', icon: <Folder size={18} /> },
-  media: { label: 'Media & Creatività', icon: <Folder size={18} /> },
-  utilities: { label: 'Utility di sistema', icon: <Folder size={18} /> },
-};
+const CATEGORY_ORDER: CategoryCardId[] = [
+  'productivity',
+  'utilities',
+  'development',
+  'media',
+  'recent',
+  'games',
+  'hidden',
+];
 
 export const CategoriesView: React.FC = () => {
   const buckets = useCategoryBuckets();
+  const { theme } = useLauncherState();
   const dispatch = useLauncherDispatch();
   const [selectedCategory, setSelectedCategory] = useState<CategoryCardId | null>(null);
+  const msg = getMessages(theme.language ?? 'it');
+
+  const categoryTitles: Record<CategoryCardId, { label: string; icon: React.ReactNode }> = {
+    productivity: { label: msg.categoriesTitles.productivity, icon: <Folder size={16} /> },
+    utilities: { label: msg.categoriesTitles.utilities, icon: <Folder size={16} /> },
+    development: { label: msg.categoriesTitles.development, icon: <Folder size={16} /> },
+    media: { label: msg.categoriesTitles.media, icon: <Folder size={16} /> },
+    recent: { label: msg.categoriesTitles.recent, icon: <Clock size={16} /> },
+    games: { label: msg.categoriesTitles.games, icon: <Folder size={16} /> },
+    hidden: { label: msg.categoriesTitles.hidden, icon: <EyeOff size={16} /> },
+  };
 
   const handleLaunch = (app: AppItem) => {
     dispatch({ type: 'RECORD_LAUNCH', appId: app.id });
@@ -32,7 +45,7 @@ export const CategoriesView: React.FC = () => {
 
   if (selectedCategory) {
     const list = buckets[selectedCategory] || [];
-    const info = CATEGORY_TITLES[selectedCategory];
+    const info = categoryTitles[selectedCategory];
 
     return (
       <div className="flex flex-col flex-1 w-full max-w-5xl mx-auto px-6 py-4 animate-in fade-in duration-200">
@@ -43,7 +56,7 @@ export const CategoriesView: React.FC = () => {
             className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-sm font-medium backdrop-blur-xl transition-colors cursor-pointer"
           >
             <ArrowLeft size={16} />
-            <span>Tutte le categorie</span>
+            <span>{msg.categories}</span>
           </button>
           <div className="flex items-center gap-2 text-lg font-semibold text-white">
             {info.icon}
@@ -69,9 +82,16 @@ export const CategoriesView: React.FC = () => {
                 selectedCategory === 'hidden' ? '' : 'cursor-pointer'
               }`}
             >
-              <AppIcon id={app.id} name={app.name} iconCachePath={app.iconCachePath} sizePx={64} />
+              <AppIcon
+                id={app.id}
+                name={app.name}
+                iconCachePath={app.iconCachePath}
+                sizePx={60}
+                iconAppearance={theme.iconAppearance}
+                glassTintColorHex={theme.glassTintColorHex}
+              />
               <span className="text-xs text-white/90 font-medium text-center truncate max-w-[90px] mt-2">
-                {app.name}
+                {app.customName?.trim() || app.name}
               </span>
 
               {selectedCategory === 'hidden' && (
@@ -91,18 +111,16 @@ export const CategoriesView: React.FC = () => {
     );
   }
 
-  // Cards Overview
-  const activeCategories = (Object.keys(buckets) as CategoryCardId[]).filter(
-    (cat) => buckets[cat].length > 0,
-  );
+  // LaunchMe 3x2 Bento Glass Cards (esattamente 6 card principali, fino a 12 app avviabili ciascuna)
+  const cardsToShow = CATEGORY_ORDER.filter((cat) => buckets[cat]?.length > 0).slice(0, 6);
 
   return (
-    <div className="flex flex-col flex-1 w-full max-w-5xl mx-auto px-6 py-4 justify-center">
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 overflow-y-auto max-h-[70vh] p-2">
-        {activeCategories.map((cat) => {
-          const apps = buckets[cat];
-          const info = CATEGORY_TITLES[cat];
-          const previewApps = apps.slice(0, 4);
+    <div className="flex flex-col flex-1 w-full max-w-[1220px] mx-auto px-6 py-2 justify-center">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 w-full">
+        {cardsToShow.map((cat) => {
+          const apps = buckets[cat] ?? [];
+          const info = categoryTitles[cat];
+          const previewApps = apps.slice(0, 12);
 
           return (
             <div
@@ -116,29 +134,38 @@ export const CategoriesView: React.FC = () => {
                 }
               }}
               onClick={() => setSelectedCategory(cat)}
-              className="flex flex-col justify-between p-5 rounded-3xl backdrop-blur-2xl bg-black/40 border border-white/15 hover:border-white/30 shadow-xl transition-all hover:scale-[1.02] cursor-pointer group focus-visible:ring-2 focus-visible:ring-[#007aff] focus-visible:outline-none"
+              className="lm-material flex flex-col justify-between p-5 rounded-[26px] border border-white/18 hover:border-white/35 shadow-2xl transition-all duration-200 hover:scale-[1.01] cursor-pointer group focus-visible:ring-2 focus-visible:ring-[#007aff] focus-visible:outline-none min-h-[268px]"
             >
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2 text-white font-semibold">
-                  <span className="text-white/70 group-hover:text-white transition-colors">
-                    {info.icon}
-                  </span>
-                  <span>{info.label}</span>
-                </div>
-                <span className="text-xs px-2 py-1 rounded-full bg-white/10 text-white/70 font-mono">
-                  {apps.length}
+              <div className="relative z-10 flex items-center justify-center mb-3">
+                <span className="text-[15px] font-semibold tracking-tight text-white/95">
+                  {info.label}
                 </span>
               </div>
 
-              {/* 2x2 preview grid */}
-              <div className="grid grid-cols-2 gap-3 p-3 rounded-2xl bg-white/5 border border-white/10 aspect-square">
+              {/* 4x3 Griglia interna di app direttamente lanciabili stile LaunchMe */}
+              <div className="relative z-10 grid grid-cols-4 gap-x-3 gap-y-3 flex-1 content-start">
                 {previewApps.map((a) => (
-                  <div key={a.id} className="flex items-center justify-center">
-                    <AppIcon id={a.id} name={a.name} iconCachePath={a.iconCachePath} sizePx={44} />
-                  </div>
-                ))}
-                {Array.from({ length: 4 - previewApps.length }, (_, i) => (
-                  <div key={i} className="rounded-xl bg-white/5" />
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleLaunch(a);
+                    }}
+                    className="flex flex-col items-center gap-1 rounded-xl p-1 hover:bg-white/10 transition-transform hover:scale-105 cursor-pointer"
+                  >
+                    <AppIcon
+                      id={a.id}
+                      name={a.name}
+                      iconCachePath={a.iconCachePath}
+                      sizePx={46}
+                      iconAppearance={theme.iconAppearance}
+                      glassTintColorHex={theme.glassTintColorHex}
+                    />
+                    <span className="text-[10.5px] text-white/85 font-medium truncate max-w-[64px]">
+                      {a.customName?.trim() || a.name}
+                    </span>
+                  </button>
                 ))}
               </div>
             </div>

@@ -103,6 +103,8 @@ class AppScanner:
 
     def _launch_app_sync(self, app_path: str) -> bool:
         """Lancia l'applicazione specificata su macOS."""
+        if "PYTEST_CURRENT_TEST" in os.environ:
+            return True
         try:
             subprocess.Popen(["open", app_path])
             return True

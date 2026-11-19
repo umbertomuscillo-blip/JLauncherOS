@@ -10,6 +10,7 @@ import { LauncherTopBar } from '@/components/grid/LauncherTopBar';
 import { FreeLayoutGrid } from '@/components/grid/FreeLayoutGrid';
 import { CategoriesView } from '@/components/grid/CategoriesView';
 import { PageSwitcher } from '@/components/grid/PageSwitcher';
+import { LaunchMeDock } from '@/components/shelf/LaunchMeDock';
 import FolderModal from '@/components/folders/FolderModal';
 import BatchFolderCreator from '@/components/folders/BatchFolderCreator';
 import WallpaperRenderer from '@/components/wallpaper/WallpaperRenderer';
@@ -19,6 +20,7 @@ import SpaceSwitcherModal from '@/components/spaces/SpaceSwitcherModal';
 import WorkflowBuilderModal from '@/components/spaces/WorkflowBuilderModal';
 import CleanUninstallModal from '@/components/settings/CleanUninstallModal';
 import IdeaVaultModal from '@/components/ideas/IdeaVaultModal';
+import DiskDashboard from '@/components/help_memoria/DiskDashboard';
 import VinylTurntableStudio from '@/components/music/VinylTurntableStudio';
 import { pageCountOf } from '@/lib/gridLayout';
 
@@ -35,6 +37,7 @@ const AppLauncher: FC = () => {
     customizingAppId,
     isSpaceModalOpen,
     isIdeaVaultModalOpen,
+    isHelpMemoriaModalOpen,
     isWorkflowModalOpen,
     uninstallingAppId,
     spaces,
@@ -114,6 +117,8 @@ const AppLauncher: FC = () => {
     isThemeModalOpen ||
     customizingAppId !== null ||
     isSpaceModalOpen ||
+    isIdeaVaultModalOpen ||
+    isHelpMemoriaModalOpen ||
     isWorkflowModalOpen ||
     uninstallingAppId !== null ||
     isVinylStudioOpen
@@ -193,6 +198,13 @@ const AppLauncher: FC = () => {
           event.preventDefault();
           event.stopPropagation();
           dispatch({ type: 'SET_IDEA_VAULT_MODAL_OPEN', open: false });
+          return;
+        }
+
+        if (isHelpMemoriaModalOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+          dispatch({ type: 'SET_HELP_MEMORIA_MODAL_OPEN', open: false });
           return;
         }
 
@@ -293,6 +305,7 @@ const AppLauncher: FC = () => {
     customizingAppId,
     isSpaceModalOpen,
     isIdeaVaultModalOpen,
+    isHelpMemoriaModalOpen,
     isWorkflowModalOpen,
     uninstallingAppId,
     isVinylStudioOpen,
@@ -323,7 +336,7 @@ const AppLauncher: FC = () => {
         }
       }}
       className={`fixed inset-0 flex flex-col text-white select-none overflow-hidden transition-colors duration-300 ${
-        isFlat ? 'bg-neutral-950/80' : 'bg-black/45'
+        isFlat ? 'bg-neutral-950/85' : 'bg-black/10'
       }`}
     >
       {/* Motore Wallpaper (Statico, Dinamico HEIC, Live Video, Sole, Meteo) */}
@@ -352,9 +365,10 @@ const AppLauncher: FC = () => {
         )}
       </main>
 
-      {/* Barra inferiore: Switcher di pagina paginato */}
-      <footer className="shrink-0 flex justify-center items-center pb-5 pt-2 z-20">
+      {/* Barra inferiore: Switcher paginato + LaunchMe Custom Dock */}
+      <footer className="shrink-0 flex flex-col items-center gap-2 pb-3 pt-1 z-20">
         <PageSwitcher totalPages={totalGridPages} />
+        <LaunchMeDock onOpenVinylStudio={() => setIsVinylStudioOpen(true)} />
       </footer>
 
       {/* Modale Spazi di Lavoro (Spaces) */}
@@ -365,6 +379,11 @@ const AppLauncher: FC = () => {
       {/* Modale Idea Vault (Social Reel & TikTok Ingest) */}
       <AnimatePresence>
         {isIdeaVaultModalOpen && <IdeaVaultModal />}
+      </AnimatePresence>
+
+      {/* Modale Help Memoria (Storage APFS, Riscaldamento CPU & Hub Universitario ITPS) */}
+      <AnimatePresence>
+        {isHelpMemoriaModalOpen && <DiskDashboard />}
       </AnimatePresence>
 
       {/* Modale Creazione / Modifica Workflow 1-Click */}

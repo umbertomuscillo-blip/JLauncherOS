@@ -215,3 +215,29 @@ Superare il paradigma a singolo agente centralizzato implementando l'architettur
 2. **Social Idea Scout:** Ingestione automatica da Search Bar (⌘4), parsing note grezze e modale Idea Vault con filtri sottosistema.
 3. **WhatsApp Business Bridge:** Webhook Meta Cloud con messaggi interattivi e auto-forwarding dei link social a `SocialScoutAgent`.
 4. **Test Suite:** 31/31 Pytest, 106/106 Vitest, build Vite e Cargo check superati senza errori.
+
+---
+
+## 7. Fase 6: Consolidamento Totale `Help Memoria` (Thermal Watchdog, APFS Cleaner & Hub Universitario ITPS L-Z) (Completata)
+
+### Obiettivo Primario
+Distillare e trasferire in `JLauncherOS` l'intero patrimonio conoscitivo delle 22 conversazioni del progetto `Help Memoria` (nato per gestire spazio SSD, pulizia cache e surriscaldamento CPU, ed evolutosi nell'hub di gestione file e preparazione esami ITPS "Zero-Presunzioni"), eliminando il rumore non necessario.
+
+### File `@` Coinvolti
+- `@backend/modules/help_memoria/system_academic_hub.py`
+- `@backend/modules/help_memoria/__init__.py`
+- `@backend/modules/help_memoria/cleaner.py`
+- `@backend/modules/help_memoria/disk_scanner.py`
+- `@backend/core/router.py`
+- `@backend/core/agent_org.py`
+- `@src/components/help_memoria/DiskDashboard.tsx`
+- `@src/context/LauncherStateContext.tsx`
+- `@src/AppLauncher.tsx`
+- `@src/components/grid/LauncherTopBar.tsx`
+- `@docs/sources/JARVIS_v2.4_HELP_MEMORIA_AND_ACADEMIC_HUB_CONSOLIDATION.md`
+
+### Deliverables Dettagliati
+1. **Thermal & CPU Watchdog (`ThermalMonitor`):** Scansione asincrona `psutil` per individuare processi runaway (`Spotify Helper (Renderer)` >130-193% CPU) con terminazione 1-click (`memory.killProcess`) e guida anti-throttling.
+2. **Espansione Cleaner APFS:** Aggiunti i target `spotify_cache` (`~/Library/Caches/com.spotify.client`) e `npm_cache` (`~/.npm/_cacache`) responsabili di oltre 30 GB di bloat.
+3. **Academic Hub ITPS (`AcademicHubManager`):** Stato completo 1° e 2° anno Canale L-Z (21/60 CFU 1° anno media 28.8, Esonero 1 Java 11/16 e target Esonero 2 il 15/01/2027, Gruppo G34 Reti `RetiCalc-2627-ITPSUniba-G34` scadenza 02/12/2026, Colizzi Lun/Ven ore 14:00, Analisi Vaira) e accesso 1-click ai Kit Esame e alle cartelle `~/University_ITPS`.
+4. **Cablaggio UI Completo:** Modale a 3 Tab `DiskDashboard.tsx` montato in `AppLauncher.tsx` e accessibile da `LauncherTopBar.tsx` (`Impostazioni ⚙️ -> Help Memoria & Hub ITPS`).

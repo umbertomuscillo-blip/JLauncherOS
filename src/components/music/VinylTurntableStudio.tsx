@@ -65,6 +65,7 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
   const audioCtxRef = useRef<AudioContext | null>(null);
   const filterNodeRef = useRef<BiquadFilterNode | null>(null);
   const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
+  const [vinylFinish, setVinylFinish] = useState<"splatter" | "ice_cyan" | "classic">("splatter");
 
   // Chiusura con tasto Escape
   useEffect(() => {
@@ -131,7 +132,7 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
     return () => unsub();
   }, [call, subscribe]);
 
-  // Animazione Rotazione Vinile a 120 FPS con Delta-Time Fisico (useRef per eliminare re-render parassiti a 120Hz)
+  // Animazione Rotazione Vinile a 60 FPS con Delta-Time Fisico (useRef per eliminare re-render parassiti)
   useEffect(() => {
     if (isAnimationPaused || !track.is_playing) return;
 
@@ -440,10 +441,13 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
           <div
             style={{
               display: "flex",
+              flexWrap: "wrap",
               alignItems: "center",
               justifyContent: "center",
+              gap: "16px",
               position: "relative",
-              padding: "28px 48px",
+              padding: "16px 24px",
+              maxWidth: "100%",
             }}
           >
             {/* Full-bleed Ambient Album Art Backdrop */}
@@ -512,35 +516,86 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
                 justifyContent: "center",
               }}
             >
-              {/* Spinning Grooved Vinyl Record */}
+              {/* Spinning Grooved Splatter Vinyl Record (LaunchMe Explore Music reference) */}
               <div
+                onClick={() =>
+                  setVinylFinish((prev) =>
+                    prev === "splatter" ? "ice_cyan" : prev === "ice_cyan" ? "classic" : "splatter",
+                  )
+                }
+                title="Clicca per cambiare finitura vinile (Crimson Splatter / Ice Cyan / Classic)"
                 style={{
                   width: "326px",
                   height: "326px",
                   borderRadius: "50%",
-                  background: `
-                    repeating-radial-gradient(
-                      circle at 50% 50%,
-                      rgba(255, 255, 255, 0.035) 0px,
-                      rgba(255, 255, 255, 0.035) 1px,
-                      #0b0c10 2px,
-                      #07080b 4px
-                    ),
-                    conic-gradient(
-                      from 0deg,
-                      #090a0f 0deg,
-                      #262833 42deg,
-                      #090a0f 90deg,
-                      #1f212b 135deg,
-                      #090a0f 180deg,
-                      #262833 225deg,
-                      #090a0f 270deg,
-                      #1f212b 315deg,
-                      #090a0f 360deg
-                    )
-                  `,
-                  boxShadow: "0 24px 60px rgba(0, 0, 0, 0.9), inset 0 0 18px rgba(255, 255, 255, 0.12)",
-                  border: "2px solid #1e2028",
+                  cursor: "pointer",
+                  background:
+                    vinylFinish === "splatter"
+                      ? `
+                        repeating-radial-gradient(
+                          circle at 50% 50%,
+                          rgba(255, 255, 255, 0.045) 0px,
+                          transparent 1.5px,
+                          rgba(0, 0, 0, 0.35) 3px
+                        ),
+                        radial-gradient(circle at 24% 26%, rgba(239,68,68,0.85) 0%, transparent 18%),
+                        radial-gradient(circle at 76% 32%, rgba(248,113,113,0.75) 0%, transparent 15%),
+                        radial-gradient(circle at 68% 76%, rgba(220,38,38,0.8) 0%, transparent 21%),
+                        radial-gradient(circle at 30% 72%, rgba(249,115,22,0.7) 0%, transparent 17%),
+                        conic-gradient(
+                          from 15deg,
+                          #0b0a0e 0deg 26deg,
+                          rgba(225, 29, 72, 0.72) 26deg 34deg,
+                          #090a0e 34deg 82deg,
+                          rgba(239, 68, 68, 0.78) 82deg 95deg,
+                          #0b0c10 95deg 155deg,
+                          rgba(249, 115, 22, 0.65) 155deg 163deg,
+                          #090a0e 163deg 218deg,
+                          rgba(220, 38, 38, 0.8) 218deg 232deg,
+                          #0b0a0e 232deg 296deg,
+                          rgba(244, 63, 94, 0.7) 296deg 305deg,
+                          #090a0e 305deg 360deg
+                        )
+                      `
+                      : vinylFinish === "ice_cyan"
+                      ? `
+                        repeating-radial-gradient(
+                          circle at 50% 50%,
+                          rgba(255, 255, 255, 0.15) 0px,
+                          transparent 2px,
+                          rgba(14, 165, 233, 0.08) 4px
+                        ),
+                        repeating-conic-gradient(
+                          from 12deg,
+                          rgba(56, 189, 248, 0.72) 0deg 6deg,
+                          rgba(226, 232, 240, 0.9) 6deg 20deg,
+                          rgba(14, 116, 144, 0.65) 20deg 26deg,
+                          rgba(241, 245, 249, 0.92) 26deg 44deg
+                        )
+                      `
+                      : `
+                        repeating-radial-gradient(
+                          circle at 50% 50%,
+                          rgba(255, 255, 255, 0.035) 0px,
+                          rgba(255, 255, 255, 0.035) 1px,
+                          #0b0c10 2px,
+                          #07080b 4px
+                        ),
+                        conic-gradient(
+                          from 0deg,
+                          #090a0f 0deg,
+                          #262833 42deg,
+                          #090a0f 90deg,
+                          #1f212b 135deg,
+                          #090a0f 180deg,
+                          #262833 225deg,
+                          #090a0f 270deg,
+                          #1f212b 315deg,
+                          #090a0f 360deg
+                        )
+                      `,
+                  boxShadow: "0 24px 60px rgba(0, 0, 0, 0.9), inset 0 0 18px rgba(255, 255, 255, 0.14)",
+                  border: vinylFinish === "ice_cyan" ? "2px solid rgba(255,255,255,0.65)" : "2px solid #24181c",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -622,7 +677,7 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
               </svg>
             </div>
 
-            {/* Minimal Speed Selector Pill */}
+            {/* Minimal Speed & Vinyl Finish Selector Pills */}
             <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginLeft: "68px" }}>
               {[33, 45].map((speed) => (
                 <button
@@ -644,6 +699,26 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
                   {speed} RPM
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() =>
+                  setVinylFinish((prev) =>
+                    prev === "splatter" ? "ice_cyan" : prev === "ice_cyan" ? "classic" : "splatter",
+                  )
+                }
+                style={{
+                  padding: "7px 14px",
+                  borderRadius: "999px",
+                  border: "1px solid rgba(255,255,255,0.16)",
+                  background: "rgba(255,255,255,0.08)",
+                  color: "#ffffff",
+                  fontSize: "11px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                {vinylFinish === "splatter" ? "Splatter" : vinylFinish === "ice_cyan" ? "Ice Cyan" : "Classic"}
+              </button>
             </div>
           </div>
         )}
@@ -742,12 +817,14 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
         className="apple-liquid-glass"
         style={{
           display: "flex",
+          flexWrap: "wrap",
           alignItems: "center",
           justifyContent: "space-between",
+          gap: "12px",
           width: "100%",
           maxWidth: "840px",
-          padding: "14px 28px",
-          borderRadius: "999px",
+          padding: "14px 20px",
+          borderRadius: "28px",
           transition: "all 0.28s var(--ease-apple-spring)",
         }}
       >

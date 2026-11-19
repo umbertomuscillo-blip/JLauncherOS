@@ -27,7 +27,7 @@ Il desktop moderno di macOS è spesso frammentato: Launchpad è rimasto invariat
 **JLauncherOS** nasce con un obiettivo chiaro e ambizioso: **creare un vero "Ambient Operating System" invisibile, ultra-reattivo e calibrato al millimetro su Apple Silicon M4**.
 
 1. **Sostituzione Totale di Launchpad & Spotlight:**
-   Un overlay a schermo intero trasparente a **120 FPS** (Apple ProMotion), con griglia libera per le applicazioni, raggruppamento istantaneo in cartelle, ricerca Spotlight con calcolatrice matematica integrata e visualizzazione degli spazi di lavoro per contesto (*Coding*, *Design*, *Study*, *Media*).
+   Un overlay a schermo intero trasparente a **60 FPS** fluido, con griglia libera per le applicazioni, raggruppamento istantaneo in cartelle, ricerca Spotlight con calcolatrice matematica integrata e visualizzazione degli spazi di lavoro per contesto (*Coding*, *Design*, *Study*, *Media*).
 2. **Integrazione Hardware Fisica (Dynamic Notch):**
    Una superficie interattiva ancorata al Notch del MacBook che trasforma la cornice hardware in un centro di controllo dinamico: Now Playing musicale, timer/Pomodoro a righello meccanico, cronologia appunti multi-formato (inclusi codici colore con swatches HEX) e drop-zone Pocket Shelf per lo scambio rapido di file via AirDrop.
 3. **Cervello Assistivo Locale & Privacy-First (JARVIS Core):**

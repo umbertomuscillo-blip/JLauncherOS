@@ -5,7 +5,7 @@ import type { TokenStreamEvent, PipelineCompleteEvent } from "../../types/ipc_sc
 export const PromptPipelineView: React.FC = () => {
   const { status, call, subscribe } = useIPCBridge();
   const [promptInput, setPromptInput] = useState<string>(
-    "Genera un modulo Rust/AppKit per il rendering a 120 FPS su display ProMotion."
+    "Genera un modulo Rust/AppKit per il rendering a 60 FPS su display Mac."
   );
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [streamedText, setStreamedText] = useState<string>("");

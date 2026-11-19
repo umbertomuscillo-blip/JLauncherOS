@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JLauncherOS — Proposte di Riprogettazione Radicale</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+      --glass-bg: rgba(18, 20, 29, 0.65);
+      --glass-border: rgba(255, 255, 255, 0.16);
+      --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 12px 36px rgba(0, 0, 0, 0.45);
+      --spring: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: #06070a;
+      color: #fff;
+      min-height: 100vh;
+      display: flex;
+      flex-col;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    /* Top switcher */
+    .header-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 32px;
+      background: rgba(6, 7, 10, 0.75);
+      backdrop-filter: blur(24px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .brand-title {
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-badge {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      background: rgba(255, 255, 255, 0.1);
+      padding: 2px 8px;
+      border-radius: 999px;
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 4px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: rgba(255, 255, 255, 0.65);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 18px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.2s var(--spring);
+    }
+
+    .tab-btn:hover {
+      color: #fff;
+    }
+
+    .tab-btn.active {
+      background: #fff;
+      color: #000;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    /* Main Container */
+    .stage-wrapper {
+      margin-top: 72px;
+      width: 100%;
+      min-height: calc(100vh - 72px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 24px;
+      position: relative;
+    }
+
+    /* Ambient Living Wallpapers */
+    .ambient-bg {
+      position: absolute;
+      inset: 0;
+      pointer-events-none;
+      z-index: 0;
+      overflow: hidden;
+      transition: opacity 0.8s ease;
+    }
+
+    .mesh-glow {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(120px);
+      opacity: 0.45;
+      mix-blend-mode: screen;
+      animation: floatMesh 18s ease-in-out infinite alternate;
+    }
+
+    @keyframes floatMesh {
+      0% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(80px, -40px) scale(1.15); }
+      100% { transform: translate(-60px, 60px) scale(0.95); }
+    }
+
+    /* Proposal sections */
+    .proposal-view {
+      display: none;
+      width: 100%;
+      max-width: 1280px;
+      position: relative;
+      z-index: 10;
+      animation: fadeIn 0.4s var(--spring);
+    }
+
+    .proposal-view.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(12px) scale(0.99); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .proposal-header {
+      margin-bottom: 24px;
+      text-align: center;
+    }
+
+    .proposal-title {
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      margin-bottom: 6px;
+      background: linear-gradient(135deg, #ffffff 40%, #94a3b8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .proposal-subtitle {
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.6);
+      max-width: 680px;
+      margin: 0 auto;
+      line-height: 1.5;
+    }
+
+    /* PROPOSAL 1: VISION STAGE */
+    .vision-canvas {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    .glass-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(40px) saturate(190%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular);
+      border-radius: 28px;
+      padding: 28px;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.3s var(--spring), box-shadow 0.3s ease;
+    }
+
+    .glass-card:hover {
+      transform: translateY(-3px);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 20px 48px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Player Canvas */
+    .hero-player-card {
+      min-height: 280px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: radial-gradient(circle at 10% 20%, rgba(225, 29, 72, 0.25) 0%, transparent 60%),
+                  radial-gradient(circle at 90% 80%, rgba(56, 189, 248, 0.25) 0%, transparent 60%),
+                  var(--glass-bg);
+    }
+
+    .card-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .glass-pill-badge {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 6px 14px 6px 6px;
+      border-radius: 999px;
+    }
+
+    .pill-thumb {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      object-fit: cover;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    }
+
+    .pill-text {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .pill-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .pill-sub {
+      font-size: 9px;
+      color: rgba(255, 255, 255, 0.65);
+    }
+
+    .canvas-pill-tag {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      background: rgba(16, 185, 129, 0.2);
+      border: 1px solid rgba(52, 211, 153, 0.4);
+      color: #34d399;
+      padding: 4px 10px;
+      border-radius: 999px;
+      box-shadow: 0 0 12px rgba(52, 211, 153, 0.35);
+    }
+
+    .player-hero-title {
+      font-size: 32px;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      margin: 18px 0 4px;
+      line-height: 1.1;
+      text-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+    }
+
+    .player-hero-artist {
+      font-size: 14px;
+      color: rgba(255, 255, 255, 0.75);
+      font-weight: 500;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 999px;
+      margin: 16px 0 8px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 48%;
+      background: #fff;
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.85);
+      border-radius: 999px;
+    }
+
+    .time-labels {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.6);
+    }
+
+    /* Controls bar */
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      margin-top: 12px;
+    }
+
+    .ctrl-btn {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #fff;
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s var(--spring);
+    }
+
+    .ctrl-btn:hover {
+      background: rgba(255, 255, 255, 0.22);
+      transform: scale(1.05);
+    }
+
+    .ctrl-btn.play-main {
+      width: 52px;
+      height: 52px;
+      background: #fff;
+      color: #000;
+      border: none;
+      box-shadow: 0 6px 20px rgba(255, 255, 255, 0.35);
+    }
+
+    /* Horizon Sun Card */
+    .horizon-hero-card {
+      min-height: 280px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: radial-gradient(circle at 50% 100%, rgba(251, 146, 60, 0.28) 0%, transparent 70%),
+                  var(--glass-bg);
+    }
+
+    .horizon-meta-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+
+    .sun-arc-container {
+      position: relative;
+      height: 120px;
+      width: 100%;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .arc-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .glowing-sun {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #fef08a 0%, #f97316 55%, #dc2626 100%);
+      box-shadow: 0 0 36px rgba(249, 115, 22, 0.8), 0 0 72px rgba(239, 68, 68, 0.4);
+      border: 1px solid rgba(254, 240, 138, 0.6);
+      transform: translateY(-8px);
+      z-index: 2;
+    }
+
+    /* Floating Island Dock */
+    .spatial-dock-container {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      margin-top: 16px;
+    }
+
+    .spatial-dock {
+      background: rgba(18, 20, 29, 0.75);
+      backdrop-filter: blur(48px) saturate(200%);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 24px 60px rgba(0, 0, 0, 0.6);
+      border-radius: 36px;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .dock-app-icon {
+      width: 58px;
+      height: 58px;
+      border-radius: 22%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      cursor: pointer;
+      transition: all 0.25s var(--spring);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 18px rgba(0, 0, 0, 0.4);
+    }
+
+    .dock-app-icon:hover {
+      transform: translateY(-8px) scale(1.12);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 16px 28px rgba(0, 0, 0, 0.6);
+    }
+
+    .dock-label {
+      position: absolute;
+      bottom: -22px;
+      font-size: 10px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.8);
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    .dock-app-icon:hover .dock-label {
+      opacity: 1;
+    }
+
+    /* PROPOSAL 2: EDITORIAL STUDIO */
+    .studio-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 24px;
+    }
+
+    /* Turntable 3D Card */
+    .turntable-card {
+      background: radial-gradient(circle at 40% 30%, #1e2130 0%, #0d0f17 100%);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: var(--glass-specular);
+      border-radius: 28px;
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .turntable-body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 36px;
+      padding: 24px 0;
+    }
+
+    .vinyl-disc {
+      width: 170px;
+      height: 170px;
+      border-radius: 50%;
+      position: relative;
+      animation: spin 3s linear infinite;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.7), inset 0 0 16px rgba(255, 255, 255, 0.15);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .vinyl-splatter {
+      background: radial-gradient(circle at 45% 45%, rgba(6, 182, 212, 0.9) 0%, rgba(14, 116, 144, 0.4) 35%, rgba(255, 255, 255, 0.7) 65%, #0891b2 100%);
+    }
+
+    .vinyl-grooves {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(from 45deg, transparent 0deg, rgba(255,255,255,0.3) 50deg, transparent 100deg, transparent 180deg, rgba(255,255,255,0.3) 230deg, transparent 280deg);
+      mix-blend-mode: overlay;
+    }
+
+    .vinyl-center-art {
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      border: 2px solid #000;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .tonearm {
+      width: 8px;
+      height: 110px;
+      background: linear-gradient(180deg, #d1d5db 0%, #6b7280 100%);
+      border-radius: 999px;
+      position: relative;
+      transform: rotate(24deg);
+      transform-origin: top right;
+      box-shadow: 2px 4px 12px rgba(0, 0, 0, 0.5);
+    }
+
+    .tonearm-head {
+      position: absolute;
+      bottom: -6px;
+      left: -4px;
+      width: 16px;
+      height: 22px;
+      background: #f59e0b;
+      border-radius: 4px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+    }
+
+    /* Editorial Statement Weather */
+    .editorial-weather-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(40px);
+      border: 1px solid var(--glass-border);
+      border-radius: 28px;
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .statement-huge {
+      font-size: 54px;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      line-height: 0.95;
+    }
+
+    .statement-medium {
+      font-size: 24px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.7);
+      margin: 8px 0 16px;
+    }
+
+    .forecast-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      margin: 6px 0;
+    }
+
+    .temp-range-bar {
+      flex: 1;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 999px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .temp-range-fill {
+      position: absolute;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #38bdf8 0%, #fbbf24 60%, #f97316 100%);
+    }
+
+    /* PROPOSAL 3: BENTO HORIZON */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      grid-template-rows: 240px 180px;
+      gap: 18px;
+    }
+
+    .bento-item-2x1 {
+      grid-column: span 2;
+    }
+
+    .bento-item-2x2 {
+      grid-column: span 2;
+      grid-row: span 2;
+    }
+
+    .bento-item-1x1 {
+      grid-column: span 1;
+    }
+
+    .bento-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(36px);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-specular);
+      border-radius: 24px;
+      padding: 22px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: all 0.3s var(--spring);
+    }
+
+    .bento-card:hover {
+      transform: translateY(-4px);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 20px 40px rgba(0, 0, 0, 0.6);
+    }
+
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top bar switcher -->
+  <header class="header-nav">
+    <div class="brand-title">
+      <span>JLauncherOS</span>
+      <span class="brand-badge">Design Vision</span>
+    </div>
+
+    <div class="nav-tabs">
+      <button class="tab-btn active" onclick="switchProposal('p1')">1. Vision Stage (Spatial Glass)</button>
+      <button class="tab-btn" onclick="switchProposal('p2')">2. Editorial Studio (Vinyl & Horizon)</button>
+      <button class="tab-btn" onclick="switchProposal('p3')">3. Bento Horizon (Executive 2026)</button>
+    </div>
+
+    <div style="font-size: 11px; font-family: var(--font-mono); color: rgba(255,255,255,0.5);">
+      Target: 60 FPS Fluido
+    </div>
+  </header>
+
+  <main class="stage-wrapper">
+    <!-- Living Ambient Background -->
+    <div class="ambient-bg" id="ambientBg">
+      <div class="mesh-glow" style="width: 500px; height: 500px; background: #6366f1; top: 10%; left: 15%;"></div>
+      <div class="mesh-glow" style="width: 600px; height: 600px; background: #ec4899; top: 20%; right: 10%; animation-delay: -5s;"></div>
+      <div class="mesh-glow" style="width: 550px; height: 550px; background: #06b6d4; bottom: 5%; left: 35%; animation-delay: -10s;"></div>
+    </div>
+
+    <!-- PROPOSTA 1: VISION STAGE -->
+    <section class="proposal-view active" id="p1">
+      <div class="proposal-header">
+        <h2 class="proposal-title">Proposta 1: Vision Stage</h2>
+        <p class="proposal-subtitle">
+          Ispirato a <strong>VisionOS</strong> e <strong>macOS Sequoia</strong>. Elimina la noiosa matrice uniforme e introduce un maestoso palco centrale per musica ed eventi solari, con un <strong>Floating Glass Dock</strong> inferiore per le app frequenti.
+        </p>
+      </div>
+
+      <div class="vision-canvas">
+        <!-- Hero Music Player -->
+        <div class="glass-card hero-player-card">
+          <div class="card-top-row">
+            <div class="glass-pill-badge">
+              <img src="https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=100" class="pill-thumb" alt="Thumb">
+              <div class="pill-text">
+                <span class="pill-title">Starboy (feat. Daft Punk)</span>
+                <span class="pill-sub">The Weeknd — Starboy</span>
+              </div>
+            </div>
+            <span class="canvas-pill-tag">✦ Canvas Live</span>
+          </div>
+
+          <div>
+            <h1 class="player-hero-title">Starboy</h1>
+            <p class="player-hero-artist">The Weeknd • Daft Punk</p>
+          </div>
+
+          <div>
+            <div class="progress-track">
+              <div class="progress-fill"></div>
+            </div>
+            <div class="time-labels">
+              <span>1:34</span>
+              <span>3:50</span>
+            </div>
+
+            <div class="controls-row">
+              <button class="ctrl-btn">⏮</button>
+              <button class="ctrl-btn play-main">▶</button>
+              <button class="ctrl-btn">⏭</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hero Horizon Weather -->
+        <div class="glass-card horizon-hero-card">
+          <div class="horizon-meta-top">
+            <div>
+              <span style="font-size: 11px; text-transform: uppercase; font-weight: 700; letter-spacing: 0.08em; color: rgba(255,255,255,0.6);">Orizzonte Solare</span>
+              <h2 style="font-size: 22px; font-weight: 800; margin-top: 2px;">Sera a Bari</h2>
+              <span style="font-size: 13px; color: rgba(255,255,255,0.7);">Sereno notturno • Vento 7 km/h</span>
+            </div>
+            <div style="text-align: right;">
+              <span style="font-size: 42px; font-weight: 900; letter-spacing: -0.04em;">16°</span>
+              <span style="display: block; font-size: 10px; font-family: var(--font-mono); color: #fbbf24;">▲ 20° ▼ 11°</span>
+            </div>
+          </div>
+
+          <!-- 3D Sun Sphere traversing the arc -->
+          <div class="sun-arc-container">
+            <svg class="arc-svg" viewBox="0 0 300 80" preserveAspectRatio="none">
+              <path d="M 0 75 Q 150 20, 300 75" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="2" />
+            </svg>
+            <div class="glowing-sun"></div>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; font-size: 11px; font-family: var(--font-mono); color: rgba(255,255,255,0.6); border-top: 1px solid rgba(255,255,255,0.1); pt: 8px;">
+            <span>Alba 06:42</span>
+            <span>Tramonto 19:15</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Spatial Glass Dock for Apps -->
+      <div class="spatial-dock-container">
+        <div class="spatial-dock">
+          <div class="dock-app-icon" style="background: linear-gradient(135deg, #0284c7, #0369a1);">
+            <span style="font-size: 24px;">🌐</span>
+            <span class="dock-label">Safari</span>
+          </div>
+          <div class="dock-app-icon" style="background: linear-gradient(135deg, #3b82f6, #1d4ed8);">
+            <span style="font-size: 24px;">💻</span>
+            <span class="dock-label">VS Code</span>
+          </div>
+          <div class="dock-app-icon" style="background: linear-gradient(135deg, #10b981, #047857);">
+            <span style="font-size: 24px;">🎵</span>
+            <span class="dock-label">Spotify</span>
+          </div>
+          <div class="dock-app-icon" style="background: linear-gradient(135deg, #a855f7, #7e22ce);">
+            <span style="font-size: 24px;">🎨</span>
+            <span class="dock-label">Figma</span>
+          </div>
+          <div class="dock-app-icon" style="background: linear-gradient(135deg, #f97316, #c2410c);">
+            <span style="font-size: 24px;">⚡</span>
+            <span class="dock-label">Terminal</span>
+          </div>
+          <div class="dock-app-icon" style="background: linear-gradient(135deg, #64748b, #334155);">
+            <span style="font-size: 24px;">📂</span>
+            <span class="dock-label">Tutte le App</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROPOSTA 2: EDITORIAL STUDIO -->
+    <section class="proposal-view" id="p2">
+      <div class="proposal-header">
+        <h2 class="proposal-title">Proposta 2: Editorial Studio</h2>
+        <p class="proposal-subtitle">
+          Ispirato alle tue reference fotografiche. Il giradischi in <strong>acrilico splatter</strong> e la tipografia editoriale da rivista internazionale creano un look di lusso senza tempo.
+        </p>
+      </div>
+
+      <div class="studio-grid">
+        <!-- Physical Vinyl Studio Card -->
+        <div class="turntable-card">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #fbbf24;">● Vinyl Edition 33 RPM</span>
+            <span style="font-size: 11px; font-family: var(--font-mono); color: rgba(255,255,255,0.6);">Finitura Splatter</span>
+          </div>
+
+          <div class="turntable-body">
+            <!-- Spinning Splatter Vinyl -->
+            <div class="vinyl-disc vinyl-splatter">
+              <div class="vinyl-grooves"></div>
+              <div class="vinyl-center-art">
+                <img src="https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=100" style="width:100%; height:100%; object-fit:cover;" alt="Center">
+              </div>
+            </div>
+
+            <!-- Tonearm Hardware -->
+            <div style="display: flex; flex-direction: column; align-items: center;">
+              <div class="tonearm">
+                <div class="tonearm-head"></div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h3 style="font-size: 20px; font-weight: 800;">Starboy (feat. Daft Punk)</h3>
+            <p style="font-size: 13px; color: rgba(255,255,255,0.65);">The Weeknd • Master Hi-Fi Studio</p>
+
+            <div class="controls-row" style="margin-top: 16px;">
+              <button class="ctrl-btn">⏮</button>
+              <button class="ctrl-btn play-main">▶</button>
+              <button class="ctrl-btn">⏭</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Editorial Weather Card -->
+        <div class="editorial-weather-card">
+          <div>
+            <div class="statement-huge">16°</div>
+            <div class="statement-medium">ora a Bari percepiti 15°</div>
+            <div style="display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: #38bdf8;">
+              <span>🌧 Sereno Notturno</span>
+            </div>
+          </div>
+
+          <!-- Weekly Range Bars -->
+          <div style="margin-top: 24px;">
+            <span style="font-size: 11px; text-transform: uppercase; font-weight: 700; letter-spacing: 0.08em; color: rgba(255,255,255,0.5);">Previsioni Settimanali</span>
+            <div class="forecast-bar-row">
+              <span style="width: 32px;">Gio</span>
+              <span>🌧</span>
+              <span style="font-family: var(--font-mono); font-size: 11px;">11°</span>
+              <div class="temp-range-bar">
+                <div class="temp-range-fill" style="left: 15%; width: 60%;"></div>
+              </div>
+              <span style="font-family: var(--font-mono); font-size: 11px;">20°</span>
+            </div>
+            <div class="forecast-bar-row">
+              <span style="width: 32px;">Ven</span>
+              <span>⛅</span>
+              <span style="font-family: var(--font-mono); font-size: 11px;">12°</span>
+              <div class="temp-range-bar">
+                <div class="temp-range-fill" style="left: 25%; width: 55%;"></div>
+              </div>
+              <span style="font-family: var(--font-mono); font-size: 11px;">21°</span>
+            </div>
+            <div class="forecast-bar-row">
+              <span style="width: 32px;">Sab</span>
+              <span>☀️</span>
+              <span style="font-family: var(--font-mono); font-size: 11px;">14°</span>
+              <div class="temp-range-bar">
+                <div class="temp-range-fill" style="left: 40%; width: 50%;"></div>
+              </div>
+              <span style="font-family: var(--font-mono); font-size: 11px;">24°</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROPOSTA 3: BENTO HORIZON -->
+    <section class="proposal-view" id="p3">
+      <div class="proposal-header">
+        <h2 class="proposal-title">Proposta 3: Bento Horizon</h2>
+        <p class="proposal-subtitle">
+          La struttura a <strong>Bento Box modulare</strong> usata nei prodotti di punta del 2026. Ogni modulo ha un peso proporzionato alle tue abitudini e interagisce con la luce.
+        </p>
+      </div>
+
+      <div class="bento-grid">
+        <!-- Bento 1: Large Player Canvas (2x2) -->
+        <div class="bento-card bento-item-2x2" style="background: radial-gradient(circle at 80% 20%, rgba(244,63,94,0.3) 0%, transparent 60%), var(--glass-bg);">
+          <div class="card-top-row">
+            <span class="canvas-pill-tag">Spotify Master</span>
+            <span style="font-size: 11px; font-family: var(--font-mono); color: rgba(255,255,255,0.6);">24-Bit FLAC</span>
+          </div>
+
+          <div>
+            <h2 style="font-size: 34px; font-weight: 900; line-height: 1.05;">Red Velvet</h2>
+            <p style="font-size: 14px; color: rgba(255,255,255,0.7); margin-top: 4px;">Past Alone — Water Deluxe</p>
+          </div>
+
+          <div>
+            <div class="progress-track">
+              <div class="progress-fill" style="width: 65%;"></div>
+            </div>
+            <div class="time-labels">
+              <span>1:20</span>
+              <span>2:27</span>
+            </div>
+            <div class="controls-row">
+              <button class="ctrl-btn">⏮</button>
+              <button class="ctrl-btn play-main">▶</button>
+              <button class="ctrl-btn">⏭</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bento 2: Weather Glance (2x1) -->
+        <div class="bento-card bento-item-2x1">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.6);">Meteo in Tempo Reale</span>
+            <span style="font-size: 28px; font-weight: 900;">16°</span>
+          </div>
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 12px;">
+            <div style="font-size: 13px; font-weight: 600;">Bari • Sereno Notturno</div>
+            <div style="font-family: var(--font-mono); font-size: 11px; color: #38bdf8;">Percepiti 15°</div>
+          </div>
+        </div>
+
+        <!-- Bento 3: Apple Silicon M4 Hardware (1x1) -->
+        <div class="bento-card bento-item-1x1">
+          <span style="font-size: 11px; font-weight: 700; color: rgba(255,255,255,0.6);">M4 Telemetry</span>
+          <div style="margin: auto 0; text-align: center;">
+            <span style="font-size: 32px; font-weight: 900; color: #22d3ee;">21%</span>
+            <span style="display: block; font-size: 10px; color: rgba(255,255,255,0.5);">CPU Load</span>
+          </div>
+          <span style="font-size: 10px; font-family: var(--font-mono); color: #34d399;">18.4 / 36 GB RAM</span>
+        </div>
+
+        <!-- Bento 4: Jarvis Quick Action (1x1) -->
+        <div class="bento-card bento-item-1x1" style="background: radial-gradient(circle at 50% 50%, rgba(99,102,241,0.25) 0%, var(--glass-bg));">
+          <span style="font-size: 11px; font-weight: 700; color: #a5b4fc;">JARVIS Focus</span>
+          <div style="margin: auto 0; text-align: center;">
+            <span style="font-size: 26px;">🧠</span>
+            <span style="display: block; font-size: 11px; font-weight: 700; margin-top: 4px;">Deep Work</span>
+          </div>
+          <span style="font-size: 10px; color: rgba(255,255,255,0.5);">Nessuna distrazione</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    function switchProposal(id) {
+      document.querySelectorAll('.proposal-view').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      
+      const target = document.getElementById(id);
+      if (target) target.classList.add('active');
+
+      const btnIndex = id === 'p1' ? 0 : id === 'p2' ? 1 : 2;
+      document.querySelectorAll('.tab-btn')[btnIndex].classList.add('active');
+
+      // Shift ambient wallpaper color on switch
+      const ambient = document.getElementById('ambientBg');
+      if (id === 'p1') {
+        ambient.innerHTML = `
+          <div class="mesh-glow" style="width: 500px; height: 500px; background: #6366f1; top: 10%; left: 15%;"></div>
+          <div class="mesh-glow" style="width: 600px; height: 600px; background: #ec4899; top: 20%; right: 10%;"></div>
+          <div class="mesh-glow" style="width: 550px; height: 550px; background: #06b6d4; bottom: 5%; left: 35%;"></div>
+        `;
+      } else if (id === 'p2') {
+        ambient.innerHTML = `
+          <div class="mesh-glow" style="width: 550px; height: 550px; background: #ea580c; top: 15%; left: 10%;"></div>
+          <div class="mesh-glow" style="width: 600px; height: 600px; background: #b91c1c; top: 30%; right: 15%;"></div>
+          <div class="mesh-glow" style="width: 500px; height: 500px; background: #0f172a; bottom: 10%; left: 40%;"></div>
+        `;
+      } else {
+        ambient.innerHTML = `
+          <div class="mesh-glow" style="width: 500px; height: 500px; background: #3b82f6; top: 10%; left: 20%;"></div>
+          <div class="mesh-glow" style="width: 550px; height: 550px; background: #8b5cf6; top: 25%; right: 20%;"></div>
+          <div class="mesh-glow" style="width: 500px; height: 500px; background: #10b981; bottom: 10%; left: 30%;"></div>
+        `;
+      }
+    }
+  </script>
+</body>
+</html>

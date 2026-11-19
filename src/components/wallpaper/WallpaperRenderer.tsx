@@ -6,7 +6,7 @@ import { iconSrc } from '@/services/tauriBridge';
 export const WallpaperRenderer: React.FC = () => {
   const { theme } = useLauncherState();
   const { isAnimationPaused } = useVisibilityPause();
-  const { wallpaper, glassMode, glassTintColorHex } = theme;
+  const { wallpaper, glassMode, glassTintColorHex, wallpaperPreset = 'tahoe_cobalt' } = theme;
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const sunCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -362,15 +362,90 @@ export const WallpaperRenderer: React.FC = () => {
         />
       )}
 
-      {/* 2. Sfondo Statico Fallback (Gradiente Cosmico macOS Tahoe) */}
+      {/* 2. Sfondo Statico Caustico Nativo macOS 26 Tahoe (3 Preset ad alta rifrazione) */}
       {wallpaper.type === 'static' && !wallpaper.filePath && (
         <div
-          className="w-full h-full"
+          className="relative w-full h-full overflow-hidden transition-all duration-700"
           style={{
             background:
-              'radial-gradient(ellipse at top, #1e1b4b 0%, #0f172a 45%, #020617 100%)',
+              wallpaperPreset === 'golden_gate'
+                ? 'linear-gradient(168deg, #3f5878 0%, #647d9b 38%, #c79a7d 74%, #f6bc73 100%)'
+                : wallpaperPreset === 'obsidian_silk'
+                ? 'radial-gradient(ellipse at 72% 18%, #1e1b2e 0%, #0a0d16 52%, #05060a 100%)'
+                : 'radial-gradient(ellipse at 22% 15%, #1d4ed8 0%, #0c1e4a 38%, #060b19 85%)',
           }}
-        />
+        >
+          {wallpaperPreset === 'tahoe_cobalt' && (
+            <>
+              <div
+                className="absolute -left-[12%] -top-[18%] h-[85%] w-[68%] rotate-[-18deg] rounded-full opacity-75 blur-[64px]"
+                style={{
+                  background:
+                    'linear-gradient(135deg, rgba(56, 189, 248, 0.82) 0%, rgba(37, 99, 235, 0.65) 48%, rgba(15, 23, 42, 0) 100%)',
+                }}
+              />
+              <div
+                className="absolute left-[18%] top-[10%] h-[95%] w-[65%] rotate-[14deg] rounded-full opacity-65 blur-[80px]"
+                style={{
+                  background:
+                    'radial-gradient(circle at 45% 40%, rgba(125, 211, 252, 0.72) 0%, rgba(59, 130, 246, 0.44) 45%, rgba(30, 58, 138, 0) 75%)',
+                }}
+              />
+              <div
+                className="absolute -right-[10%] bottom-[-18%] h-[82%] w-[60%] rotate-[-22deg] rounded-full opacity-70 blur-[70px]"
+                style={{
+                  background:
+                    'linear-gradient(145deg, rgba(14, 165, 233, 0.78) 0%, rgba(79, 70, 229, 0.52) 55%, rgba(2, 6, 23, 0) 100%)',
+                }}
+              />
+              <div
+                className="absolute inset-x-0 top-[24%] h-[220px] -rotate-12 opacity-40 blur-[40px]"
+                style={{
+                  background:
+                    'linear-gradient(90deg, transparent 5%, rgba(186, 230, 253, 0.55) 42%, rgba(96, 165, 250, 0.4) 68%, transparent 95%)',
+                }}
+              />
+            </>
+          )}
+
+          {wallpaperPreset === 'golden_gate' && (
+            <>
+              <div
+                className="absolute left-[15%] bottom-[-15%] h-[62%] w-[75%] rounded-full opacity-85 blur-[72px]"
+                style={{
+                  background:
+                    'radial-gradient(ellipse at center, rgba(253, 186, 116, 0.92) 0%, rgba(251, 146, 60, 0.58) 45%, rgba(148, 163, 184, 0) 78%)',
+                }}
+              />
+              <div
+                className="absolute -left-[10%] top-[-10%] h-[55%] w-[65%] rounded-full opacity-65 blur-[64px]"
+                style={{
+                  background:
+                    'radial-gradient(circle, rgba(147, 197, 253, 0.45) 0%, rgba(51, 65, 85, 0) 72%)',
+                }}
+              />
+            </>
+          )}
+
+          {wallpaperPreset === 'obsidian_silk' && (
+            <>
+              <div
+                className="absolute -left-[8%] top-[12%] h-[72%] w-[52%] rotate-[22deg] rounded-full opacity-75 blur-[70px]"
+                style={{
+                  background:
+                    'linear-gradient(125deg, rgba(245, 158, 11, 0.36) 0%, rgba(217, 119, 6, 0.14) 55%, transparent 90%)',
+                }}
+              />
+              <div
+                className="absolute -right-[8%] bottom-[5%] h-[78%] w-[58%] -rotate-[18deg] rounded-full opacity-75 blur-[76px]"
+                style={{
+                  background:
+                    'linear-gradient(125deg, rgba(56, 189, 248, 0.34) 0%, rgba(99, 102, 241, 0.24) 52%, transparent 88%)',
+                }}
+              />
+            </>
+          )}
+        </div>
       )}
 
       {/* 3. Dynamic HEIC (Giorno / Notte) */}
@@ -430,8 +505,8 @@ export const WallpaperRenderer: React.FC = () => {
               : `blur(${wallpaper.blurIntensity * 0.42}px)`,
           backgroundColor:
             wallpaper.type === 'dynamic_sun' || wallpaper.type === 'dynamic_weather'
-              ? 'rgba(0, 0, 0, 0.08)'
-              : `rgba(0, 0, 0, ${Math.min(0.65, 0.15 + (wallpaper.blurIntensity / 100) * 0.35)})`,
+              ? 'rgba(0, 0, 0, 0.06)'
+              : `rgba(0, 0, 0, ${Math.min(0.28, 0.04 + (wallpaper.blurIntensity / 100) * 0.22)})`,
         }}
         className="absolute inset-0 transition-[backdrop-filter,background-color] duration-150 pointer-events-none"
         aria-hidden="true"

@@ -94,7 +94,7 @@ export const PixelPet: React.FC<PixelPetProps> = ({
 
     const phrases = [
       'Purrr...',
-      '120 Hz ProMotion!',
+      'Fluidità 60 FPS!',
       'M4 Silicon Chill',
       'Focus JARVIS',
       'Volume al top 🎵',

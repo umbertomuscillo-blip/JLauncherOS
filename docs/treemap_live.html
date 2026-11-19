@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>JLauncherOS · Master Architecture Treemap Live</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif; background: #090b10; color: #f5f5f7; padding: 28px; }
+    header { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; margin-bottom: 22px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 16px; }
+    h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+    .meta { font-size: 12px; color: #8e8e93; }
+    input[type="search"] { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 14px; border-radius: 999px; width: 280px; outline: none; }
+    .agents { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 24px; }
+    .agent-pill { padding: 8px 14px; border-radius: 999px; font-size: 12px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); }
+    .agent-pill.status-working { border-color: #30d158; background: rgba(48,209,88,0.16); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+    .card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 18px; padding: 16px 18px; backdrop-filter: blur(14px); }
+    .card h2 { margin: 0 0 10px; font-size: 15px; color: #bf5af2; }
+    .card ul { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.55; color: #d1d1d6; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>🌳 JLauncherOS · Master Architecture Treemap (Live)</h1>
+      <div class="meta">Generata il 2026-11-19 01:43:54 UTC · Sorgente: docs/MASTER_ARCHITECTURE_TREEMAP.md</div>
+    </div>
+    <input id="filter" type="search" placeholder="Filtra ramo o componente..." />
+  </header>
+  <div class="agents"><div class="agent-pill status-idle"><strong>AgentRole.SYSADMIN</strong> <span>(idle · 3 task)</span></div>
+<div class="agent-pill status-idle"><strong>AgentRole.UNISTEM</strong> <span>(idle · 0 task)</span></div>
+<div class="agent-pill status-idle"><strong>AgentRole.CODEDEV</strong> <span>(idle · 1 task)</span></div>
+<div class="agent-pill status-idle"><strong>AgentRole.SOCIALSCOUT</strong> <span>(idle · 1 task)</span></div>
+<div class="agent-pill status-idle"><strong>AgentRole.WZBUSINESS</strong> <span>(idle · 0 task)</span></div></div>
+  <main class="grid" id="grid"><section class="card" data-search="🧭 navigazione rapida"><h2>🧭 Navigazione Rapida</h2><ul><li>[1. LIVELLO 1: Hardware &amp; Windowing (Rust / Tauri v2 &amp; Cocoa)](#-1-livello-1-hardware--windowing-rust--tauri-v2--cocoa)</li><li>[2. LIVELLO 2: Presentazione &amp; UX (React 18 + Tailwind v4 + 120 FPS)](#-2-livello-2-presentazione--ux-react-18--tailwind-v4--120-fps)</li><li>[3. LIVELLO 3: Cervello Locale &amp; Subagenti (Python 3.12 Daemon)](#-3-livello-3-cervello-locale--subagenti-python-312-daemon)</li><li>[4. RIEPILOGO STATO &amp; VOTI PRIORITÀ](#-4-riepilogo-stato--voti-priorità)</li><li>📌 1.1 Dual-Window Manager &amp; Lifecycle</li><li>File Principali:** `@src-tauri/src/window_manager.rs`, `@src-tauri/src/lib.rs`</li><li>Stato Attuale:** ✅ **ATTIVO**</li><li>Funzionalità:** Mantiene le 2 finestre Cocoa native trasparenti (`launcher` full-screen e `notch` overlay); gestisce il cursore del mouse tra display multipli e il lock atomico anti-spam per la hotkey ⌘4.</li><li>Direttrici di Espansione:**</li><li>`1.1.E` **Notch-Integrated HUD:** il Notch si espande morbidamente verso il basso creando un canvas informativo per risposte, schede e grafici di JARVIS senza creare finestre terze disgiunte.</li><li>`1.1.F` **Display Primario Fisso:** all&#x27;attivazione con ⌘4, il Launcher si apre e rimane ancorato sempre sul monitor primario di macOS per garantire coerenza spaziale assoluta.</li><li>📌 1.2 Hardware Notch Detector</li><li>File Principali:** `@src-tauri/src/notch_detector.rs`</li><li>Stato Attuale:** ✅ **ATTIVO**</li><li>Funzionalità:** Interroga `NSScreen.safeAreaInsets` di AppKit con canale asincrono `tokio::sync::oneshot`; calcola millimetricamente la posizione dell&#x27;overlay e gestisce il fallback per Mac desktop senza notch.</li><li>Direttrici di Espansione:**</li><li>`1.2.E` **Floating Dynamic Island Fallback:** su monitor esterni desktop o display senza notch fisico (e con Menu Bar nascosta), l&#x27;overlay si trasforma in una Dynamic Island fluttuante staccata dai bordi con raccordi squircle morbidi a pillola.</li><li>📌 1.3 Parallel App Indexer &amp; Treemap Live Web Viewer</li><li>File Principali:** `@src-tauri/src/app_indexer.rs`</li><li>Stato Attuale:** ✅ **ATTIVO**</li><li>Funzionalità:** Scansione parallela con `rayon` (&lt;80ms) di `/Applications`; estrazione dei bundle `.icns` $\to$ PNG 256px e cache persistente in `~/Library/Caches/com.jarvis.jlauncheros/icons`.</li><li>Direttrici di Espansione:**</li><li>`1.3.E` **Treemap Live Web Viewer &amp; Project Visualizer:** bridge ultra-rapido con browser. Quando JARVIS deve illustrare l&#x27;architettura o discutere dello stato del progetto partendo da un file treemap base, genera o aggiorna al volo una visualizzazione grafica interattiva (HTML/SVG/Mermaid reattivo e leggero) visualizzabile e navigabile istantaneamente nel browser.</li><li>📌 1.4 Gestures, Hotkeys &amp; TCC Accessibility</li><li>File Principali:** `@src-tauri/src/gestures_hotkeys.rs`</li><li>Stato Attuale:** ✅ **ATTIVO**</li><li>Funzionalità:** Hotkey globale ⌘4; supporto multitouch trackpad protetto da `std::panic::catch_unwind`; verifica permessi di accessibilità TCC `AXIsProcessTrustedWithOptions`.</li><li>Direttrici di Espansione:**</li><li>`1.4.E` **Multitouch 4-Dita, Notch Hover &amp; Corner Player:** gesture a 4 dita per il Launcher; scorrimento del cursore mouse sul Notch in cima allo schermo per farlo discendere immediatamente; Hot Corner attivo su un angolo dedicato per richiamare al volo il super player musicale (Spotify/Vinyl).</li><li>📌 1.5 Sidecar Supervisor &amp; PPID Watchdog</li><li>File Principali:** `@src-tauri/src/sidecar_manager.rs`, `@backend/main.py`</li><li>Stato Attuale:** ✅ **ATTIVO**</li><li>Funzionalità:** Avvio del daemon Python con thread di supervisione `python-sidecar-supervisor`, auto-restart in caso di crash e passaggio token effimero crittografico `JLAUNCHER_IPC_SECRET`.</li><li>Direttrici di Espansione:**</li><li>`1.5.E` **Widget Modulare Telemetria Daemon M4:** indicatore di stato modulare integrabile tra i widget del Notch o del Launcher (RAM allocata dal daemon, carico Neural Engine M4, stato socket `127.0.0.1:8765`, latenza IPC).</li><li>📌 1.6 File Operations &amp; Media System Bridge</li><li>File Principali:** `@src-tauri/src/file_ops_uninstaller.rs`, `@src-tauri/src/media_system_bridge.rs`</li><li>Stato Attuale:** ✅ **ATTIVO**</li><li>Funzionalità:** Ricerca Spotlight (`mdfind`) e disinstallazione su thread pool `spawn_blocking`; cache della batteria (30s TTL) e stato Spotify/Apple Music (1.5s TTL).</li><li>Direttrici di Espansione:**</li></ul></section></main>
+  <script>
+    const input = document.getElementById('filter');
+    const cards = Array.from(document.querySelectorAll('.card'));
+    input.addEventListener('input', () => {
+      const q = input.value.trim().toLowerCase();
+      cards.forEach(c => {
+        c.style.display = !q || c.textContent.toLowerCase().includes(q) ? '' : 'none';
+      });
+    });
+  </script>
+</body>
+</html>

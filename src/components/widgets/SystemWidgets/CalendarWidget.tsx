@@ -13,16 +13,43 @@ import {
 import type { CalendarWidgetStyle, WidgetConfig, WidgetSize } from '~types';
 import { getFocusStatus, type FocusStatus } from '@/services/tauriBridge';
 import { useVisibilityPause } from '@/context/VisibilityPauseContext';
+import { useLauncherState } from '@/context/LauncherStateContext';
+import {
+  getMessages,
+  formatMonthName,
+  formatShortMonth,
+  formatDaysLeft,
+  type LaunchMeLang,
+} from '@/i18n/launchmeLocale';
 
 interface CalendarWidgetProps {
   widget: WidgetConfig;
   size?: WidgetSize;
 }
 
-const WEEKDAYS = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
+const LOCALE_MAP: Record<LaunchMeLang, string> = {
+  it: 'it-IT',
+  en: 'en-US',
+  es: 'es-ES',
+  fr: 'fr-FR',
+  de: 'de-DE',
+};
+
+function getWeekdayInitials(localeTag: string): string[] {
+  // 2024-01-01 is a Monday
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(2024, 0, 1 + i);
+    return new Intl.DateTimeFormat(localeTag, { weekday: 'narrow' }).format(d).toUpperCase();
+  });
+}
 
 export const CalendarWidget: FC<CalendarWidgetProps> = memo(({ widget, size = widget.size }) => {
   const { isAnimationPaused } = useVisibilityPause();
+  const { theme } = useLauncherState();
+  const lang: LaunchMeLang = (theme.language as LaunchMeLang) || 'it';
+  const localeTag = LOCALE_MAP[lang] ?? 'it-IT';
+  const msg = getMessages(lang);
+  const weekdays = useMemo(() => getWeekdayInitials(localeTag), [localeTag]);
   const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
   const today = useMemo(() => new Date(), []);
   const [focusState, setFocusState] = useState<FocusStatus>({
@@ -54,12 +81,12 @@ export const CalendarWidget: FC<CalendarWidgetProps> = memo(({ widget, size = wi
   }, [isAnimationPaused]);
 
   const style: CalendarWidgetStyle =
-    (widget.settings?.style as CalendarWidgetStyle) || 'month';
+    (widget.settings?.style as CalendarWidgetStyle) || 'dot_matrix';
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
 
-  const monthName = currentDate.toLocaleDateString('it-IT', { month: 'long' }).toUpperCase();
+  const monthName = formatMonthName(currentDate, lang).toUpperCase();
 
   const handlePrevMonth = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -216,13 +243,13 @@ export const CalendarWidget: FC<CalendarWidgetProps> = memo(({ widget, size = wi
   // ───────────────────────── 1. AGENDA STYLE ─────────────────────────
   if (style === 'agenda') {
     const todayNum = today.getDate();
-    const todayWeekday = today.toLocaleDateString('it-IT', { weekday: 'long' }).toUpperCase();
-    const todayMonth = today.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }).toUpperCase();
+    const todayWeekday = today.toLocaleDateString(localeTag, { weekday: 'long' }).toUpperCase();
+    const todayMonth = today.toLocaleDateString(localeTag, { month: 'long', year: 'numeric' }).toUpperCase();
 
     const sampleAgenda = [
-      { time: '10:00', title: 'Daily Standup & Sync', tag: 'Lavoro', color: 'bg-blue-400' },
-      { time: '14:30', title: 'Review Architettura M4', tag: 'Progetto', color: 'bg-purple-400' },
-      { time: '17:00', title: 'Sessione Deep Work', tag: 'Focus', color: 'bg-emerald-400' },
+      { time: '10:00', title: 'Daily Standup & Sync', tag: 'Work', color: 'bg-blue-400' },
+      { time: '14:30', title: 'Review M4 Architecture', tag: 'Project', color: 'bg-purple-400' },
+      { time: '17:00', title: 'Deep Work Session', tag: 'Focus', color: 'bg-emerald-400' },
     ];
 
     return (
@@ -230,7 +257,7 @@ export const CalendarWidget: FC<CalendarWidgetProps> = memo(({ widget, size = wi
         <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
           <span className="text-xs font-semibold text-white/90 flex items-center gap-1.5">
             <CalendarIcon size={13} className="text-amber-400" />
-            Agenda del Giorno
+            Agenda
           </span>
           <span className="text-[10px] text-amber-400 font-mono font-semibold">{todayMonth}</span>
         </div>
@@ -262,7 +289,77 @@ export const CalendarWidget: FC<CalendarWidgetProps> = memo(({ widget, size = wi
         <div className="flex justify-between items-center text-[10px] text-white/40 pt-1 border-t border-white/5 font-mono">
           <span>{todayWeekday}</span>
           <span className="flex items-center gap-1 text-emerald-400 font-medium">
-            <CheckCircle2 size={11} /> 3 impegni programmati
+            <CheckCircle2 size={11} /> 3 {focusState.mode_name}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  // ───────────────────────── 1B. LAUNCHME DOT-MATRIX COUNTDOWN ─────────────────────────
+  if (style === 'dot_matrix') {
+    const nowDay = today.getDate();
+    const nowMonth = today.getMonth();
+    const nowYear = today.getFullYear();
+    const totalDaysThisMonth = new Date(nowYear, nowMonth + 1, 0).getDate();
+    const remainingDays = Math.max(0, totalDaysThisMonth - nowDay);
+    const totalSlots = 35; // 7x5 LaunchMe Bento dot matrix
+    const isCompact = size === '1x1';
+
+    return (
+      <div className="relative w-full h-full flex flex-col justify-between p-4 rounded-3xl bg-neutral-950/65 backdrop-blur-2xl border border-white/18 shadow-2xl overflow-hidden text-white select-none">
+        {/* Specular Liquid Glass diagonal highlight */}
+        <div
+          className="absolute inset-0 pointer-events-none opacity-65"
+          style={{
+            background:
+              'radial-gradient(circle at 82% 16%, rgba(96,165,250,0.16), transparent 52%), radial-gradient(circle at 18% 84%, rgba(255,255,255,0.08), transparent 45%)',
+          }}
+        />
+
+        {/* 7x5 Elapsed / Remaining Dot Matrix */}
+        <div
+          className={`relative z-10 grid grid-cols-7 place-items-center flex-1 my-auto ${
+            isCompact ? 'gap-1 py-0.5' : 'gap-1.5 sm:gap-2.5 py-1'
+          }`}
+        >
+          {Array.from({ length: totalSlots }, (_, idx) => {
+            const dayNum = idx + 1;
+            const inMonth = dayNum <= totalDaysThisMonth;
+            if (!inMonth) {
+              return (
+                <span
+                  key={dayNum}
+                  aria-hidden="true"
+                  className={`${isCompact ? 'w-1.5 h-1.5' : 'w-2 h-2 sm:w-3 sm:h-3'} rounded-full bg-white/[0.07]`}
+                />
+              );
+            }
+            const isElapsed = dayNum < nowDay;
+            const isTodayDot = dayNum === nowDay;
+            return (
+              <span
+                key={dayNum}
+                title={`${dayNum} ${formatMonthName(today, lang)}`}
+                className={`${isCompact ? 'w-2 h-2' : 'w-2.5 h-2.5 sm:w-3.5 sm:h-3.5'} rounded-full transition-all duration-300 ${
+                  isTodayDot
+                    ? 'bg-white ring-2 ring-white/45 shadow-[0_0_12px_rgba(255,255,255,0.95)] scale-110'
+                    : isElapsed
+                    ? 'bg-white/90 shadow-[0_0_7px_rgba(255,255,255,0.5)]'
+                    : 'bg-white/22'
+                }`}
+              />
+            );
+          })}
+        </div>
+
+        {/* Footer: Month Name (left) · Days Left (right) */}
+        <div className="relative z-10 flex items-center justify-between gap-2 pt-2 border-t border-white/10 text-[10px] sm:text-[11px] leading-none min-w-0">
+          <span className="font-semibold text-white/95 tracking-tight truncate">
+            {formatMonthName(today, lang)}
+          </span>
+          <span className="font-medium text-white/55 tabular-nums whitespace-nowrap shrink-0">
+            {formatDaysLeft(remainingDays, lang)}
           </span>
         </div>
       </div>
@@ -299,7 +396,7 @@ export const CalendarWidget: FC<CalendarWidgetProps> = memo(({ widget, size = wi
 
       {/* Weekday Row */}
       <div className="grid grid-cols-7 gap-0.5 text-center text-[10px] font-semibold text-white/40 mb-0.5 font-mono">
-        {WEEKDAYS.map((w, idx) => (
+        {weekdays.map((w, idx) => (
           <span key={idx}>{w}</span>
         ))}
       </div>
@@ -324,8 +421,8 @@ export const CalendarWidget: FC<CalendarWidgetProps> = memo(({ widget, size = wi
 
       {/* Footer Info */}
       <div className="flex justify-between items-center text-[9px] text-white/40 pt-1 border-t border-white/5 font-mono">
-        <span>Oggi: {today.getDate()} {monthName.slice(0, 3)}</span>
-        <span className="text-amber-400">Calendario Perpetuo</span>
+        <span>{msg.today}: {today.getDate()} {formatShortMonth(today, lang)}</span>
+        <span className="text-amber-400">{year}</span>
       </div>
     </div>
   );

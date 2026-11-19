@@ -20,6 +20,8 @@ class DiskScanner:
         self.home = Path.home()
         self.known_targets: Dict[str, Path] = {
             "caches": self.home / "Library" / "Caches",
+            "spotify_cache": self.home / "Library" / "Caches" / "com.spotify.client",
+            "npm_cache": self.home / ".npm" / "_cacache",
             "logs": self.home / "Library" / "Logs",
             "xcode_derived_data": self.home / "Library" / "Developer" / "Xcode" / "DerivedData",
             "trash": self.home / ".Trash",

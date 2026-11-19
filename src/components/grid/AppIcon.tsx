@@ -1,5 +1,6 @@
 import React, { memo, useState } from 'react';
 import { iconSrc } from '@/services/tauriBridge';
+import { MacAppSquircleIcon } from '@/components/icons/LaunchMeIcons';
 
 export interface AppIconProps {
   id: string;
@@ -14,18 +15,8 @@ export interface AppIconProps {
   glassTintColorHex?: string;
 }
 
-function stringToColor(str: string): string {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    hash = str.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const c = (hash & 0x00ffffff).toString(16).toUpperCase();
-  return `#${'00000'.substring(0, 6 - c.length)}${c}`;
-}
-
 export const AppIcon: React.FC<AppIconProps> = memo(
   ({
-    id,
     name,
     iconCachePath,
     customIconPath,
@@ -33,18 +24,10 @@ export const AppIcon: React.FC<AppIconProps> = memo(
     sizePx = 80,
     iconRevision = 0,
     iconAppearance = 'light',
-    disableGlassOnIconsForGpu = true,
-    glassTintColorHex = '#000000',
+    disableGlassOnIconsForGpu = false,
+    glassTintColorHex = '#0a84ff',
   }) => {
     const [hasError, setHasError] = useState(false);
-
-    // Initial letters fallback
-    const initials = name
-      .split(' ')
-      .slice(0, 2)
-      .map((w) => w[0] || '')
-      .join('')
-      .toUpperCase();
 
     // Icon source: custom icon ha la priorità, poi cache nativa
     const effectivePath = customIconPath || iconCachePath;
@@ -62,19 +45,13 @@ export const AppIcon: React.FC<AppIconProps> = memo(
     const isClearColored = iconAppearance === 'clear_colored';
 
     if (!src || hasError) {
-      const bgColor = stringToColor(id);
       return (
-        <div
-          style={{
-            width: sizePx,
-            height: sizePx,
-            backgroundImage: `linear-gradient(155deg, ${bgColor}, color-mix(in srgb, ${bgColor} 55%, #090b10))`,
-          }}
-          className="flex select-none items-center justify-center rounded-[22%] border border-white/20 text-xl font-semibold tracking-tight text-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_6px_16px_rgba(0,0,0,0.32)] drop-shadow-sm"
-          aria-hidden="true"
-        >
-          {initials}
-        </div>
+        <MacAppSquircleIcon
+          name={name}
+          size={sizePx}
+          appearance={iconAppearance}
+          tintColorHex={glassTintColorHex}
+        />
       );
     }
 

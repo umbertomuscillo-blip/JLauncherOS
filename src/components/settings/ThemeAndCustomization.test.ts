@@ -24,7 +24,7 @@ describe("Fase 11 — Personalizzazione Globale, Dynamic Wallpapers & Orologi d'
       const braunSecDeg = s * 6;
       expect(braunSecDeg).toBe(90);
 
-      // Swiss Analog: sweeping continuo a 120Hz con interpolazione millisecondi
+      // Swiss Analog: sweeping continuo con interpolazione millisecondi
       const analogSecDeg = (s + ms / 1000) * 6;
       expect(analogSecDeg).toBe(93); // a metà secondo la lancetta è a 93°
     });

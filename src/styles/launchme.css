@@ -20,11 +20,11 @@
      dietro la finestra. I default sono tarati su un desktop scuro: se il
      campionamento non è disponibile (wallpaper live, canvas opaco) il
      materiale resta credibile lo stesso. */
-  --ambient-lum: 0.16; /* luminanza relativa del fondo, 0..1 */
+  --ambient-lum: 0.24; /* luminanza relativa del fondo, 0..1 */
   --ambient-hue: 216; /* hue del fondo, in gradi */
 
-  --glass-blur: 22px;
-  --glass-saturate: 128%;
+  --glass-blur: 28px;
+  --glass-saturate: 185%;
 
   /* Il pannello si fa più denso quanto più è chiaro ciò che copre:
      il testo bianco deve restare leggibile su qualsiasi wallpaper. */
@@ -142,7 +142,7 @@ body {
   -webkit-corner-smoothing: 60%;
 }
 
-/* Shader ottico Liquid Glass a 120 FPS con compositing GPU dedicato */
+/* Shader ottico Liquid Glass con compositing GPU dedicato */
 .lm-liquid-specular {
   transform: translate3d(0, 0, 0);
   will-change: transform, filter;
@@ -164,7 +164,7 @@ body {
 }
 
 /* Controllo compatto: nessun blur proprio, lo prende dal contenitore.
-   Nove backdrop-filter annidati sono il modo più rapido per perdere i 120 FPS. */
+   Nove backdrop-filter annidati appesantiscono la GPU. */
 .lm-pill {
   background-color: rgba(255, 255, 255, 0.06);
   background-color: color-mix(in oklab, white var(--pill-fill-alpha), transparent);

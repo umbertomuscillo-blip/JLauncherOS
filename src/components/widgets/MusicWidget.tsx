@@ -83,11 +83,13 @@ export const MusicWidget: FC<MusicWidgetProps> = memo(({ widget, size = widget.s
   }, [fetchStatus]);
 
   if (style === 'vinyl') {
+    const defaultSkin = (widget.settings?.vinylSkin as 'splatter' | 'white' | 'classic') || 'white';
     return (
       <VinylMusicWidget
         track={track}
         isPlaying={isPlaying}
         size={size}
+        defaultSkin={defaultSkin}
         onPlayPause={handlePlayPause}
         onNext={handleNext}
         onPrevious={handlePrevious}
