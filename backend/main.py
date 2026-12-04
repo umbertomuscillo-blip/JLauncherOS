@@ -19,6 +19,8 @@ from core.router import IPCRouter
 from core.server import IPCWebSocketServer
 from core.thread_pool import shutdown_thread_pool
 from modules.iot import audio_sync_service, led_service
+from modules.social_ingest.reel_harvester import reel_harvester
+from modules.system_telemetry.jarvis_node_monitor import jarvis_node_monitor
 
 # Configurazione logging avanzato (Zero Silent Failures)
 logging.basicConfig(
@@ -78,6 +80,30 @@ async def ordered_teardown(server: IPCWebSocketServer) -> None:
         logger.error("Errore chiusura MemoryEngine in shutdown: %s", exc, exc_info=True)
 
 
+async def _auto_notes_asus_sync_loop(interval_sec: float = 900.0) -> None:
+    """Sincronizza automaticamente Apple Notes -> ASUS R&D, memorie apprese, chiamate vocali e backup su ASUS."""
+    cycle = 0
+    try:
+        await asyncio.sleep(8.0)
+        while True:
+            try:
+                await jarvis_node_monitor.poll_and_speak_mac_voice_alerts()
+                if cycle % 30 == 0:
+                    await reel_harvester.sync_apple_notes_to_asus_auto()
+                    await jarvis_node_monitor.pull_learned_from_asus()
+                if cycle % 1440 == 0:
+                    await jarvis_node_monitor.backup_to_asus()
+                cycle += 1
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.error("Errore nel loop auto-sync Apple Notes -> ASUS: %s", exc, exc_info=True)
+            await asyncio.sleep(12.0 if cycle > 0 else interval_sec)
+    except asyncio.CancelledError:
+        logger.info("Loop auto-sync Apple Notes -> ASUS arrestato.")
+        raise
+
+
 async def daemon_lifecycle(shutdown_event: asyncio.Event) -> None:
     """Lifecycle principale del demone backend."""
     logger.info("JARVIS Daemon attivo e in ascolto. Radice: %s", settings.PROJECT_ROOT)
@@ -93,6 +119,7 @@ async def daemon_lifecycle(shutdown_event: asyncio.Event) -> None:
     )
 
     await server.start()
+    notes_sync_task = asyncio.create_task(_auto_notes_asus_sync_loop(), name="auto_notes_asus_sync")
 
     try:
         # Attende fino all'innesco del segnale di shutdown
@@ -102,6 +129,12 @@ async def daemon_lifecycle(shutdown_event: asyncio.Event) -> None:
         logger.info("Task daemon_lifecycle cancellato. Chiusura ordinata...")
         raise
     finally:
+        if not notes_sync_task.done():
+            notes_sync_task.cancel()
+            try:
+                await notes_sync_task
+            except asyncio.CancelledError:
+                pass
         await ordered_teardown(server)
 
 

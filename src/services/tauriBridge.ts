@@ -19,7 +19,8 @@ import {
 } from '~types';
 
 /** Etichette delle finestre definite in tauri.conf.json. */
-export type WindowLabel = 'launcher' | 'notch';
+export type WindowLabel = 'launcher' | 'notch' | 'dock';
+export type DesktopDockMode = 'off' | 'always' | 'autohide';
 
 /** True se la pagina gira dentro il runtime Tauri (e non in un browser con `vite dev`). */
 export function isTauriRuntime(): boolean {
@@ -70,12 +71,20 @@ export async function setLauncherVisibility(visible: boolean): Promise<void> {
   await safeInvoke<void>('set_launcher_visibility', { visible });
 }
 
-export async function setNotchExpanded(expanded: boolean): Promise<void> {
+export async function setNotchExpanded(
+  expanded: boolean,
+  width?: number,
+  height?: number,
+): Promise<void> {
   if (!isTauriRuntime()) {
     warnNoRuntime('setNotchExpanded');
     return;
   }
-  await safeInvoke<void>('set_notch_expanded', { expanded });
+  await safeInvoke<void>('set_notch_expanded', {
+    expanded,
+    width: typeof width === 'number' ? width : null,
+    height: typeof height === 'number' ? height : null,
+  });
 }
 
 /** Sottoscrive l'evento di visibilità del launcher. Ritorna la funzione di unlisten. */
@@ -106,6 +115,109 @@ export async function onOpenVinylStudio(cb: () => void): Promise<UnlistenFn> {
     console.error('[tauriBridge] listen(launcher://open-vinyl-studio) fallito:', err);
     throw err;
   }
+}
+
+/** Sottoscrive l'evento globale macOS di ingresso cursore nella zona del Notch. */
+export async function onNotchHoverEnter(cb: () => void): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => undefined;
+  }
+  return listen<boolean>('notch://hover-enter', () => cb());
+}
+
+/** Sottoscrive l'evento globale macOS di uscita cursore dall'area espansa del Notch. */
+export async function onNotchHoverLeave(cb: () => void): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => undefined;
+  }
+  return listen<boolean>('notch://hover-leave', () => cb());
+}
+
+export interface UniCalendarEvent {
+  id: string;
+  title: string;
+  course: string;
+  dayLabel: string;
+  timeSlot: string;
+  year: number;
+  month: number;
+  day: number;
+  startHour: number;
+  startMin: number;
+  endHour: number;
+  endMin: number;
+}
+
+export interface UniStudyTaskBridge {
+  id: string;
+  course: string;
+  title: string;
+  details?: string;
+  done: boolean;
+  priority?: 'high' | 'medium' | 'low';
+  createdAt?: string;
+}
+
+export async function getUniHubStudyTasks(): Promise<UniStudyTaskBridge[]> {
+  if (!isTauriRuntime()) return [];
+  return safeInvoke<UniStudyTaskBridge[]>('get_unihub_study_tasks');
+}
+
+export async function saveUniHubStudyTasks(tasks: UniStudyTaskBridge[]): Promise<UniStudyTaskBridge[]> {
+  if (!isTauriRuntime()) return tasks;
+  return safeInvoke<UniStudyTaskBridge[]>('save_unihub_study_tasks', { tasks });
+}
+
+export async function getUniHubUpcomingEvents(): Promise<UniCalendarEvent[]> {
+  if (!isTauriRuntime()) return [];
+  return safeInvoke<UniCalendarEvent[]>('get_unihub_upcoming_events');
+}
+
+export async function syncUniHubToAppleCalendar(): Promise<number> {
+  if (!isTauriRuntime()) return 0;
+  return safeInvoke<number>('sync_unihub_to_apple_calendar');
+}
+
+export async function getSystemVolume(): Promise<number> {
+  if (!isTauriRuntime()) return 65;
+  return safeInvoke<number>('get_system_volume');
+}
+
+export async function setSystemVolume(volume: number): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await safeInvoke<void>('set_system_volume', { volume: Math.max(0, Math.min(100, Math.round(volume))) });
+}
+
+export async function openVinylStudio(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await safeInvoke<void>('open_vinyl_studio');
+}
+
+export async function consumePendingOpenVinyl(): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  return safeInvoke<boolean>('consume_pending_open_vinyl');
+}
+
+export async function setDesktopDockMode(
+  mode: DesktopDockMode,
+  hideMacosDock: boolean,
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await safeInvoke<void>('set_desktop_dock_mode', {
+    mode,
+    hideMacosDock,
+  });
+}
+
+export interface AppleNoteReelLink {
+  url: string;
+  noteTitle: string;
+  platform: 'tiktok' | 'instagram';
+}
+
+export async function scanAppleNotesReelLinks(): Promise<AppleNoteReelLink[]> {
+  if (!isTauriRuntime()) return [];
+  return safeInvoke<AppleNoteReelLink[]>('scan_apple_notes_reel_links');
 }
 
 /** Scansiona /Applications, ~/Applications e le sorgenti extra. Non estrae le icone. */
@@ -341,6 +453,14 @@ export async function moveToTrashBatch(paths: string[]): Promise<string[]> {
 
 let mockPlaying = true;
 
+const MEDIA_CACHE_TTL_MS = 1200;
+let mediaCache: { ts: number; data: MediaTrackInfo | null } | null = null;
+let mediaInFlight: Promise<MediaTrackInfo | null> | null = null;
+
+function invalidateMediaStatusCache(): void {
+  mediaCache = null;
+}
+
 /**
  * Recupera lo stato in tempo reale del player musicale attivo (Spotify o Apple Music).
  */
@@ -357,56 +477,89 @@ export async function getMediaStatus(): Promise<MediaTrackInfo | null> {
       positionSecs: 94,
     };
   }
-  return safeInvoke<MediaTrackInfo | null>('get_media_status');
+
+  const now = performance.now();
+  if (mediaCache && now - mediaCache.ts < MEDIA_CACHE_TTL_MS) {
+    return mediaCache.data;
+  }
+  if (mediaInFlight) {
+    return mediaInFlight;
+  }
+
+  mediaInFlight = safeInvoke<MediaTrackInfo | null>('get_media_status')
+    .then((res) => {
+      mediaCache = { ts: performance.now(), data: res };
+      return res;
+    })
+    .finally(() => {
+      mediaInFlight = null;
+    });
+
+  return mediaInFlight;
 }
 
 /**
  * Toggle Play/Pause sul player musicale attivo.
  */
 export async function mediaPlayPause(): Promise<boolean> {
+  invalidateMediaStatusCache();
   if (!isTauriRuntime()) {
     mockPlaying = !mockPlaying;
     return true;
   }
-  return safeInvoke<boolean>('media_play_pause');
+  const ok = await safeInvoke<boolean>('media_play_pause');
+  invalidateMediaStatusCache();
+  return ok;
 }
 
 /**
  * Passa alla traccia successiva.
  */
 export async function mediaNextTrack(): Promise<boolean> {
+  invalidateMediaStatusCache();
   if (!isTauriRuntime()) {
     console.info('[tauriBridge] (Mock) mediaNextTrack');
     return true;
   }
-  return safeInvoke<boolean>('media_next_track');
+  const ok = await safeInvoke<boolean>('media_next_track');
+  invalidateMediaStatusCache();
+  return ok;
 }
 
 /**
  * Ritorna alla traccia precedente.
  */
 export async function mediaPreviousTrack(): Promise<boolean> {
+  invalidateMediaStatusCache();
   if (!isTauriRuntime()) {
     console.info('[tauriBridge] (Mock) mediaPreviousTrack');
     return true;
   }
-  return safeInvoke<boolean>('media_previous_track');
+  const ok = await safeInvoke<boolean>('media_previous_track');
+  invalidateMediaStatusCache();
+  return ok;
 }
 
 /**
  * Esegue il seek alla posizione specificata (in secondi) sul player attivo macOS.
  */
 export async function mediaSeek(positionSecs: number): Promise<boolean> {
+  invalidateMediaStatusCache();
   if (!isTauriRuntime()) {
     console.info('[tauriBridge] (Mock) mediaSeek', positionSecs);
     return true;
   }
-  return safeInvoke<boolean>('media_seek', { positionSecs: Math.max(0, positionSecs) });
+  const ok = await safeInvoke<boolean>('media_seek', { positionSecs: Math.max(0, positionSecs) });
+  invalidateMediaStatusCache();
+  return ok;
 }
 
 // ───────────────── Hardware & System Monitor (Step 5B) ─────────────────
 
 let mockCpu = 18;
+const HARDWARE_CACHE_TTL_MS = 1000;
+let hardwareCache: { ts: number; data: HardwareStats } | null = null;
+let hardwareInFlight: Promise<HardwareStats> | null = null;
 
 /**
  * Campiona in tempo reale CPU, RAM e lo stato della batteria.
@@ -427,7 +580,25 @@ export async function getHardwareStats(): Promise<HardwareStats> {
       },
     };
   }
-  return safeInvoke<HardwareStats>('get_hardware_stats');
+
+  const now = performance.now();
+  if (hardwareCache && now - hardwareCache.ts < HARDWARE_CACHE_TTL_MS) {
+    return hardwareCache.data;
+  }
+  if (hardwareInFlight) {
+    return hardwareInFlight;
+  }
+
+  hardwareInFlight = safeInvoke<HardwareStats>('get_hardware_stats')
+    .then((res) => {
+      hardwareCache = { ts: performance.now(), data: res };
+      return res;
+    })
+    .finally(() => {
+      hardwareInFlight = null;
+    });
+
+  return hardwareInFlight;
 }
 
 // ───────────────── Dynamic Notch Engine (Step 6) ─────────────────

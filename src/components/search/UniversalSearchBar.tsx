@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   Calculator,
   Clipboard,
   Eye,
@@ -33,13 +34,16 @@ export const UniversalSearchBar: React.FC = () => {
   const dispatch = useLauncherDispatch();
   const { apps, iconRevision, theme } = useLauncherState();
   const msg = getMessages((theme.language as LaunchMeLang) || 'it');
-  const { call } = useIPCBridge();
+  const { call, isAuthenticated } = useIPCBridge();
 
   const [query, setQuery] = useState('');
   const [isFocused, setIsFocused] = useState(false);
   const [isClipboardOpen, setIsClipboardOpen] = useState(false);
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
   const [fileResults, setFileResults] = useState<FileSearchResult[]>([]);
+  const [uniResults, setUniResults] = useState<
+    Array<{ name: string; path: string; ext: string; course: string; size_kb: number }>
+  >([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isIngestingSocial, setIsIngestingSocial] = useState(false);
   const [ingestNotice, setIngestNotice] = useState<string | null>(null);
@@ -116,11 +120,12 @@ export const UniversalSearchBar: React.FC = () => {
       .slice(0, 6);
   }, [apps, query, mathResult]);
 
-  // 3. Ricerca File con mdfind (debounced 120ms)
+  // 3. Ricerca File con mdfind + UniHub ITPS locale (debounced 80ms)
   useEffect(() => {
     const trimmed = query.trim();
     if (trimmed.length < 3 || mathResult) {
       setFileResults([]);
+      setUniResults([]);
       return;
     }
 
@@ -131,10 +136,20 @@ export const UniversalSearchBar: React.FC = () => {
       } catch (err) {
         console.warn('[UniversalSearchBar] Ricerca file fallita:', err);
       }
-    }, 120);
+      if (isAuthenticated) {
+        try {
+          const uniRes = await call<{
+            items?: Array<{ name: string; path: string; ext: string; course: string; size_kb: number }>;
+          }>('memory.searchUniversity', { query: trimmed, limit: 5 });
+          setUniResults(Array.isArray(uniRes.result?.items) ? uniRes.result.items : []);
+        } catch {
+          setUniResults([]);
+        }
+      }
+    }, 80);
 
     return () => clearTimeout(timer);
-  }, [query, mathResult]);
+  }, [query, mathResult, isAuthenticated, call]);
 
   // Totale elementi navigabili da tastiera
   const totalNavItems =
@@ -253,7 +268,11 @@ export const UniversalSearchBar: React.FC = () => {
 
   const hasDropdownContent =
     isFocused &&
-    (Boolean(socialUrlMatch) || mathResult !== null || matchedApps.length > 0 || fileResults.length > 0);
+    (Boolean(socialUrlMatch) ||
+      mathResult !== null ||
+      matchedApps.length > 0 ||
+      uniResults.length > 0 ||
+      fileResults.length > 0);
 
   return (
     <div data-search-bar="true" className="relative flex items-center justify-center w-full max-w-xl mx-auto z-30">
@@ -452,6 +471,58 @@ export const UniversalSearchBar: React.FC = () => {
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {/* Sezione 2B: Dispense e Appunti UniHub ITPS */}
+          {uniResults.length > 0 && (
+            <div className="flex flex-col gap-1 border-t border-white/10 pt-2">
+              <span className="text-[10px] font-mono text-sky-300/80 uppercase px-2">
+                UniHub ITPS (~/University_ITPS)
+              </span>
+              {uniResults.map((doc) => (
+                <div
+                  key={doc.path}
+                  onClick={() => void launchApp(doc.path)}
+                  className="flex items-center justify-between p-2 rounded-2xl cursor-pointer hover:bg-sky-500/15 text-white/90 transition-colors"
+                >
+                  <div className="flex items-center gap-2.5 overflow-hidden flex-1 mr-2">
+                    <div className="p-1.5 rounded-xl bg-sky-500/20 text-sky-300 shrink-0">
+                      <BookOpen size={14} />
+                    </div>
+                    <div className="flex flex-col overflow-hidden flex-1">
+                      <span className="text-xs font-semibold text-white truncate">{doc.name}</span>
+                      <span className="text-[10px] text-white/45 font-mono truncate">
+                        {doc.course} · {doc.size_kb} KB
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void quicklookPreview(doc.path);
+                      }}
+                      className="p-1.5 rounded-lg text-white/45 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                      title="Anteprima QuickLook"
+                    >
+                      <Eye size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void showInFinder(doc.path);
+                      }}
+                      className="p-1.5 rounded-lg text-white/45 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                      title="Mostra nel Finder"
+                    >
+                      <Folder size={13} />
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
 

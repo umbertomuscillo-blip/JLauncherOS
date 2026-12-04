@@ -17,6 +17,8 @@ use crate::window_manager;
 
 const CORNER_ZONE: f64 = 2.0;
 const CORNER_COOLDOWN: Duration = Duration::from_millis(600);
+const NOTCH_HOVER_DELAY: Duration = Duration::from_millis(130);
+const NOTCH_LEAVE_DELAY: Duration = Duration::from_millis(250);
 const PINCH_RATIO: f32 = 0.70;
 const SPREAD_RATIO: f32 = 1.40;
 const MIN_FINGERS: usize = 3;
@@ -270,18 +272,15 @@ fn dispatch(command: LauncherCommand, source: &'static str) {
 
 /// Apre il launcher (se chiuso) e notifica il frontend di aprire il Vinyl Turntable Studio.
 fn open_vinyl_studio() {
+    crate::mark_pending_open_vinyl();
     dispatch(LauncherCommand::Open, "hot_corner_vinyl");
     let Some(app) = APP_HANDLE.get().cloned() else {
         log::error!("[gestures] hot_corner_vinyl: AppHandle non inizializzato");
         return;
     };
-    // Piccolo ritardo: il webview deve essere visibile prima di ricevere l'evento.
-    tauri::async_runtime::spawn_blocking(move || {
-        std::thread::sleep(Duration::from_millis(120));
-        if let Err(e) = tauri::Emitter::emit(&app, "launcher://open-vinyl-studio", true) {
-            log::error!("[gestures] emissione launcher://open-vinyl-studio fallita: {e}");
-        }
-    });
+    if let Err(e) = tauri::Emitter::emit(&app, "launcher://open-vinyl-studio", true) {
+        log::error!("[gestures] emissione launcher://open-vinyl-studio fallita: {e}");
+    }
 }
 
 fn handle_corner_hit(px: f64, py: f64) {
@@ -304,6 +303,181 @@ fn handle_corner_hit(px: f64, py: f64) {
             HotCornerAction::OpenVinylStudio => open_vinyl_studio(),
             HotCornerAction::None => {}
         }
+    }
+}
+
+#[derive(Debug, Default)]
+struct NotchHoverState {
+    in_trigger: bool,
+    in_expanded: bool,
+    is_hovered: bool,
+    enter_seq: u64,
+    leave_seq: u64,
+}
+
+static NOTCH_HOVER_STATE: Mutex<NotchHoverState> = Mutex::new(NotchHoverState {
+    in_trigger: false,
+    in_expanded: false,
+    is_hovered: false,
+    enter_seq: 0,
+    leave_seq: 0,
+});
+
+/// 0 = off, 1 = always, 2 = autohide (comparsa al passaggio del mouse in basso)
+static DESKTOP_DOCK_MODE: AtomicU8 = AtomicU8::new(0);
+static DOCK_AUTOHIDE_SHOWN: AtomicBool = AtomicBool::new(false);
+
+pub fn set_desktop_dock_mode_flag(mode: u8) {
+    DESKTOP_DOCK_MODE.store(mode, Ordering::Relaxed);
+    if mode != 2 {
+        DOCK_AUTOHIDE_SHOWN.store(false, Ordering::Relaxed);
+    }
+}
+
+fn handle_desktop_dock_hover(px: f64, py: f64) {
+    if DESKTOP_DOCK_MODE.load(Ordering::Relaxed) != 2 {
+        return;
+    }
+    let (screen_x, screen_y, screen_w) = {
+        let frames = SCREEN_FRAMES.read().unwrap_or_else(|p| p.into_inner());
+        if let Some(primary) = frames.iter().find(|r| r.x == 0.0 && r.y == 0.0).or_else(|| frames.first()) {
+            (primary.x, primary.y, primary.w)
+        } else {
+            return;
+        }
+    };
+    let in_bottom_edge = py <= screen_y + 10.0 && (px - (screen_x + screen_w / 2.0)).abs() <= 460.0;
+    let in_dock_zone = py <= screen_y + 126.0 && (px - (screen_x + screen_w / 2.0)).abs() <= 480.0;
+
+    let currently_shown = DOCK_AUTOHIDE_SHOWN.load(Ordering::Relaxed);
+    if !currently_shown && in_bottom_edge {
+        DOCK_AUTOHIDE_SHOWN.store(true, Ordering::Relaxed);
+        if let Some(app) = APP_HANDLE.get() {
+            let _ = window_manager::set_dock_window_visible(app, true);
+        }
+    } else if currently_shown && !in_dock_zone {
+        DOCK_AUTOHIDE_SHOWN.store(false, Ordering::Relaxed);
+        if let Some(app) = APP_HANDLE.get() {
+            let _ = window_manager::set_dock_window_visible(app, false);
+        }
+    }
+}
+
+fn primary_screen_top_and_width(frames: &[Rect]) -> (f64, f64, f64) {
+    if let Some(primary) = frames.iter().find(|r| r.x == 0.0 && r.y == 0.0).or_else(|| frames.first()) {
+        (primary.x, primary.y + primary.h, primary.w)
+    } else {
+        let m = crate::notch_detector::get_notch_metrics_internal();
+        (0.0, m.screen_height, m.screen_width)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn is_mouse_button_pressed() -> bool {
+    objc2_app_kit::NSEvent::pressedMouseButtons() != 0
+}
+
+#[cfg(not(target_os = "macos"))]
+fn is_mouse_button_pressed() -> bool {
+    false
+}
+
+fn handle_notch_hover(px: f64, py: f64) {
+    let metrics = crate::notch_detector::get_notch_metrics_internal();
+    let (screen_x, y_top, screen_w) = {
+        let frames = SCREEN_FRAMES.read().unwrap_or_else(|p| p.into_inner());
+        primary_screen_top_and_width(&frames)
+    };
+    if screen_w <= 0.0 || y_top <= 0.0 {
+        return;
+    }
+
+    let bar_h = metrics.notch_height.max(metrics.menu_bar_height).max(28.0);
+    let center_x = if metrics.has_notch && metrics.notch_width > 0.0 {
+        screen_x + metrics.notch_x + metrics.notch_width / 2.0
+    } else {
+        screen_x + screen_w / 2.0
+    };
+    // Hitbox strettamente limitata al notch fisico senza invadere i menu laterali né la titlebar sottostante
+    let trigger_half_w = if metrics.has_notch && metrics.notch_width > 0.0 {
+        (metrics.notch_width / 2.0 + 4.0).max(96.0)
+    } else {
+        96.0
+    };
+
+    let dragging = is_mouse_button_pressed();
+    let in_trigger = !dragging
+        && (px - center_x).abs() <= trigger_half_w
+        && py >= y_top - bar_h + 2.0
+        && py <= y_top + 1.0;
+    let in_expanded = !dragging && (px - center_x).abs() <= 380.0 && py >= y_top - 260.0 && py <= y_top + 2.0;
+
+    let (spawn_enter, spawn_leave) = {
+        let mut st = lock(&NOTCH_HOVER_STATE, "NOTCH_HOVER_STATE");
+        st.in_expanded = in_expanded;
+
+        let mut enter_seq_to_spawn = None;
+        if in_trigger && !st.in_trigger && !st.is_hovered {
+            st.enter_seq = st.enter_seq.wrapping_add(1);
+            enter_seq_to_spawn = Some(st.enter_seq);
+        } else if !in_trigger {
+            st.enter_seq = st.enter_seq.wrapping_add(1);
+        }
+        st.in_trigger = in_trigger;
+
+        let mut leave_seq_to_spawn = None;
+        if st.is_hovered && !in_expanded {
+            st.leave_seq = st.leave_seq.wrapping_add(1);
+            leave_seq_to_spawn = Some(st.leave_seq);
+        } else if in_expanded {
+            st.leave_seq = st.leave_seq.wrapping_add(1);
+        }
+
+        (enter_seq_to_spawn, leave_seq_to_spawn)
+    };
+
+    if let Some(seq) = spawn_enter {
+        std::thread::spawn(move || {
+            std::thread::sleep(NOTCH_HOVER_DELAY);
+            let should_fire = {
+                let mut st = lock(&NOTCH_HOVER_STATE, "NOTCH_HOVER_STATE");
+                if st.in_trigger && st.enter_seq == seq && !st.is_hovered {
+                    st.is_hovered = true;
+                    true
+                } else {
+                    false
+                }
+            };
+            if should_fire {
+                if let Some(app) = APP_HANDLE.get() {
+                    if let Err(e) = tauri::Emitter::emit(app, "notch://hover-enter", true) {
+                        log::error!("[gestures] emissione notch://hover-enter fallita: {e}");
+                    }
+                }
+            }
+        });
+    }
+
+    if let Some(seq) = spawn_leave {
+        std::thread::spawn(move || {
+            std::thread::sleep(NOTCH_LEAVE_DELAY);
+            let should_fire = {
+                let mut st = lock(&NOTCH_HOVER_STATE, "NOTCH_HOVER_STATE");
+                if !st.in_expanded && st.leave_seq == seq && st.is_hovered {
+                    st.is_hovered = false;
+                    true
+                } else {
+                    false
+                }
+            };
+            if should_fire {
+                if let Some(app) = APP_HANDLE.get() {
+                    if let Err(e) = tauri::Emitter::emit(app, "notch://hover-leave", true) {
+                        log::error!("[gestures] emissione notch://hover-leave fallita: {e}");
+                    }
+                }
+            }
+        });
     }
 }
 
@@ -493,7 +667,10 @@ fn sync_multitouch() {
 
 #[cfg(target_os = "macos")]
 mod cocoa {
-    use super::{handle_corner_hit, any_corner_active, sync_multitouch, Rect, SCREEN_FRAMES, WAKE_RESTART_DELAY};
+    use super::{
+        handle_corner_hit, handle_desktop_dock_hover, handle_notch_hover, sync_multitouch, Rect,
+        SCREEN_FRAMES, WAKE_RESTART_DELAY,
+    };
     use block2::RcBlock;
     use objc2::rc::Retained;
     use objc2::runtime::{AnyObject, ProtocolObject};
@@ -545,6 +722,8 @@ mod cocoa {
     fn on_mouse_moved() {
         let p = NSEvent::mouseLocation();
         handle_corner_hit(p.x, p.y);
+        handle_notch_hover(p.x, p.y);
+        handle_desktop_dock_hover(p.x, p.y);
     }
 
     #[cfg(target_os = "macos")]
@@ -599,15 +778,14 @@ mod cocoa {
         })
     }
 
-    /// Installa/rimuove i monitor in base alle azioni configurate (zero overhead se nessun angolo è attivo).
+    /// Installa i monitor globali/locali del cursore (servono sia per Hot Corners sia per Notch Hover).
     pub fn sync_corner_monitors() {
         let Some(mtm) = MainThreadMarker::new() else {
             log::error!("[gestures] sync_corner_monitors chiamata fuori dal main thread");
             return;
         };
-        let result = if any_corner_active() { install_corner_monitors(mtm) } else { remove_corner_monitors() };
-        if let Err(e) = result {
-            log::error!("[gestures] sincronizzazione monitor Hot Corners fallita: {e}");
+        if let Err(e) = install_corner_monitors(mtm) {
+            log::error!("[gestures] sincronizzazione monitor cursore fallita: {e}");
         }
     }
 

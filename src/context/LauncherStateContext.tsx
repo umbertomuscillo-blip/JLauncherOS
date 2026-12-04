@@ -37,6 +37,7 @@ import { autoPlace, buildOccupancy, firstFreeCell, moveOrSwap, normalizePages, r
 import { STORAGE_KEY, defaultPersisted, loadLayout, saveLayout } from '@/lib/layoutStorage';
 import { getNotchMetrics, getWindowLabel, isTauriRuntime } from '@/services/tauriBridge';
 import { UIModalProvider, type UIModalStateSlice } from '@/context/UIModalContext';
+import { SHELL_SNAPSHOT_EVENT, useShellSharedStore } from '@/stores/useShellSharedStore';
 
 export const PERSISTED_STATE_CHANGED_EVENT = 'state://persisted-changed' as const;
 
@@ -63,12 +64,15 @@ export interface LauncherState {
   lastNotice?: string;
   folders: FolderItem[];
   openFolderId: string | null;
+  openWorkflowId: string | null;
   isBatchCreatorOpen: boolean;
   isThemeModalOpen: boolean;
   customizingAppId: string | null;
   isSpaceModalOpen: boolean;
   isIdeaVaultModalOpen: boolean;
   isHelpMemoriaModalOpen: boolean;
+  isJarvisControlModalOpen: boolean;
+  isUniHubModalOpen: boolean;
   isWorkflowModalOpen: boolean;
   isPrompterrrModalOpen: boolean;
   editingWorkflowId: string | null;
@@ -104,9 +108,13 @@ export type LauncherAction =
   | { type: 'SET_SPACE_MODAL_OPEN'; open: boolean }
   | { type: 'SET_IDEA_VAULT_MODAL_OPEN'; open: boolean }
   | { type: 'SET_HELP_MEMORIA_MODAL_OPEN'; open: boolean }
+  | { type: 'SET_JARVIS_CONTROL_MODAL_OPEN'; open: boolean }
+  | { type: 'SET_UNIHUB_MODAL_OPEN'; open: boolean }
   | { type: 'SET_PROMPTERRR_MODAL_OPEN'; open: boolean }
   | { type: 'OPEN_WORKFLOW_BUILDER'; workflowId?: string }
   | { type: 'CLOSE_WORKFLOW_BUILDER' }
+  | { type: 'OPEN_WORKFLOW'; workflowId: string }
+  | { type: 'CLOSE_WORKFLOW' }
   | { type: 'SAVE_WORKFLOW'; workflow: WorkflowItem; targetPlacement?: CellTarget }
   | { type: 'DELETE_WORKFLOW'; workflowId: string }
   | { type: 'SCAN_STARTED' }
@@ -232,7 +240,7 @@ export const DEFAULT_INITIAL_FOLDERS: FolderItem[] = [
       'com.valvesoftware.steam',
     ],
     finderShortcuts: [],
-    style: { type: 'emoji', colorHex: '#38bdf8', emoji: '🎧', folderShape: 'macos_tabbed' },
+    style: { type: 'color', colorHex: '#0a84ff', folderShape: 'macos_tabbed' },
   },
 ];
 
@@ -253,7 +261,7 @@ export const DEFAULT_INITIAL_WIDGETS: WidgetConfig[] = [
     id: 'default-widget-music',
     type: 'music',
     size: '2x2',
-    settings: { style: 'vinyl', vinylSkin: 'white' },
+    settings: { style: 'vinyl', vinylSkin: 'classic' },
   },
   {
     id: 'default-widget-calendar',
@@ -371,12 +379,15 @@ const initialState: LauncherState = {
   viewIndex: 0,
   folders: DEFAULT_INITIAL_FOLDERS,
   openFolderId: null,
+  openWorkflowId: null,
   isBatchCreatorOpen: false,
   isThemeModalOpen: false,
   customizingAppId: null,
   isSpaceModalOpen: false,
   isIdeaVaultModalOpen: false,
   isHelpMemoriaModalOpen: false,
+  isJarvisControlModalOpen: false,
+  isUniHubModalOpen: false,
   isWorkflowModalOpen: false,
   isPrompterrrModalOpen: false,
   editingWorkflowId: null,
@@ -621,8 +632,20 @@ function launcherReducer(state: LauncherState, action: LauncherAction): Launcher
     case 'SET_HELP_MEMORIA_MODAL_OPEN':
       return { ...state, isHelpMemoriaModalOpen: action.open };
 
+    case 'SET_JARVIS_CONTROL_MODAL_OPEN':
+      return { ...state, isJarvisControlModalOpen: action.open };
+
+    case 'SET_UNIHUB_MODAL_OPEN':
+      return { ...state, isUniHubModalOpen: action.open };
+
     case 'SET_PROMPTERRR_MODAL_OPEN':
       return { ...state, isPrompterrrModalOpen: action.open };
+
+    case 'OPEN_WORKFLOW':
+      return { ...state, openWorkflowId: action.workflowId };
+
+    case 'CLOSE_WORKFLOW':
+      return { ...state, openWorkflowId: null };
 
     case 'OPEN_WORKFLOW_BUILDER':
       return {
@@ -670,8 +693,20 @@ function launcherReducer(state: LauncherState, action: LauncherAction): Launcher
         });
       }
 
+      // Rimuove dalle altre cartelle (e dai piazzamenti singoli) le app inserite nel workflow
+      const wfPathSet = new Set(action.workflow.targetAppPaths);
+      const wfAppSet = new Set(state.apps.filter((a) => wfPathSet.has(a.path)).map((a) => a.id));
+      const updatedFolders = state.folders.map((f) => ({
+        ...f,
+        appIds: f.appIds.filter((id) => !wfAppSet.has(id)),
+      }));
+      updatedPlacements = updatedPlacements.filter(
+        (p) => !(p.itemType === 'app' && wfAppSet.has(p.itemId)),
+      );
+
       return {
         ...state,
+        folders: updatedFolders,
         workflows: updatedWorkflows,
         placements: updatedPlacements,
         isWorkflowModalOpen: false,
@@ -695,15 +730,6 @@ function launcherReducer(state: LauncherState, action: LauncherAction): Launcher
 
     case 'ADD_WIDGET': {
       const updatedWidgets = [...state.widgets, action.widget];
-      const occ = buildOccupancy(state.placements);
-      const targetCell =
-        action.targetPlacement ??
-        firstFreeCell(occ, state.grid, state.viewIndex) ?? {
-          pageIndex: state.viewIndex,
-          row: 0,
-          col: 0,
-        };
-
       const rowSpan =
         action.widget.size === '1x2' ||
         action.widget.size === '2x2' ||
@@ -722,6 +748,84 @@ function launcherReducer(state: LauncherState, action: LauncherAction): Launcher
           ? 3
           : 1;
 
+      const safeRows = Math.min(rowSpan, state.grid.rows);
+      const safeCols = Math.min(colSpan, state.grid.cols);
+      let workingPlacements = [...state.placements];
+      let targetCell = action.targetPlacement;
+
+      if (!targetCell) {
+        const isRectFree = (occMap: ReadonlyMap<string, string>, page: number, r0: number, c0: number) => {
+          for (let dr = 0; dr < safeRows; dr++) {
+            for (let dc = 0; dc < safeCols; dc++) {
+              if (occMap.has(`${page}:${r0 + dr}:${c0 + dc}`)) return false;
+            }
+          }
+          return true;
+        };
+
+        const occ = buildOccupancy(workingPlacements);
+        let found: { pageIndex: number; row: number; col: number } | undefined;
+
+        // 1. Cerca spazio già libero nella pagina corrente
+        for (let r = 0; r <= state.grid.rows - safeRows && !found; r++) {
+          for (let c = 0; c <= state.grid.cols - safeCols && !found; c++) {
+            if (isRectFree(occ, state.viewIndex, r, c)) {
+              found = { pageIndex: state.viewIndex, row: r, col: c };
+            }
+          }
+        }
+
+        // 2. Reflow stile iOS sulla pagina corrente: sposta app/cartelle 1x1 nelle celle libere successive
+        if (!found) {
+          for (let r = 0; r <= state.grid.rows - safeRows && !found; r++) {
+            for (let c = 0; c <= state.grid.cols - safeCols && !found; c++) {
+              const colliding = workingPlacements.filter((p) => {
+                if (p.pageIndex !== state.viewIndex) return false;
+                const pEndR = p.row + (p.rowSpan || 1);
+                const pEndC = p.col + (p.colSpan || 1);
+                return p.row < r + safeRows && pEndR > r && p.col < c + safeCols && pEndC > c;
+              });
+              const canDisplace = colliding.every(
+                (p) => p.itemType !== 'widget' && (p.rowSpan || 1) === 1 && (p.colSpan || 1) === 1,
+              );
+              if (canDisplace) {
+                found = { pageIndex: state.viewIndex, row: r, col: c };
+                const tempOcc = new Map(occ);
+                for (let dr = 0; dr < safeRows; dr++) {
+                  for (let dc = 0; dc < safeCols; dc++) {
+                    tempOcc.set(`${state.viewIndex}:${r + dr}:${c + dc}`, action.widget.id);
+                  }
+                }
+                const displacedIds = new Set(colliding.map((p) => p.id));
+                workingPlacements = workingPlacements.map((p) => {
+                  if (!displacedIds.has(p.id)) return p;
+                  const nextFree = firstFreeCell(tempOcc, state.grid, state.viewIndex);
+                  if (!nextFree) return p;
+                  tempOcc.set(`${nextFree.pageIndex}:${nextFree.row}:${nextFree.col}`, p.id);
+                  return { ...p, pageIndex: nextFree.pageIndex, row: nextFree.row, col: nextFree.col };
+                });
+              }
+            }
+          }
+        }
+
+        // 3. Fallback su pagine successive o nuova pagina
+        if (!found) {
+          const maxPage = workingPlacements.reduce((m, p) => Math.max(m, p.pageIndex), state.viewIndex);
+          for (let pg = 0; pg <= maxPage + 1 && !found; pg++) {
+            for (let r = 0; r <= state.grid.rows - safeRows && !found; r++) {
+              for (let c = 0; c <= state.grid.cols - safeCols && !found; c++) {
+                if (isRectFree(occ, pg, r, c)) {
+                  found = { pageIndex: pg, row: r, col: c };
+                }
+              }
+            }
+          }
+        }
+
+        targetCell = found ?? { pageIndex: state.viewIndex + 1, row: 0, col: 0 };
+      }
+
       const widgetPlacement: GridCellPlacement = {
         id: `widget-placement-${action.widget.id}`,
         pageIndex: targetCell.pageIndex,
@@ -736,7 +840,8 @@ function launcherReducer(state: LauncherState, action: LauncherAction): Launcher
       return {
         ...state,
         widgets: updatedWidgets,
-        placements: [...state.placements, widgetPlacement],
+        placements: [...workingPlacements, widgetPlacement],
+        viewIndex: targetCell.pageIndex,
         lastNotice: 'Widget aggiunto alla griglia',
       };
     }
@@ -790,14 +895,49 @@ function launcherReducer(state: LauncherState, action: LauncherAction): Launcher
         return item;
       });
 
-      // Le app già raggruppate in una cartella non devono essere auto-piazzate come singole icone
-      const appsInFolders = new Set(state.folders.flatMap((f) => f.appIds));
+      // Regola automatica cartelle: se compaiono nuove app dopo il primo caricamento,
+      // smista automaticamente nella cartella della loro categoria (se non in workflow)
+      const prevKnownAppIds = new Set(state.apps.map((a) => a.id));
+      const wfPaths = new Set(state.workflows.flatMap((w) => w.targetAppPaths));
+      const appsInWorkflows = new Set(mappedApps.filter((a) => wfPaths.has(a.path)).map((a) => a.id));
+      const nextFolders = state.folders.map((f) => ({ ...f, appIds: [...f.appIds] }));
+      const appsInFolders = new Set(nextFolders.flatMap((f) => f.appIds));
+
+      if (prevKnownAppIds.size > 0) {
+        const categoryTargetMap: Record<string, string[]> = {
+          development: ['sviluppo', 'development', 'dev'],
+          productivity: ['lavoro', 'produttività', 'productivity'],
+          media: ['social & media', 'media & design', 'media'],
+          utilities: ['utility', 'utilities'],
+          games: ['giochi', 'games'],
+        };
+        for (const app of mappedApps) {
+          if (
+            prevKnownAppIds.has(app.id) ||
+            initialHidden.has(app.id) ||
+            appsInFolders.has(app.id) ||
+            appsInWorkflows.has(app.id)
+          ) {
+            continue;
+          }
+          const targets = categoryTargetMap[app.category];
+          if (!targets) continue;
+          const folder = nextFolders.find((f) =>
+            targets.some((t) => f.name.toLowerCase().includes(t)),
+          );
+          if (folder) {
+            folder.appIds.push(app.id);
+            appsInFolders.add(app.id);
+          }
+        }
+      }
+
       const visibleAppIds = mappedApps
-        .filter((a) => !initialHidden.has(a.id) && !appsInFolders.has(a.id))
+        .filter((a) => !initialHidden.has(a.id) && !appsInFolders.has(a.id) && !appsInWorkflows.has(a.id))
         .map((a) => a.id);
 
       // Gli ID validi per reconcile includono le app visibili, tutte le cartelle e i workflow creati
-      const folderIds = state.folders.map((f) => f.id);
+      const folderIds = nextFolders.map((f) => f.id);
       const workflowIds = state.workflows.map((w) => w.id);
       const validSet = new Set([...visibleAppIds, ...folderIds, ...workflowIds]);
 
@@ -808,6 +948,7 @@ function launcherReducer(state: LauncherState, action: LauncherAction): Launcher
       return {
         ...state,
         apps: mappedApps,
+        folders: nextFolders,
         scanStatus: 'ready',
         lastScanAt: Date.now(),
         hiddenAppIds: Array.from(initialHidden),
@@ -1458,18 +1599,39 @@ export const LauncherStateProvider: FC<{ children: ReactNode }> = ({ children })
     };
   }, []);
 
+  // 4b. Sync snapshot leggero verso Zustand (`useShellSharedStore`) per Notch e Dock
+  useEffect(() => {
+    useShellSharedStore.getState().publishFromLauncher({
+      apps: state.apps,
+      folders: state.folders,
+      theme: state.theme,
+      notchMetrics: state.notchMetrics,
+      iconRevision: state.iconRevision,
+      lastNotice: state.lastNotice,
+    });
+  }, [state.apps, state.folders, state.theme, state.notchMetrics, state.iconRevision, state.lastNotice]);
+
+  useEffect(() => {
+    if (state.lastNotice && isTauriRuntime()) {
+      void emit(SHELL_SNAPSHOT_EVENT, { lastNotice: state.lastNotice }).catch(() => {});
+    }
+  }, [state.lastNotice]);
+
   const uiSlice = useMemo<UIModalStateSlice>(
     () => ({
       searchQuery: state.searchQuery,
       editMode: state.editMode,
       viewIndex: state.viewIndex,
       openFolderId: state.openFolderId,
+      openWorkflowId: state.openWorkflowId,
       isBatchCreatorOpen: state.isBatchCreatorOpen,
       isThemeModalOpen: state.isThemeModalOpen,
       customizingAppId: state.customizingAppId,
       isSpaceModalOpen: state.isSpaceModalOpen,
       isIdeaVaultModalOpen: state.isIdeaVaultModalOpen,
       isHelpMemoriaModalOpen: state.isHelpMemoriaModalOpen,
+      isJarvisControlModalOpen: state.isJarvisControlModalOpen,
+      isUniHubModalOpen: state.isUniHubModalOpen,
       isWorkflowModalOpen: state.isWorkflowModalOpen,
       isPrompterrrModalOpen: state.isPrompterrrModalOpen,
       editingWorkflowId: state.editingWorkflowId,
@@ -1480,12 +1642,15 @@ export const LauncherStateProvider: FC<{ children: ReactNode }> = ({ children })
       state.editMode,
       state.viewIndex,
       state.openFolderId,
+      state.openWorkflowId,
       state.isBatchCreatorOpen,
       state.isThemeModalOpen,
       state.customizingAppId,
       state.isSpaceModalOpen,
       state.isIdeaVaultModalOpen,
       state.isHelpMemoriaModalOpen,
+      state.isJarvisControlModalOpen,
+      state.isUniHubModalOpen,
       state.isWorkflowModalOpen,
       state.isPrompterrrModalOpen,
       state.editingWorkflowId,

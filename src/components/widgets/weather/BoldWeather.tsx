@@ -19,7 +19,11 @@ export const BoldWeather: FC<WeatherStyleProps> = ({ report, size = '1x2' }) => 
   const feels = Math.round(current.apparentTemperature);
 
   return (
-    <div className="relative w-full h-full flex flex-col justify-between p-4 rounded-3xl bg-neutral-950/65 backdrop-blur-2xl border border-white/18 shadow-2xl overflow-hidden text-white select-none">
+    <div
+      className={`relative w-full h-full flex flex-col justify-between ${
+        size === '1x2' ? 'p-3' : 'p-4'
+      } rounded-3xl bg-neutral-950/65 backdrop-blur-2xl border border-white/18 shadow-2xl overflow-hidden text-white select-none`}
+    >
       {/* Subtle diagonal warm-amber & cool-cobalt liquid glass caustic ray */}
       <div
         className="absolute inset-0 pointer-events-none"
@@ -32,19 +36,19 @@ export const BoldWeather: FC<WeatherStyleProps> = ({ report, size = '1x2' }) => 
       {/* Editorial high-contrast typographic statement */}
       <div className="relative z-10 flex flex-col justify-center flex-1 min-w-0">
         {size === '1x2' ? (
-          <div className="text-[clamp(15px,2.1vw,26px)] leading-[1.12] font-bold tracking-tight min-w-0">
-            <div className="truncate">
-              <span className="text-white tabular-nums">{temp}°</span>{' '}
-              <span className="text-white/45 font-semibold">{msg.nowIn}</span>
+          <div className="flex flex-col gap-1 min-w-0">
+            <div className="text-[28px] font-bold leading-none tabular-nums text-white">
+              {temp}°
             </div>
-            <div className="text-white truncate">{cleanCity}</div>
-            <div className="truncate">
-              <span className="text-white/45 font-semibold">{msg.feels}</span>{' '}
-              <span className="text-white tabular-nums">{feels}°</span>
+            <div className="text-xs font-semibold text-white/90 truncate">
+              {cleanCity}
+            </div>
+            <div className="text-[11px] text-white/60 tabular-nums truncate">
+              {msg.feels} {feels}°
             </div>
           </div>
         ) : (
-          <div className="text-[clamp(16px,2vw,24px)] leading-[1.15] font-bold tracking-tight min-w-0">
+          <div className="text-[clamp(14px,1.45vw,20px)] leading-[1.15] font-bold tracking-tight min-w-0">
             <span className="text-white tabular-nums">{temp}°</span>{' '}
             <span className="text-white/45 font-semibold">{msg.nowIn}</span>{' '}
             <span className="text-white">{cleanCity}</span>{' '}
@@ -59,7 +63,13 @@ export const BoldWeather: FC<WeatherStyleProps> = ({ report, size = '1x2' }) => 
         <span className="shrink-0">
           <WeatherIconView iconName={current.weatherIcon} size={18} />
         </span>
-        <span className="text-xs sm:text-base font-bold tracking-tight text-white truncate">
+        <span
+          className={
+            size === '1x2'
+              ? 'text-[11px] font-semibold leading-tight line-clamp-2 tracking-tight text-white'
+              : 'text-xs font-semibold leading-tight line-clamp-2 tracking-tight text-white'
+          }
+        >
           {current.weatherDescription}
         </span>
       </div>

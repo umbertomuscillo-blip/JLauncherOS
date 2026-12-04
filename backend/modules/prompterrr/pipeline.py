@@ -182,6 +182,24 @@ class PrompterrrPipeline:
             except Exception as exc:
                 logger.error("Fallback a pipeline locale M4 dopo errore Gemini API: %s", exc, exc_info=True)
 
+        if not used_llm and "PYTEST_CURRENT_TEST" not in os.environ:
+            try:
+                from modules.system_telemetry.jarvis_node_monitor import jarvis_node_monitor
+
+                asus_prompt = (
+                    f"{ARCHITECT_SYSTEM_INSTRUCTION}\n\n"
+                    f"Progetto target: {route.project_name} ({route.project_path})\n"
+                    f"Skill attive: {', '.join(route.detected_skills)}\n"
+                    f"Richiesta utente: {prompt_input}\n\n"
+                    "Genera un blueprint architetturale conciso in italiano con obiettivi, file da toccare e vincoli."
+                )
+                asus_res = await jarvis_node_monitor.ask_asus_pc(asus_prompt)
+                if asus_res.get("reply"):
+                    blueprint = asus_res["reply"]
+                    used_llm = True
+            except Exception as exc:
+                logger.warning("Co-processore ASUS non disponibile per Prompterrr, uso fallback locale M4: %s", exc)
+
         if not used_llm:
             arch_res = architect.build_blueprint(prompt_input, combined_context, temperature)
             blueprint = arch_res["blueprint"]
@@ -207,8 +225,7 @@ class PrompterrrPipeline:
                 await asyncio.sleep(0.004)
 
         # 3. Stadio 2: Critico
-        if not used_llm:
-            final_prompt = self._build_local_critic_xml(prompt_input, route, project_ctx, blueprint)
+        final_prompt = self._build_local_critic_xml(prompt_input, route, project_ctx, blueprint)
 
         if token_callback and self.active_pipelines.get(pipeline_id, False):
             critic_payload = {

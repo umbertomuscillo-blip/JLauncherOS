@@ -1,12 +1,12 @@
-import { memo, useCallback, useEffect, useState, type FC } from 'react';
-import type { MediaTrackInfo, MusicWidgetStyle, WidgetConfig, WidgetSize } from '~types';
+import { memo, useCallback, useEffect, type FC } from 'react';
+import type { MusicWidgetStyle, WidgetConfig, WidgetSize } from '~types';
 import { useVisibilityPause } from '@/context/VisibilityPauseContext';
 import {
-  getMediaStatus,
   mediaNextTrack,
   mediaPlayPause,
   mediaPreviousTrack,
 } from '@/services/tauriBridge';
+import { retainMediaSubscription, useSystemMediaStore } from '@/stores/useSystemMediaStore';
 import { MinimalMusicWidget } from './music/MinimalMusicWidget';
 import { FullCoverMusicWidget } from './music/FullCoverMusicWidget';
 import { VinylMusicWidget } from './music/VinylMusicWidget';
@@ -19,71 +19,53 @@ interface MusicWidgetProps {
 
 export const MusicWidget: FC<MusicWidgetProps> = memo(({ widget, size = widget.size }) => {
   const { isAnimationPaused } = useVisibilityPause();
-  const [track, setTrack] = useState<MediaTrackInfo | null>(null);
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const track = useSystemMediaStore((s) => s.mediaInfo);
+  const refreshNow = useSystemMediaStore((s) => s.refreshNow);
+  const isPlaying = track?.state === 'playing';
 
   const style: MusicWidgetStyle =
     (widget.settings?.style as MusicWidgetStyle) || 'minimal';
 
-  const fetchStatus = useCallback(async () => {
-    try {
-      const status = await getMediaStatus();
-      if (status) {
-        setTrack(status);
-        setIsPlaying(status.state === 'playing');
-      }
-    } catch (err) {
-      console.warn('[MusicWidget] Errore recupero stato multimediale:', err);
-    }
-  }, []);
-
   useEffect(() => {
     if (isAnimationPaused) return;
-
-    void fetchStatus();
-    const interval = window.setInterval(() => {
-      void fetchStatus();
-    }, 2500);
-
-    return () => window.clearInterval(interval);
-  }, [isAnimationPaused, fetchStatus]);
+    return retainMediaSubscription();
+  }, [isAnimationPaused]);
 
   const handlePlayPause = useCallback(async () => {
     try {
       await mediaPlayPause();
-      setIsPlaying((prev) => !prev);
       window.setTimeout(() => {
-        void fetchStatus();
-      }, 300);
+        void refreshNow();
+      }, 250);
     } catch (err) {
       console.error('[MusicWidget] Play/Pause fallito:', err);
     }
-  }, [fetchStatus]);
+  }, [refreshNow]);
 
   const handleNext = useCallback(async () => {
     try {
       await mediaNextTrack();
       window.setTimeout(() => {
-        void fetchStatus();
-      }, 400);
+        void refreshNow();
+      }, 250);
     } catch (err) {
       console.error('[MusicWidget] Next fallito:', err);
     }
-  }, [fetchStatus]);
+  }, [refreshNow]);
 
   const handlePrevious = useCallback(async () => {
     try {
       await mediaPreviousTrack();
       window.setTimeout(() => {
-        void fetchStatus();
-      }, 400);
+        void refreshNow();
+      }, 250);
     } catch (err) {
       console.error('[MusicWidget] Previous fallito:', err);
     }
-  }, [fetchStatus]);
+  }, [refreshNow]);
 
   if (style === 'vinyl') {
-    const defaultSkin = (widget.settings?.vinylSkin as 'splatter' | 'white' | 'classic') || 'white';
+    const defaultSkin = widget.settings?.vinylSkin === 'white' ? 'white' : 'classic';
     return (
       <VinylMusicWidget
         track={track}

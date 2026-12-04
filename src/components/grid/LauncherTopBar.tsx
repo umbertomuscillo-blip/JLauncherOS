@@ -3,6 +3,7 @@ import {
   ArrowUpDown,
   Check,
   ChevronDown,
+  Cpu,
   Edit3,
   FolderPlus,
   GitBranch,
@@ -10,8 +11,9 @@ import {
   GraduationCap,
   Image as ImageIcon,
   Layers,
-  LayoutGrid,
+  Lightbulb,
   Palette,
+  Server,
   Settings,
   Snowflake,
   Sparkles,
@@ -21,13 +23,14 @@ import {
 } from 'lucide-react';
 import { useLauncherDispatch, useLauncherState } from '@/context/LauncherStateContext';
 import { useIPCBridge } from '@/context/IPCBridgeContext';
-import { setLauncherVisibility } from '@/services/tauriBridge';
+import { scanAppleNotesReelLinks, setLauncherVisibility } from '@/services/tauriBridge';
 import UniversalSearchBar from '@/components/search/UniversalSearchBar';
 import { LANG_LABELS, SUPPORTED_LANGS, getMessages, type LaunchMeLang } from '@/i18n/launchmeLocale';
 import type { IconAppearance, WallpaperPreset } from '~types';
+import { useNightLabV2Store } from '@/stores/useNightLabV2Store';
 
-const WALLPAPER_PRESETS: WallpaperPreset[] = ['tahoe_cobalt', 'golden_gate', 'obsidian_silk'];
-const ICON_APPEARANCES: IconAppearance[] = ['light', 'dark', 'clear_colored', 'tinted'];
+const WALLPAPER_PRESETS: WallpaperPreset[] = ['tahoe_cobalt', 'golden_gate', 'obsidian_silk', 'spotify_album'];
+const ICON_APPEARANCES: IconAppearance[] = ['light', 'dark', 'chrome'];
 
 /**
  * Barra superiore minimale stile LaunchMe (`launchmeapp.com`):
@@ -42,11 +45,36 @@ export const LauncherTopBar: React.FC = () => {
   const lang: LaunchMeLang = theme.language ?? 'it';
   const msg = getMessages(lang);
   const activeSpace = spaces.find((s) => s.id === activeSpaceId);
+  const { enabled: v2Enabled, toggleV2, setInspectorOpen } = useNightLabV2Store();
 
   const [sortOpen, setSortOpen] = useState(false);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
+  const [unreviewedNoteCount, setUnreviewedNoteCount] = useState(0);
   const sortRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    const checkNotes = async () => {
+      try {
+        const links = await scanAppleNotesReelLinks();
+        if (!active) return;
+        const raw = localStorage.getItem('jlauncheros_reviewed_reel_urls_v1');
+        const reviewed = raw ? (JSON.parse(raw) as string[]) : [];
+        const pending = links.filter((l) => !reviewed.includes(l.url)).length;
+        setUnreviewedNoteCount(pending);
+      } catch {
+        // ignore if Notes permission not granted yet
+      }
+    };
+    void checkNotes();
+    const onReviewed = () => void checkNotes();
+    window.addEventListener('jlauncheros:notes-reviewed', onReviewed);
+    return () => {
+      active = false;
+      window.removeEventListener('jlauncheros:notes-reviewed', onReviewed);
+    };
+  }, []);
 
   useEffect(() => {
     if (!sortOpen && !settingsMenuOpen) return;
@@ -97,10 +125,6 @@ export const LauncherTopBar: React.FC = () => {
     dispatch({ type: 'SET_EDIT_MODE', enabled: !editMode });
   };
 
-  const handleToggleCategories = () => {
-    dispatch({ type: 'TOGGLE_CATEGORIES_PAGE' });
-  };
-
   const handleClose = () => {
     void setLauncherVisibility(false);
   };
@@ -137,6 +161,31 @@ export const LauncherTopBar: React.FC = () => {
             <span>{LANG_LABELS[lang]}</span>
           </button>
 
+          {/* Tasto Switch Istantaneo Versione 1.0 <-> Versione 2.0 (Night Lab ASUS) */}
+          <div className="flex items-center rounded-full border border-white/18 bg-black/45 p-0.5 shadow-lg backdrop-blur-xl">
+            <button
+              type="button"
+              onClick={toggleV2}
+              className={`flex h-[28px] items-center gap-1.5 rounded-full px-3 text-[11px] font-extrabold transition-all cursor-pointer ${
+                v2Enabled
+                  ? 'bg-gradient-to-r from-emerald-400 to-sky-400 text-neutral-950 shadow-[0_0_18px_rgba(52,211,153,0.5)]'
+                  : 'text-emerald-300 hover:bg-white/10'
+              }`}
+              title="Attiva o disattiva la Seconda Versione (Night Lab V2.0) creata stanotte dall'ASUS"
+            >
+              <Sparkles size={12} />
+              <span>{v2Enabled ? '✨ Versione 2.0 ON' : '🧪 Prova Versione 2.0'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setInspectorOpen(true)}
+              className="flex h-[28px] items-center rounded-full px-2 text-[10.5px] font-bold text-white/75 hover:bg-white/12 hover:text-white cursor-pointer"
+              title="Apri pannello configurazione e approvazione Versione 2.0"
+            >
+              Approva/Configura
+            </button>
+          </div>
+
           {lastNotice && (
             <div
               role="status"
@@ -172,26 +221,27 @@ export const LauncherTopBar: React.FC = () => {
             <ImageIcon size={15} />
           </button>
 
-          {/* 2. Liquid Glass / System Icon Appearance Cycle */}
+          {/* 2. System Icon Appearance Toggle (Base / Scuro) */}
           <button
             type="button"
             onClick={handleCycleIconAppearance}
             aria-label="Cambia Aspetto Icone"
-            title={`Aspetto Icone: ${theme.iconAppearance} (Light / Dark / Clear Glass / Tinted)`}
-            className={`${iconBtnClass} ${theme.iconAppearance === 'clear_colored' ? 'ring-1 ring-sky-300/60 text-sky-200' : ''}`}
+            title={`Aspetto Icone: ${
+              theme.iconAppearance === 'chrome'
+                ? 'Cromato AMOLED'
+                : theme.iconAppearance === 'dark'
+                ? 'Scuro'
+                : 'Base'
+            }`}
+            className={`${iconBtnClass} ${
+              theme.iconAppearance === 'chrome'
+                ? 'ring-1 ring-slate-200/80 text-white bg-black/50 shadow-[0_0_12px_rgba(226,232,240,0.3)]'
+                : theme.iconAppearance === 'dark'
+                ? 'ring-1 ring-sky-300/60 text-sky-200'
+                : ''
+            }`}
           >
             <Snowflake size={15} />
-          </button>
-
-          {/* 3. Categories View Toggle */}
-          <button
-            type="button"
-            onClick={handleToggleCategories}
-            aria-label={msg.categories}
-            title={msg.categories}
-            className={`${iconBtnClass} ${theme.showCategoriesPageOnLaunch ? 'bg-white/25 text-white' : ''}`}
-          >
-            <LayoutGrid size={15} />
           </button>
 
           {/* 4. Sort A-Z & Auto Group Popover (step_24_shot_1) */}
@@ -265,13 +315,35 @@ export const LauncherTopBar: React.FC = () => {
             <FolderPlus size={15} />
           </button>
 
-          {/* 5b. Direct 1-Click University Hub ITPS Button */}
+          {/* 5b. Mac Health Studio (Storage APFS & Thermal M4) */}
           <button
             type="button"
             onClick={() => dispatch({ type: 'SET_HELP_MEMORIA_MODAL_OPEN', open: true })}
-            aria-label="Hub Università ITPS & Help Memoria"
-            title="Hub Università ITPS (Esami, Orario, Piano Studio & Storage)"
-            className={`${iconBtnClass} text-purple-200 ring-1 ring-purple-400/40 hover:bg-purple-500/25`}
+            aria-label="Mac Health Studio"
+            title="Mac Health Studio (Storage APFS, CPU & Thermal M4)"
+            className={`${iconBtnClass} text-emerald-200 ring-1 ring-emerald-400/35 hover:bg-emerald-500/20`}
+          >
+            <Cpu size={15} />
+          </button>
+
+          {/* 5b-bis. JARVIS Control Center (ASUS GTX 1650, Modem Xiaomi, Wi-Fi/LAN, Chat) */}
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'SET_JARVIS_CONTROL_MODAL_OPEN', open: true })}
+            aria-label="JARVIS Control Center"
+            title="JARVIS Control Center (CPU/VRAM, Modem Xiaomi, Wi-Fi/LAN, Chat PC)"
+            className={`${iconBtnClass} text-cyan-200 ring-1 ring-cyan-400/35 hover:bg-cyan-500/20`}
+          >
+            <Server size={15} />
+          </button>
+
+          {/* 5c. Direct 1-Click University Hub ITPS Button */}
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'SET_UNIHUB_MODAL_OPEN', open: true })}
+            aria-label="Università UniBa ITPS"
+            title="Università · UniHub ITPS (Corsi, Esami, Calendario)"
+            className={`${iconBtnClass} text-sky-200 ring-1 ring-sky-400/40 hover:bg-sky-500/25`}
           >
             <GraduationCap size={15} />
           </button>
@@ -285,6 +357,26 @@ export const LauncherTopBar: React.FC = () => {
             className={`${iconBtnClass} text-sky-200 ring-1 ring-sky-400/35 hover:bg-sky-500/20`}
           >
             <Wand2 size={15} />
+          </button>
+
+          {/* 5d. Idea Vault & Scanner Nota Jlauncher (con badge contatore) */}
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'SET_IDEA_VAULT_MODAL_OPEN', open: true })}
+            aria-label="Idea Vault & Nota Jlauncher"
+            title={
+              unreviewedNoteCount > 0
+                ? `Idea Vault · ${unreviewedNoteCount} link da revisionare nella nota Jlauncher`
+                : 'Idea Vault (TikTok & Reel dalla nota Jlauncher)'
+            }
+            className={`relative ${iconBtnClass} text-amber-200 ring-1 ring-amber-400/35 hover:bg-amber-500/20`}
+          >
+            <Lightbulb size={15} />
+            {unreviewedNoteCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#FF3B30] text-white text-[9.5px] font-bold flex items-center justify-center shadow tabular-nums">
+                {unreviewedNoteCount}
+              </span>
+            )}
           </button>
 
           {/* 6. Settings & Tools Menu */}
@@ -361,8 +453,23 @@ export const LauncherTopBar: React.FC = () => {
                   className={menuItemClass}
                 >
                   <span className="flex items-center gap-2.5">
-                    <GraduationCap size={14} className="text-purple-300" />
-                    <span>Help Memoria & Hub ITPS</span>
+                    <Cpu size={14} className="text-emerald-300" />
+                    <span>Mac Health Studio (Storage & M4)</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setSettingsMenuOpen(false);
+                    dispatch({ type: 'SET_UNIHUB_MODAL_OPEN', open: true });
+                  }}
+                  className={menuItemClass}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <GraduationCap size={14} className="text-sky-300" />
+                    <span>Università · UniHub ITPS</span>
                   </span>
                 </button>
 

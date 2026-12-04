@@ -2,12 +2,12 @@
 
 use serde::{Deserialize, Serialize};
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use sysinfo::System;
 
 pub struct HardwareState {
-    pub sys: Mutex<System>,
-    pub battery_cache: Mutex<Option<(std::time::Instant, Option<BatteryStats>)>>,
+    pub sys: Arc<Mutex<System>>,
+    pub battery_cache: Arc<Mutex<Option<(std::time::Instant, Option<BatteryStats>)>>>,
 }
 
 impl Default for HardwareState {
@@ -16,8 +16,8 @@ impl Default for HardwareState {
         sys.refresh_cpu_usage();
         sys.refresh_memory();
         Self {
-            sys: Mutex::new(sys),
-            battery_cache: Mutex::new(None),
+            sys: Arc::new(Mutex::new(sys)),
+            battery_cache: Arc::new(Mutex::new(None)),
         }
     }
 }
@@ -120,55 +120,61 @@ fn read_battery_info() -> Option<BatteryStats> {
 
 /// Campiona l'utilizzo di CPU, RAM e lo stato della batteria.
 #[tauri::command]
-pub fn get_hardware_stats(
+pub async fn get_hardware_stats(
     state: tauri::State<'_, HardwareState>,
 ) -> Result<HardwareStats, String> {
-    let mut sys = state
-        .sys
-        .lock()
-        .map_err(|e| format!("Lock su HardwareState fallito: {e}"))?;
+    let sys_arc = state.sys.clone();
+    let battery_arc = state.battery_cache.clone();
 
-    sys.refresh_cpu_usage();
-    sys.refresh_memory();
-
-    let cpu_usage = sys.global_cpu_usage();
-    let total_bytes = sys.total_memory();
-    let used_bytes = sys.used_memory();
-
-    let memory_total_gb = (total_bytes as f64) / (1024.0 * 1024.0 * 1024.0);
-    let memory_used_gb = (used_bytes as f64) / (1024.0 * 1024.0 * 1024.0);
-    let memory_percentage = if total_bytes > 0 {
-        ((used_bytes as f32) / (total_bytes as f32)) * 100.0
-    } else {
-        0.0
-    };
-
-    let battery = {
-        let mut cache = state
-            .battery_cache
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut sys = sys_arc
             .lock()
-            .map_err(|e| format!("Lock su battery_cache fallito: {e}"))?;
-        let now = std::time::Instant::now();
-        if let Some((timestamp, ref cached_val)) = *cache {
-            if now.duration_since(timestamp) < std::time::Duration::from_secs(30) {
-                cached_val.clone()
+            .map_err(|e| format!("Lock su HardwareState fallito: {e}"))?;
+
+        sys.refresh_cpu_usage();
+        sys.refresh_memory();
+
+        let cpu_usage = sys.global_cpu_usage();
+        let total_bytes = sys.total_memory();
+        let used_bytes = sys.used_memory();
+        drop(sys);
+
+        let memory_total_gb = (total_bytes as f64) / (1024.0 * 1024.0 * 1024.0);
+        let memory_used_gb = (used_bytes as f64) / (1024.0 * 1024.0 * 1024.0);
+        let memory_percentage = if total_bytes > 0 {
+            ((used_bytes as f32) / (total_bytes as f32)) * 100.0
+        } else {
+            0.0
+        };
+
+        let battery = {
+            let mut cache = battery_arc
+                .lock()
+                .map_err(|e| format!("Lock su battery_cache fallito: {e}"))?;
+            let now = std::time::Instant::now();
+            if let Some((timestamp, ref cached_val)) = *cache {
+                if now.duration_since(timestamp) < std::time::Duration::from_secs(30) {
+                    cached_val.clone()
+                } else {
+                    let fresh = read_battery_info();
+                    *cache = Some((now, fresh.clone()));
+                    fresh
+                }
             } else {
                 let fresh = read_battery_info();
                 *cache = Some((now, fresh.clone()));
                 fresh
             }
-        } else {
-            let fresh = read_battery_info();
-            *cache = Some((now, fresh.clone()));
-            fresh
-        }
-    };
+        };
 
-    Ok(HardwareStats {
-        cpu_usage: (cpu_usage * 10.0).round() / 10.0,
-        memory_used_gb: (memory_used_gb * 100.0).round() / 100.0,
-        memory_total_gb: (memory_total_gb * 10.0).round() / 10.0,
-        memory_percentage: (memory_percentage * 10.0).round() / 10.0,
-        battery,
+        Ok(HardwareStats {
+            cpu_usage: (cpu_usage * 10.0).round() / 10.0,
+            memory_used_gb: (memory_used_gb * 100.0).round() / 100.0,
+            memory_total_gb: (memory_total_gb * 10.0).round() / 10.0,
+            memory_percentage: (memory_percentage * 10.0).round() / 10.0,
+            battery,
+        })
     })
+    .await
+    .map_err(|e| format!("Task get_hardware_stats fallito: {e}"))?
 }

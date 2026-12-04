@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>JLauncherOS — Changelog Completo Versione per Versione (v2.0 → vNext Sandbox)</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 14mm 14mm 16mm 14mm;
+    }
+    :root {
+      --bg: #ffffff;
+      --surface: #f8fafc;
+      --surface-alt: #f1f5f9;
+      --ink: #0f172a;
+      --ink-muted: #475569;
+      --ink-soft: #64748b;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --cobalt: #0369a1;
+      --cobalt-bg: #e0f2fe;
+      --emerald: #047857;
+      --emerald-bg: #d1fae5;
+      --amber: #b45309;
+      --amber-bg: #fef3c7;
+      --slate-bg: #0f172a;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
+      font-size: 9.5pt;
+      line-height: 1.48;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    code {
+      font-family: "SF Mono", ui-monospace, Menlo, Monaco, monospace;
+      font-size: 8.2pt;
+      background: var(--surface-alt);
+      color: #1e293b;
+      padding: 1px 4px;
+      border-radius: 4px;
+      border: 0.5px solid var(--border);
+    }
+    .page-break {
+      page-break-before: always;
+      break-before: page;
+    }
+    .cover {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #0c4a6e 100%);
+      color: #f8fafc;
+      border-radius: 14px;
+      padding: 24px 26px;
+      margin-bottom: 16px;
+    }
+    .cover-kicker {
+      font-size: 8.5pt;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #7dd3fc;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .cover h1 {
+      margin: 0 0 8px 0;
+      font-size: 21pt;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      font-weight: 800;
+    }
+    .cover p {
+      margin: 0 0 14px 0;
+      color: #cbd5e1;
+      font-size: 9.8pt;
+      max-width: 92%;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .meta-box {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .meta-label {
+      font-size: 7.2pt;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+      display: block;
+    }
+    .meta-value {
+      font-size: 9pt;
+      font-weight: 700;
+      color: #ffffff;
+      margin-top: 2px;
+      display: block;
+      font-variant-numeric: tabular-nums;
+    }
+    .section-title {
+      font-size: 12.5pt;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+      margin: 18px 0 8px 0;
+      padding-bottom: 4px;
+      border-bottom: 1.5px solid var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .section-sub {
+      font-size: 8pt;
+      font-weight: 600;
+      color: var(--ink-soft);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+      break-inside: avoid;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+    }
+    .kpi .label {
+      font-size: 7.5pt;
+      color: var(--ink-soft);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      font-weight: 600;
+    }
+    .kpi .val {
+      font-size: 11pt;
+      font-weight: 800;
+      color: var(--emerald);
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi .sub {
+      font-size: 7.5pt;
+      color: var(--ink-muted);
+      margin-top: 1px;
+    }
+    .version-card {
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--cobalt);
+      border-radius: 9px;
+      background: #ffffff;
+      padding: 11px 14px;
+      margin-bottom: 10px;
+      break-inside: avoid;
+    }
+    .version-card.sandbox {
+      border-left-color: var(--emerald);
+      background: #fcfefd;
+    }
+    .version-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+    .version-title {
+      font-size: 11pt;
+      font-weight: 800;
+      color: var(--ink);
+      margin: 0;
+    }
+    .badge-row {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .badge {
+      font-size: 7.5pt;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      display: inline-block;
+      font-variant-numeric: tabular-nums;
+    }
+    .badge-cobalt {
+      background: var(--cobalt-bg);
+      color: var(--cobalt);
+    }
+    .badge-emerald {
+      background: var(--emerald-bg);
+      color: var(--emerald);
+    }
+    .badge-amber {
+      background: var(--amber-bg);
+      color: var(--amber);
+    }
+    .badge-slate {
+      background: var(--surface-alt);
+      color: var(--ink-muted);
+      border: 0.5px solid var(--border-strong);
+    }
+    .version-lead {
+      font-size: 9pt;
+      color: var(--ink-muted);
+      margin: 0 0 6px 0;
+    }
+    ul.compact {
+      margin: 0;
+      padding-left: 16px;
+    }
+    ul.compact li {
+      margin-bottom: 3.5px;
+      color: #1e293b;
+    }
+    ul.compact li strong {
+      color: var(--ink);
+    }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      break-inside: avoid;
+    }
+    .mini-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      break-inside: avoid;
+    }
+    .mini-card h4 {
+      margin: 0 0 5px 0;
+      font-size: 9.5pt;
+      color: var(--cobalt);
+      font-weight: 700;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 6px;
+      font-size: 8.3pt;
+    }
+    thead th {
+      background: var(--slate-bg);
+      color: #ffffff;
+      text-align: left;
+      padding: 6px 8px;
+      font-size: 7.8pt;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+    thead th:first-child { border-top-left-radius: 6px; }
+    thead th:last-child { border-top-right-radius: 6px; }
+    tbody tr {
+      border-bottom: 1px solid var(--border);
+      break-inside: avoid;
+    }
+    tbody tr:nth-child(even) {
+      background: #f8fafc;
+    }
+    td {
+      padding: 6px 8px;
+      vertical-align: top;
+    }
+    td.num {
+      font-weight: 800;
+      color: var(--cobalt);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      width: 34px;
+    }
+    td.area {
+      font-weight: 700;
+      color: var(--ink);
+      width: 19%;
+    }
+    td.ui-path {
+      color: var(--emerald);
+      font-weight: 600;
+      width: 24%;
+    }
+    .callout {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-left: 4px solid var(--amber);
+      border-radius: 8px;
+      padding: 9px 12px;
+      margin: 10px 0;
+      font-size: 8.8pt;
+      break-inside: avoid;
+    }
+    .footer-note {
+      margin-top: 14px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      font-size: 7.8pt;
+      color: var(--ink-soft);
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- COPERTINA & SOMMARIO -->
+  <header class="cover">
+    <div class="cover-kicker">Documentazione Tecnica &amp; Registro Rilasci</div>
+    <h1>JLauncherOS — Changelog Completo</h1>
+    <p>Cronologia completa versione per versione (da <strong>v2.0</strong> fino all'attuale <strong>vNext Sandbox</strong> sul branch <code>sandbox/vnext-preview</code>), inclusi tutti i 3 Sprint Tier S e i 17 interventi di rifinitura su Notch, Vinyl Studio, Icone Chrome AMOLED, NightLab V2 e Widget Bento.</p>
+    <div class="meta-grid">
+      <div class="meta-box">
+        <span class="meta-label">Branch Attivo</span>
+        <span class="meta-value">sandbox/vnext-preview</span>
+      </div>
+      <div class="meta-box">
+        <span class="meta-label">Stack Ibrido</span>
+        <span class="meta-value">Rust/Tauri v2 · React 18 · Py 3.14</span>
+      </div>
+      <div class="meta-box">
+        <span class="meta-label">Target Hardware</span>
+        <span class="meta-value">Apple Silicon M4 · 120 FPS</span>
+      </div>
+      <div class="meta-box">
+        <span class="meta-label">Ultimo Aggiornamento</span>
+        <span class="meta-value">4 Dicembre 2026</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="summary-strip">
+    <div class="kpi">
+      <div class="label">Frontend Build</div>
+      <div class="val">PASS · 0 errori</div>
+      <div class="sub"><code>tsc &amp;&amp; vite build</code> (2.596 moduli)</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Vitest Frontend</div>
+      <div class="val">112 / 112 pass</div>
+      <div class="sub">19 suite verificate</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Rust / Tauri Tests</div>
+      <div class="val">46 / 46 pass</div>
+      <div class="sub">33 unit + 13 integration</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Python Daemon</div>
+      <div class="val">11 / 11 pass</div>
+      <div class="sub"><code>pytest backend/tests/</code></div>
+    </div>
+  </div>
+
+  <!-- CRONOLOGIA v2.0 -> v2.5 -->
+  <div class="section-title">
+    <span>1. Evoluzione Storica: da v2.0 a v2.5</span>
+    <span class="section-sub">Fondamenta, Dual-Window &amp; Unificazione</span>
+  </div>
+
+  <section class="version-card">
+    <div class="version-head">
+      <h3 class="version-title">v2.0 — Architettura Ibrida Unificata (Fasi 1–4)</h3>
+      <div class="badge-row">
+        <span class="badge badge-cobalt">Fondamenta</span>
+        <span class="badge badge-slate">docs/sources/JARVIS_v2.0_*</span>
+      </div>
+    </div>
+    <p class="version-lead">Nascita dell'architettura a 3 livelli con supervisione sidecar, canale IPC locale sicuro e pacchettizzazione macOS.</p>
+    <ul class="compact">
+      <li><strong>Fase 1 (Sidecar Supervisor):</strong> avvio isolato del demone Python tramite <code>sidecar_manager.rs</code> con watchdog PPID anti-zombie e gestione ordinata dei segnali Unix.</li>
+      <li><strong>Fase 2 (IPC Bridge WebSocket):</strong> canale JSON-RPC 2.0 su <code>127.0.0.1:8765</code> con token effimero UUIDv4 generato da Rust pre-handshake e router modulare (<code>backend/core/router.py</code>).</li>
+      <li><strong>Fase 3 (Offloading M4 &amp; Moduli Core):</strong> esecuzione dell'I/O bloccante su <code>ThreadPoolExecutor(max_workers=8)</code>, integrazione iniziale di Help Memoria (storage APFS) e pipeline dual-stage Prompterrr con token streaming.</li>
+      <li><strong>Fase 4 (Packaging macOS):</strong> identificatore <code>com.jarvis.jlauncheros</code>, entitlements TCC (microfono, accesso file) e script di produzione <code>bin/build_app.sh</code>.</li>
+    </ul>
+  </section>
+
+  <section class="version-card">
+    <div class="version-head">
+      <h3 class="version-title">v2.1 — LaunchMe 1:1 UX Fusion &amp; Dynamic Notch Island</h3>
+      <div class="badge-row">
+        <span class="badge badge-cobalt">UX &amp; 120 FPS</span>
+        <span class="badge badge-slate">JARVIS_v2.1</span>
+      </div>
+    </div>
+    <p class="version-lead">Ricostruzione 1:1 dell'esperienza launcher macOS con isola hardware animata a 120 FPS su ProMotion.</p>
+    <ul class="compact">
+      <li><strong>Dynamic Notch Morphing:</strong> espansione fluida ancorata alla cornice del display con animazioni GPU-accelerated (<code>translate3d</code>).</li>
+      <li><strong>Griglia Libera, Cartelle &amp; Spaces:</strong> supporto drag &amp; drop persistente (<code>FreeLayoutGrid.tsx</code>), cartelle ibride, profili <code>Spaces</code> e gesture trackpad a 4 dita.</li>
+    </ul>
+  </section>
+
+  <section class="version-card">
+    <div class="version-head">
+      <h3 class="version-title">v2.2 — Native Dual-Window Cocoa &amp; Icone macOS Autentiche</h3>
+      <div class="badge-row">
+        <span class="badge badge-cobalt">Commit b91f55e</span>
+        <span class="badge badge-slate">AppKit Dual-Window</span>
+      </div>
+    </div>
+    <p class="version-lead">Separazione fisica di Launcher e Notch in due finestre AppKit dedicate e rimozione di ogni asset sintetico.</p>
+    <ul class="compact">
+      <li><strong>Dual-Window Nativo:</strong> gestione indipendente di finestra <code>launcher</code> trasparente full-screen e finestra <code>notch</code> overlay sempre in primo piano (<code>window_manager.rs</code>).</li>
+      <li><strong>Estrattore Reale <code>.icns → PNG</code>:</strong> indicizzazione delle app di sistema in <code>app_indexer.rs</code> con caching locale ad alta risoluzione delle vere icone macOS.</li>
+    </ul>
+  </section>
+
+  <section class="version-card">
+    <div class="version-head">
+      <h3 class="version-title">v2.3 — Paperclip Multi-Agent Org, Idea Vault &amp; Hardware Notch</h3>
+      <div class="badge-row">
+        <span class="badge badge-cobalt">Commit a9aad64 .. e9f874a</span>
+        <span class="badge badge-slate">46 Audit Fix</span>
+      </div>
+    </div>
+    <p class="version-lead">Introduzione dell'organizzazione multi-agente Paperclip, ingestione social video e precisione millimetrica sul Notch hardware.</p>
+    <ul class="compact">
+      <li><strong>Paperclip Multi-Agent &amp; Voce:</strong> 5 subagenti orchestrati in <code>backend/core/agent_org.py</code>, avatar animati nel Notch, doppio barge-in vocale e connettore WhatsApp/Telegram.</li>
+      <li><strong>Idea Vault &amp; Social Reel Harvester:</strong> estrazione fotogrammi <code>ffmpeg</code>, transcript locale Whisper e pulsante <em>1-Click Trasforma in Task</em> (<code>IdeaVaultModal.tsx</code>).</li>
+      <li><strong>Precisione Hardware Cocoa:</strong> calcolo esatto da <code>NSScreen</code> di X, larghezza notch e altezza menu bar (<code>notch_detector.rs</code>), orecchie concave top bezel, simulatore <code>?simNotch=1</code> e apertura automatica su hover/click.</li>
+      <li><strong>Vinyl DJ Room &amp; Hot Corner:</strong> hot corner dedicati al player, scorciatoia <code>⇧J</code> verso JARVIS HUD nel Notch, treemap viewer web e simulatore acustico WebAudio nel Vinyl Studio.</li>
+    </ul>
+  </section>
+
+  <section class="version-card">
+    <div class="version-head">
+      <h3 class="version-title">v2.4 — Consolidamento Help Memoria, UniHub ITPS &amp; Bento Widgets</h3>
+      <div class="badge-row">
+        <span class="badge badge-cobalt">Commit 91a4501 .. 1bd0c31</span>
+        <span class="badge badge-slate">Canale L-Z</span>
+      </div>
+    </div>
+    <p class="version-lead">Ottimizzazione termica/disco dell'Apple Silicon M4, integrazione completa della dashboard universitaria e nuovi widget editoriali.</p>
+    <ul class="compact">
+      <li><strong>Thermal Watchdog &amp; APFS Cleaner:</strong> rilevazione loop Chromium di <code>Spotify Helper (Renderer)</code> (&gt;118% CPU) e pulizia sicura di cache Spotify, npm e Xcode DerivedData.</li>
+      <li><strong>Hub Universitario ITPS:</strong> consolidamento archivio in <code>~/University_ITPS/unihub_state.json</code> e ponte ESSE3 / piano studi L-Z in <code>system_academic_hub.py</code>.</li>
+      <li><strong>Redesign TopBar &amp; Widget Bento:</strong> barra superiore fullscreen ridisegnata, widget Music Canvas, Splatter Vinyl, Horizon Arc ed Editorial Weather.</li>
+    </ul>
+  </section>
+
+  <section class="version-card">
+    <div class="version-head">
+      <h3 class="version-title">v2.5 — Unificazione 2-App &amp; Ponti Mac M4 ⇄ Server ASUS ⇄ Xiaomi R4AC</h3>
+      <div class="badge-row">
+        <span class="badge badge-cobalt">Fasi 0–5 (b4988bb .. b8ce746)</span>
+        <span class="badge badge-slate">Ecosystem Unification</span>
+      </div>
+    </div>
+    <p class="version-lead">Fusione di tutti i vecchi repository satellite dentro JLauncherOS, restyle iOS 27 Liquid Glass e collegamento 24/7 con il nodo ASUS.</p>
+    <ul class="compact">
+      <li><strong>Phase 0 &amp; 1 (Pulizia &amp; Single Source of Truth):</strong> rimosse 3.713 righe orfane, aggiunto cleaner <code>rust_cargo_target</code>, modularizzati i handler RPC in <code>backend/core/handlers/</code>.</li>
+      <li><strong>Phase 2 (iOS 27 Spatial Liquid Glass):</strong> geometria squircle concentrica, specular rim lighting, Mac Health Studio (<code>DiskDashboard.tsx</code>) e restyle di Prompterrr.</li>
+      <li><strong>Phase 3 (Hardware IoT &amp; Memory FTS5):</strong> controllo strisce LED Bojia BLE (<code>0x69 0x96</code>) con spettro audio FFT 30–140 Hz, database SQLite WAL + FTS5 BM25 (<code>memory_engine.py</code>), Focus → LED sync, <code>AmbientNotchAgent</code> e shutdown ordinato &lt;2.2s.</li>
+      <li><strong>Phase 4 (Prompterrr AST &amp; Vinyl Karaoke):</strong> motore AST reale su scorciatoia <code>Option+P</code>, Vinyl Studio 2D/GLSL con testi sincronizzati LRCLIB e LED Sync.</li>
+      <li><strong>Phase 5 (Ponti ASUS GTX 1650 &amp; Xiaomi R4AC):</strong> coda task notturni su server ASUS via Tailscale, sync <code>IdeaVault</code> / <code>unihub_state.json</code> bidirezionale, monitoraggio router LuCI Xiaomi Mi 4A e Scudo CampusX in <code>JarvisControlModal.tsx</code>.</li>
+    </ul>
+  </section>
+
+  <!-- vNEXT SANDBOX -->
+
+  <div class="section-title">
+    <span>2. Novità vNext Sandbox — Roadmap Tier S (Sprint 1–3)</span>
+    <span class="section-sub">Branch sandbox/vnext-preview</span>
+  </div>
+
+  <div class="two-col" style="margin-bottom: 10px;">
+    <div class="mini-card">
+      <h4>Sprint 1 — Dynamic Notch, Shelf &amp; Media</h4>
+      <ul class="compact">
+        <li><strong>PhoneInbox nel PocketShelf:</strong> anteprima e gestione rapida dei file inviati dall'iPhone via Tailscale in <code>~/Downloads/JLauncherOS_PhoneInbox</code> (<code>shelf.getPhoneInbox</code> in <code>PocketShelf.tsx</code>).</li>
+        <li><strong>Luminosità Display nel Notch:</strong> controllo diretto della luminosità schermo dal pannello <code>NotchConfigPanel.tsx</code> tramite <code>system.setBrightness</code>.</li>
+        <li><strong>Fix Bug Volume Generale:</strong> introdotto coalescing single-flight in <code>media_system_bridge.rs</code> per evitare oscillazioni e sovrascritture quando si regola il volume dal Notch.</li>
+      </ul>
+    </div>
+    <div class="mini-card">
+      <h4>Sprint 2 — Ricerca Locale, OCR &amp; Copilot</h4>
+      <ul class="compact">
+        <li><strong>Ricerca Universitaria Istantanea:</strong> query dirette su <code>~/University_ITPS</code> dentro <code>UniversalSearchBar.tsx</code> via <code>memory.searchUniversity</code> per trovare subito PDF ed esoneri (es. Reti G34, Prog II).</li>
+        <li><strong>OCR Screenshot Locale:</strong> estrazione testo rapida dagli screenshot trascinati sullo Shelf (<code>shelf.ocrScreenshot</code> in <code>shelf_manager.py</code> e <code>PocketShelf.tsx</code>).</li>
+        <li><strong>Audio &amp; Voice Copilot:</strong> orchestrazione vocale contestuale integrata con stato Focus (<code>jarvisVoiceEngine.ts</code>).</li>
+      </ul>
+    </div>
+  </div>
+
+  <section class="version-card sandbox">
+    <div class="version-head">
+      <h3 class="version-title">Sprint 3 — Agent HUD, Quote Token &amp; Nuovi Hub Modali</h3>
+      <div class="badge-row">
+        <span class="badge badge-emerald">Completato</span>
+        <span class="badge badge-slate">backend/tests/test_vnext_sandbox.py</span>
+      </div>
+    </div>
+    <ul class="compact">
+      <li><strong>Telemetria Quote AI &amp; Fallback M4:</strong> pannello diagnostico in <code>JarvisControlModal.tsx</code> alimentato da <code>system.getAiQuotaTelemetry</code> con stato modello locale M4 pronto come fallback a costo 0 token.</li>
+      <li><strong>Approvazione Task Subagenti nel Notch:</strong> pulsanti rapidi di conferma o rifiuto esecuzione direttamente nell'overlay (<code>agent.resolveApproval</code> in <code>DynamicNotchOverlay.tsx</code>).</li>
+      <li><strong>Nuovi Hub Integrati:</strong> modale accademica <code>UniHubModal.tsx</code>, vetrina interattiva widget <code>WidgetShowcaseModal.tsx</code> e dock desktop dedicato <code>AppDock.tsx</code>.</li>
+    </ul>
+  </section>
+
+  <!-- I 17 FIX & MIGLIORAMENTI -->
+  <div class="section-title">
+    <span>3. Tutti i 17 Interventi Richiesti (Wave 1–5)</span>
+    <span class="section-sub">Dettaglio Fix &amp; Guida Rapida UI</span>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Area</th>
+        <th>Modifica Implementata &amp; File Principali</th>
+        <th>Dove Provarlo nella UI</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="num">#1</td>
+        <td class="area">Drawer Impostazioni</td>
+        <td>Rimosso il restringimento laterale in <code>AppLauncher.tsx</code>; convertito <code>ThemeSettingsModal.tsx</code> in drawer fisso (<code>z-50</code>) con backdrop cliccabile per evitare lo schiacciamento della griglia.</td>
+        <td class="ui-path">Top Bar in alto a destra → Icona Tema / Ingranaggio</td>
+      </tr>
+      <tr>
+        <td class="num">#2</td>
+        <td class="area">Treemap Live</td>
+        <td>Aggiornato <code>MASTER_ARCHITECTURE_TREEMAP.md</code> a <code>v2.4</code> e riscritto <code>live_treemap.py</code> per parsare capitoli <code>#</code>/<code>##</code>, tabelle e card richiudibili senza errori CSS/HTML.</td>
+        <td class="ui-path">Azione Treemap Live (<code>docs/treemap_live.html</code>)</td>
+      </tr>
+      <tr>
+        <td class="num">#3</td>
+        <td class="area">Dimensioni &amp; Drag Notch</td>
+        <td>Allineate altezze <code>idle</code>/<code>media</code>/<code>alert</code> alla menu bar reale in <code>notchGeometry.ts</code>; aggiunta guardia <code>is_mouse_button_pressed()</code> in <code>gestures_hotkeys.rs</code> per non aprire il Notch durante il drag finestre.</td>
+        <td class="ui-path">Bordo superiore centrale + trascinamento finestre macOS</td>
+      </tr>
+      <tr>
+        <td class="num">#4</td>
+        <td class="area">No Micro-Freeze Musica</td>
+        <td>Aggiunta cache atomica 3s su <code>get_system_volume</code>/<code>set_system_volume</code> in <code>media_system_bridge.rs</code> e spostato il fetch iniziale volume sul solo mount di <code>DynamicNotchOverlay.tsx</code>.</td>
+        <td class="ui-path">Apertura Notch → Tab Musica durante la riproduzione</td>
+      </tr>
+      <tr>
+        <td class="num">#5</td>
+        <td class="area">VoxelVerse &amp; Crossfade LRCLIB</td>
+        <td>Ricerca LRCLIB a due passate in <code>lrclib.ts</code> con tolleranza <code>45s</code> (<code>DURATION_GUARD_TRANSITION_SECS</code>) per brani accorciati dalle transizioni Spotify; rifinitura contrasto in <code>VoxelVerseStage.tsx</code>.</td>
+        <td class="ui-path">Vinyl Studio → Modalità VoxelVerse Sync con crossfade attivo</td>
+      </tr>
+      <tr>
+        <td class="num">#6</td>
+        <td class="area">Layer Copertina Blurrata</td>
+        <td>Aggiunto toggle persistente (<code>jlauncher.music.blurredCoverLayer</code>) in <code>VinylTurntableStudio.tsx</code> e <code>FloatingPlayerPill.tsx</code> per mantenere la copertina blurrata sotto <em>Vinile + Testo</em>.</td>
+        <td class="ui-path">Vinyl Studio → Vista divisa «Vinile + Testo»</td>
+      </tr>
+      <tr>
+        <td class="num">#7</td>
+        <td class="area">Mockup JARVIS Riparati</td>
+        <td>Corretta la classe CSS rotta (<code>flex-col;</code> → <code>flex-direction: column;</code>) in <code>docs/mockups_radical_design.html</code> per ripristinare la pagina di design esplorativo creata con JARVIS.</td>
+        <td class="ui-path">File locale <code>docs/mockups_radical_design.html</code></td>
+      </tr>
+      <tr>
+        <td class="num">#8</td>
+        <td class="area">Cambio Pagina Fluido</td>
+        <td>Passato <code>&lt;AnimatePresence&gt;</code> in <code>FreeLayoutGrid.tsx</code> da <code>mode="wait"</code> a <code>mode="popLayout"</code> con spring reattivo, eliminando il secondo di vuoto tra due pagine.</td>
+        <td class="ui-path">Swipe trackpad o frecce pagina sulla griglia app</td>
+      </tr>
+      <tr>
+        <td class="num">#9</td>
+        <td class="area">Striscia LED Margine Schermo</td>
+        <td>Aggiunto stato <code>EdgeLedConfig</code> in <code>useNightLabV2Store.ts</code> e cornice LED perimetrale reattiva allo spettro musicale (5 modalità: <em>ambilight</em>, <em>rainbow</em>, <em>dual_pulse</em>, <em>breathing</em>, <em>bass_strobe</em>) in <code>NightLabV2Controller.tsx</code>.</td>
+        <td class="ui-path">Impostazioni → Tab Tema → Striscia LED Margine Schermo</td>
+      </tr>
+      <tr>
+        <td class="num">#10</td>
+        <td class="area">Sfondo Copertina = Vinyl Studio</td>
+        <td>Allineato lo sfondo live Spotify in <code>WallpaperRenderer.tsx</code> allo stesso effetto <code>blur-[90px]</code>, <code>saturate-150</code>, zoom morbido e vignettatura radiale di <code>VinylTurntableStudio</code>.</td>
+        <td class="ui-path">Top Bar / Impostazioni Sfondo → Preset «Spotify Album»</td>
+      </tr>
+      <tr>
+        <td class="num">#11</td>
+        <td class="area">Widget Meteo &amp; Arco Solare</td>
+        <td>Aggiunto margine grigio <code>±3°C</code> sulle barre termiche, puntino della temperatura attuale sulla giornata odierna e arco solare SVG reale alba → tramonto in <code>WeatherWidget.tsx</code> e <code>ForecastWeather.tsx</code>.</td>
+        <td class="ui-path">Widget Meteo (tutti i formati + vista Forecast)</td>
+      </tr>
+      <tr>
+        <td class="num">#12</td>
+        <td class="area">Widget Vinile</td>
+        <td>Ridisegnato <code>VinylMusicWidget.tsx</code>: disco vinile integro centrato in <code>1x1</code> e drop-shadow + braccio fonografico calibrati in <code>2x1</code> / <code>2x2</code>.</td>
+        <td class="ui-path">Widget Vinile (taglie <code>1x1</code>, <code>2x1</code>, <code>2x2</code>)</td>
+      </tr>
+      <tr>
+        <td class="num">#13</td>
+        <td class="area">Recensioni Widget #1.1–#3.3</td>
+        <td>Risolte tutte le note di <code>IMG_0429.HEIC</code>: <code>ClockWidget.tsx</code> (lancetta continua Mondaine SBB, proporzioni Analog/Flip/World/Braun), <code>CalendarWidget.tsx</code> (matrice punti reale in <code>dot_matrix</code>, Agenda e Segretaria senza tagli), <code>FullCoverMusicWidget.tsx</code> (rimosso titolo duplicato su <code>2x2</code>) e <code>MinimalMusicWidget.tsx</code>.</td>
+        <td class="ui-path">Griglia widget Sistema (Orologi, Calendario, Musica)</td>
+      </tr>
+      <tr>
+        <td class="num">#14</td>
+        <td class="area">Icone Dark Chrome AMOLED + Pinterest</td>
+        <td>Integrati i 39 asset scaricati in <code>public/assets/chrome-icons/</code> tramite <code>chromeIconManifest.ts</code>; filtro procedurale Dark Chrome AMOLED su tutte le app Mac non coperte; ciclo <code>Base → Scuro → Cromato AMOLED</code> sul pulsante Fiocco di Neve in <code>LauncherTopBar.tsx</code> e bottone ricerca Pinterest JARVIS (<code>system.addAsusNightTask</code>) in <code>ThemeSettingsModal.tsx</code>.</td>
+        <td class="ui-path">Top Bar → Fiocco di Neve / Impostazioni → Tab Icone</td>
+      </tr>
+      <tr>
+        <td class="num">#15</td>
+        <td class="area">Rimozione Alone Nero V2</td>
+        <td>Eliminata la regola wildcard <code>.v2-optical-active [class*="rounded-3xl"]</code> e il layer <code>inset 0 0 85px</code> in <code>NightLabV2Controller.tsx</code> che creavano la cornice scura visibile in <code>IMG_0430.HEIC</code>.</td>
+        <td class="ui-path">Attivazione tema NightLab V2 sull'intera schermata</td>
+      </tr>
+      <tr>
+        <td class="num">#16</td>
+        <td class="area">Visibilità Sopra App Fullscreen</td>
+        <td>Finestre <code>launcher</code> e <code>notch</code> elevate a <code>NSScreenSaverWindowLevel</code> con flag <code>CanJoinAllSpaces | FullScreenAuxiliary | Stationary | IgnoresCycle</code> e <code>orderFrontRegardless()</code> in <code>window_manager.rs</code>.</td>
+        <td class="ui-path">Apri qualsiasi app macOS a schermo intero e richiama Launcher/Notch</td>
+      </tr>
+      <tr>
+        <td class="num">#17</td>
+        <td class="area">Upgrade Dock (senza forzare macOS)</td>
+        <td>Raffinata estetica Tahoe Glass, ombreggiatura, separatore e magnificazione hover <code>1.16x</code> su <code>LaunchMeDock.tsx</code>, mantenendo intatta la Dock nativa Apple come richiesto.</td>
+        <td class="ui-path">Dock inferiore integrata di JLauncherOS</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <strong>Nota di sicurezza branch:</strong> tutte le modifiche descritte nelle sezioni 2 e 3 risiedono nel branch isolato <code>sandbox/vnext-preview</code>. La dock nativa di macOS non viene forzata a nascondersi (punto #17) e nessun dato locale o universitario (<code>~/University_ITPS/unihub_state.json</code>) viene alterato al di fuori dei flussi controllati.
+  </div>
+
+  <div class="footer-note">
+    <span>JLauncherOS · Ecosystem Apple Silicon M4</span>
+    <span>Generato da Antigravity · Sandbox Verification: Vite + Vitest (112) + Cargo (46) + Pytest (11)</span>
+  </div>
+
+</body>
+</html>

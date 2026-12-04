@@ -10,12 +10,15 @@ export interface UIModalStateSlice {
   editMode: boolean;
   viewIndex: number;
   openFolderId: string | null;
+  openWorkflowId?: string | null;
   isBatchCreatorOpen: boolean;
   isThemeModalOpen: boolean;
   customizingAppId: string | null;
   isSpaceModalOpen: boolean;
   isIdeaVaultModalOpen: boolean;
   isHelpMemoriaModalOpen: boolean;
+  isJarvisControlModalOpen?: boolean;
+  isUniHubModalOpen?: boolean;
   isWorkflowModalOpen: boolean;
   isPrompterrrModalOpen: boolean;
   editingWorkflowId: string | null;

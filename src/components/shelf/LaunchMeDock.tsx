@@ -1,15 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Play, Pause, SkipBack, SkipForward, RotateCcw, Layers, Disc } from 'lucide-react';
-import type { DockStyle, MediaTrackInfo } from '~types';
-import { useLauncherDispatch, useLauncherState } from '@/context/LauncherStateContext';
+import type { DockStyle } from '~types';
+import { useShellSharedStore } from '@/stores/useShellSharedStore';
 import { useVisibilityPause } from '@/context/VisibilityPauseContext';
 import {
-  getMediaStatus,
   launchApp,
   mediaNextTrack,
   mediaPlayPause,
   mediaPreviousTrack,
+  setLauncherVisibility,
 } from '@/services/tauriBridge';
+import { retainMediaSubscription, useSystemMediaStore } from '@/stores/useSystemMediaStore';
 import { AppIcon } from '@/components/grid/AppIcon';
 import { FolderIcon } from '@/components/folders/FolderIcon';
 import { formatShortWeekday, getMessages, type LaunchMeLang } from '@/i18n/launchmeLocale';
@@ -32,7 +33,7 @@ const DOCK_CONTAINER_CLASSES: Record<DockStyle, string> = {
   frosted:
     'bg-white/14 backdrop-blur-2xl border border-white/25 shadow-[0_18px_48px_rgba(0,0,0,0.45)] px-3.5 py-2 rounded-[26px]',
   obsidian:
-    'bg-neutral-950/80 backdrop-blur-2xl border border-white/15 shadow-[0_20px_54px_rgba(0,0,0,0.75)] px-3.5 py-2 rounded-[26px]',
+    'bg-neutral-950/82 backdrop-blur-2xl border border-white/16 shadow-[0_20px_54px_rgba(0,0,0,0.75)] px-3.5 py-2 rounded-[26px]',
   sunset:
     'bg-gradient-to-r from-rose-500/25 via-amber-500/20 to-indigo-500/25 backdrop-blur-2xl border border-rose-200/30 shadow-[0_18px_48px_rgba(244,63,94,0.22)] px-3.5 py-2 rounded-[26px]',
   outline:
@@ -40,9 +41,9 @@ const DOCK_CONTAINER_CLASSES: Record<DockStyle, string> = {
   pods:
     'bg-transparent border border-transparent px-1 py-1 gap-2 rounded-[28px]',
   compact:
-    'bg-black/52 backdrop-blur-2xl border border-white/18 shadow-2xl px-2.5 py-1.5 rounded-2xl',
+    'bg-black/55 backdrop-blur-2xl border border-white/18 shadow-2xl px-3 py-1.5 rounded-2xl',
   tahoe:
-    'bg-sky-300/16 backdrop-blur-3xl border border-white/32 shadow-[0_20px_56px_rgba(14,165,233,0.22)] px-3.5 py-2 rounded-[28px]',
+    'bg-sky-300/18 backdrop-blur-3xl border border-white/35 shadow-[0_20px_56px_rgba(14,165,233,0.25)] px-4 py-2 rounded-[28px]',
 };
 
 const FOCUS_DEFAULT_SECS = 25 * 60;
@@ -54,8 +55,11 @@ function formatTimerClock(totalSecs: number): string {
 }
 
 export const LaunchMeDock: React.FC<LaunchMeDockProps> = ({ onOpenVinylStudio }) => {
-  const { apps, folders, theme, iconRevision } = useLauncherState();
-  const dispatch = useLauncherDispatch();
+  const apps = useShellSharedStore((s) => s.apps);
+  const folders = useShellSharedStore((s) => s.folders);
+  const theme = useShellSharedStore((s) => s.theme);
+  const iconRevision = useShellSharedStore((s) => s.iconRevision);
+  const updateThemeFromDock = useShellSharedStore((s) => s.updateThemeFromDock);
   const { isAnimationPaused } = useVisibilityPause();
 
   const lang: LaunchMeLang = (theme.language as LaunchMeLang) || 'it';
@@ -64,7 +68,8 @@ export const LaunchMeDock: React.FC<LaunchMeDockProps> = ({ onOpenVinylStudio })
   const isPods = activeDockStyle === 'pods';
   const isCompact = activeDockStyle === 'compact';
 
-  const [track, setTrack] = useState<MediaTrackInfo | null>(null);
+  const track = useSystemMediaStore((s) => s.mediaInfo);
+  const refreshMedia = useSystemMediaStore((s) => s.refreshNow);
   const [focusRemaining, setFocusRemaining] = useState<number>(FOCUS_DEFAULT_SECS);
   const [focusRunning, setFocusRunning] = useState<boolean>(false);
 
@@ -75,25 +80,10 @@ export const LaunchMeDock: React.FC<LaunchMeDockProps> = ({ onOpenVinylStudio })
   );
   const dockFolders = useMemo(() => folders.slice(0, 2), [folders]);
 
-  const pollMedia = useCallback(async () => {
-    try {
-      const status = await getMediaStatus();
-      if (status) {
-        setTrack(status);
-      }
-    } catch (err) {
-      console.warn('[LaunchMeDock] Media status poll fallito:', err);
-    }
-  }, []);
-
   useEffect(() => {
     if (isAnimationPaused) return;
-    void pollMedia();
-    const id = window.setInterval(() => {
-      void pollMedia();
-    }, 3500);
-    return () => window.clearInterval(id);
-  }, [isAnimationPaused, pollMedia]);
+    return retainMediaSubscription();
+  }, [isAnimationPaused]);
 
   useEffect(() => {
     if (!focusRunning || isAnimationPaused) return;
@@ -112,14 +102,14 @@ export const LaunchMeDock: React.FC<LaunchMeDockProps> = ({ onOpenVinylStudio })
   const handleCycleDockStyle = () => {
     const idx = DOCK_STYLES_ORDER.indexOf(activeDockStyle);
     const next = DOCK_STYLES_ORDER[(idx + 1) % DOCK_STYLES_ORDER.length] ?? 'frosted';
-    dispatch({ type: 'UPDATE_THEME', patch: { dockStyle: next } });
+    updateThemeFromDock({ dockStyle: next });
   };
 
   const handleTogglePlay = async (e: React.MouseEvent) => {
     e.stopPropagation();
     try {
       await mediaPlayPause();
-      void pollMedia();
+      void refreshMedia();
     } catch (err) {
       console.error('[LaunchMeDock] Play/Pause fallito:', err);
     }
@@ -129,7 +119,7 @@ export const LaunchMeDock: React.FC<LaunchMeDockProps> = ({ onOpenVinylStudio })
     e.stopPropagation();
     try {
       await mediaPreviousTrack();
-      void pollMedia();
+      void refreshMedia();
     } catch (err) {
       console.error('[LaunchMeDock] Prev track fallito:', err);
     }
@@ -139,7 +129,7 @@ export const LaunchMeDock: React.FC<LaunchMeDockProps> = ({ onOpenVinylStudio })
     e.stopPropagation();
     try {
       await mediaNextTrack();
-      void pollMedia();
+      void refreshMedia();
     } catch (err) {
       console.error('[LaunchMeDock] Next track fallito:', err);
     }
@@ -165,16 +155,16 @@ export const LaunchMeDock: React.FC<LaunchMeDockProps> = ({ onOpenVinylStudio })
       } ${DOCK_CONTAINER_CLASSES[activeDockStyle]}`}
     >
       {/* 1. Favorite Mac Apps + Dock 3x3 Folders */}
-      <div className={`flex items-center ${isCompact ? 'gap-1.5' : 'gap-2.5'} ${podClass}`}>
+      <div className={`flex items-center ${isCompact ? 'gap-2' : 'gap-3'} ${podClass}`}>
         {favoriteApps.map((app, index) => (
           <button
             key={app.id}
             type="button"
             onClick={() => void launchApp(app.path)}
             title={app.name}
-            className="group relative flex flex-col items-center justify-center transition-transform duration-150 hover:-translate-y-1 active:scale-90 cursor-pointer"
+            className="group relative flex flex-col items-center justify-center transition-transform duration-150 ease-out hover:-translate-y-2 hover:scale-[1.16] active:scale-95 cursor-pointer"
           >
-            <div style={{ width: iconSize, height: iconSize }} className="flex items-center justify-center">
+            <div style={{ width: iconSize, height: iconSize }} className="flex items-center justify-center drop-shadow-[0_6px_12px_rgba(0,0,0,0.4)]">
               <AppIcon
                 id={app.id}
                 name={app.name}
@@ -189,18 +179,20 @@ export const LaunchMeDock: React.FC<LaunchMeDockProps> = ({ onOpenVinylStudio })
               />
             </div>
             {(app.lastLaunchedAt !== undefined || index === 0) && (
-              <span className="w-1 h-1 rounded-full bg-white/85 mt-0.5 shadow-[0_0_4px_#fff]" />
+              <span className="w-1 h-1 rounded-full bg-white/90 mt-1 shadow-[0_0_6px_rgba(255,255,255,0.9)]" />
             )}
           </button>
         ))}
+
+        {dockFolders.length > 0 && !isPods && <div className="w-px h-7 bg-white/15 mx-0.5 shrink-0" />}
 
         {dockFolders.map((folder) => (
           <button
             key={folder.id}
             type="button"
-            onClick={() => dispatch({ type: 'OPEN_FOLDER', folderId: folder.id })}
+            onClick={() => void setLauncherVisibility(true)}
             title={folder.name}
-            className="relative flex flex-col items-center justify-center transition-transform duration-150 hover:-translate-y-1 active:scale-90 cursor-pointer"
+            className="relative flex flex-col items-center justify-center transition-transform duration-150 ease-out hover:-translate-y-2 hover:scale-[1.12] active:scale-95 cursor-pointer"
           >
             <FolderIcon
               folder={folder}

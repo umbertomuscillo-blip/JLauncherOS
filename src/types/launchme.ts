@@ -143,7 +143,7 @@ export interface CalendarWidgetSettings {
   style?: CalendarWidgetStyle;
 }
 
-export type VinylSkin = 'classic' | 'splatter' | 'white';
+export type VinylSkin = 'classic' | 'white';
 
 export interface MusicWidgetSettings {
   style?: MusicWidgetStyle;
@@ -245,12 +245,13 @@ export type WallpaperType =
   | 'dynamic_heic'
   | 'live_video'
   | 'dynamic_sun'
-  | 'dynamic_weather';
+  | 'dynamic_weather'
+  | 'spotify_album';
 
 export type UiTheme = 'liquid_glass' | 'flat';
 export type GlassMode = 'clear' | 'tinted';
-export type IconAppearance = 'light' | 'dark' | 'tinted' | 'clear_colored';
-export type WallpaperPreset = 'tahoe_cobalt' | 'golden_gate' | 'obsidian_silk';
+export type IconAppearance = 'light' | 'dark' | 'tinted' | 'clear_colored' | 'chrome';
+export type WallpaperPreset = 'tahoe_cobalt' | 'golden_gate' | 'obsidian_silk' | 'spotify_album';
 export type DockStyle =
   | 'frosted'
   | 'obsidian'

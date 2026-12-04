@@ -1,12 +1,79 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { useLauncherState } from '@/context/LauncherStateContext';
 import { useVisibilityPause } from '@/context/VisibilityPauseContext';
 import { iconSrc } from '@/services/tauriBridge';
+import { retainMediaSubscription, useSystemMediaStore } from '@/stores/useSystemMediaStore';
+import { usePreferencesStore } from '@/stores/usePreferencesStore';
 
 export const WallpaperRenderer: React.FC = () => {
-  const { theme } = useLauncherState();
-  const { isAnimationPaused } = useVisibilityPause();
-  const { wallpaper, glassMode, glassTintColorHex, wallpaperPreset = 'tahoe_cobalt' } = theme;
+  const { theme, activeSpaceId } = useLauncherState();
+  const { isAnimationPaused: contextPaused } = useVisibilityPause();
+  const [isWindowOccluded, setIsWindowOccluded] = useState<boolean>(false);
+  const [spacePresetMap, setSpacePresetMap] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem('jlauncheros_space_wallpapers');
+      return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    const onBlur = () => setIsWindowOccluded(true);
+    const onFocus = () => setIsWindowOccluded(false);
+    const onSpaceWallpaper = () => {
+      try {
+        const raw = localStorage.getItem('jlauncheros_space_wallpapers');
+        setSpacePresetMap(raw ? (JSON.parse(raw) as Record<string, string>) : {});
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('jlauncheros:space-wallpaper', onSpaceWallpaper);
+    return () => {
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('jlauncheros:space-wallpaper', onSpaceWallpaper);
+    };
+  }, []);
+
+  const isAnimationPaused = contextPaused || isWindowOccluded;
+  const { wallpaper, glassMode, glassTintColorHex, wallpaperPreset: globalPreset = 'tahoe_cobalt' } = theme;
+  const wallpaperPreset = (spacePresetMap[activeSpaceId] as typeof globalPreset | undefined) ?? globalPreset;
+
+  const isSpotifyMode = wallpaper.type === 'spotify_album' || wallpaperPreset === 'spotify_album';
+  const mediaInfo = useSystemMediaStore((s) => s.mediaInfo);
+  const albumArtworkUrl = isSpotifyMode ? mediaInfo?.artworkUrl : undefined;
+  const isMusicPlaying = isSpotifyMode && mediaInfo?.state === 'playing';
+  const glowPref = usePreferencesStore((s) => s.prefs['jlauncheros_spotify_glow_speed']);
+  const [glowSpeed, setGlowSpeed] = useState<number>(() => {
+    const raw = Number(glowPref ?? localStorage.getItem('jlauncheros_spotify_glow_speed') ?? 1.5);
+    return Number.isFinite(raw) ? raw : 1.5;
+  });
+
+  useEffect(() => {
+    const raw = Number(glowPref ?? 1.5);
+    if (Number.isFinite(raw)) setGlowSpeed(raw);
+  }, [glowPref]);
+
+  useEffect(() => {
+    const onGlowChange = () => {
+      const raw = Number(localStorage.getItem('jlauncheros_spotify_glow_speed') ?? 1.5);
+      setGlowSpeed(Number.isFinite(raw) ? raw : 1.5);
+    };
+    window.addEventListener('jlauncheros:wallpaper-glow', onGlowChange);
+    return () => window.removeEventListener('jlauncheros:wallpaper-glow', onGlowChange);
+  }, []);
+
+  useEffect(() => {
+    if (!isSpotifyMode || isAnimationPaused) return;
+    return retainMediaSubscription();
+  }, [isSpotifyMode, isAnimationPaused]);
+
+  const hasLiveSpotifyBg = isSpotifyMode && Boolean(albumArtworkUrl);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const sunCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -362,90 +429,54 @@ export const WallpaperRenderer: React.FC = () => {
         />
       )}
 
-      {/* 2. Sfondo Statico Caustico Nativo macOS 26 Tahoe (3 Preset ad alta rifrazione) */}
-      {wallpaper.type === 'static' && !wallpaper.filePath && (
+      {/* 1B. Album Spotify / Apple Music: stesso blur e zoom di Vinyl Studio (#10) */}
+      {hasLiveSpotifyBg && albumArtworkUrl && (
         <div
-          className="relative w-full h-full overflow-hidden transition-all duration-700"
+          className="relative w-full h-full overflow-hidden transition-colors duration-1000"
+          style={{ backgroundColor: '#06080e' }}
+        >
+          <motion.div
+            animate={
+              isAnimationPaused || !isMusicPlaying || glowSpeed === 0
+                ? { scale: 1.25 }
+                : { scale: [1.25, 1.31, 1.25] }
+            }
+            transition={{
+              duration: Math.max(6, 20 / Math.max(glowSpeed, 0.5)),
+              repeat: Infinity,
+              ease: 'easeInOut',
+            }}
+            className="pointer-events-none absolute inset-0 opacity-60 blur-[90px] saturate-150 transition-all duration-1000"
+            style={{
+              backgroundImage: `url(${albumArtworkUrl})`,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+              willChange: 'transform',
+            }}
+          />
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(circle at 50% 42%, rgba(8,10,16,0.22) 0%, rgba(6,8,14,0.82) 100%)',
+            }}
+          />
+        </div>
+      )}
+
+      {/* 2. Sfondo Statico Caustico Nativo macOS 26 Tahoe (anche fallback quando Spotify è chiuso) */}
+      {!hasLiveSpotifyBg && (wallpaper.type === 'static' || isSpotifyMode) && !wallpaper.filePath && (
+        <div
+          className="relative w-full h-full overflow-hidden transition-colors duration-700 [contain:strict]"
           style={{
             background:
               wallpaperPreset === 'golden_gate'
-                ? 'linear-gradient(168deg, #3f5878 0%, #647d9b 38%, #c79a7d 74%, #f6bc73 100%)'
+                ? 'radial-gradient(ellipse 85% 65% at 52% 96%, rgba(253, 186, 116, 0.85) 0%, rgba(251, 146, 60, 0.48) 34%, transparent 72%), radial-gradient(circle at 18% 12%, rgba(147, 197, 253, 0.42) 0%, transparent 56%), linear-gradient(168deg, #3f5878 0%, #647d9b 38%, #c79a7d 74%, #f6bc73 100%)'
                 : wallpaperPreset === 'obsidian_silk'
-                ? 'radial-gradient(ellipse at 72% 18%, #1e1b2e 0%, #0a0d16 52%, #05060a 100%)'
-                : 'radial-gradient(ellipse at 22% 15%, #1d4ed8 0%, #0c1e4a 38%, #060b19 85%)',
+                ? 'radial-gradient(ellipse 64% 64% at 14% 48%, rgba(245, 158, 11, 0.28) 0%, rgba(217, 119, 6, 0.1) 46%, transparent 78%), radial-gradient(ellipse 68% 72% at 86% 68%, rgba(56, 189, 248, 0.28) 0%, rgba(99, 102, 241, 0.18) 44%, transparent 78%), radial-gradient(ellipse at 72% 18%, #1e1b2e 0%, #0a0d16 52%, #05060a 100%)'
+                : 'radial-gradient(ellipse 75% 80% at 12% 12%, rgba(56, 189, 248, 0.58) 0%, rgba(37, 99, 235, 0.36) 42%, transparent 76%), radial-gradient(ellipse 65% 75% at 52% 52%, rgba(125, 211, 252, 0.42) 0%, rgba(59, 130, 246, 0.24) 44%, transparent 74%), radial-gradient(ellipse 70% 75% at 88% 88%, rgba(14, 165, 233, 0.5) 0%, rgba(79, 70, 229, 0.32) 45%, transparent 76%), radial-gradient(ellipse at 22% 15%, #1d4ed8 0%, #0c1e4a 38%, #060b19 85%)',
           }}
-        >
-          {wallpaperPreset === 'tahoe_cobalt' && (
-            <>
-              <div
-                className="absolute -left-[12%] -top-[18%] h-[85%] w-[68%] rotate-[-18deg] rounded-full opacity-75 blur-[64px]"
-                style={{
-                  background:
-                    'linear-gradient(135deg, rgba(56, 189, 248, 0.82) 0%, rgba(37, 99, 235, 0.65) 48%, rgba(15, 23, 42, 0) 100%)',
-                }}
-              />
-              <div
-                className="absolute left-[18%] top-[10%] h-[95%] w-[65%] rotate-[14deg] rounded-full opacity-65 blur-[80px]"
-                style={{
-                  background:
-                    'radial-gradient(circle at 45% 40%, rgba(125, 211, 252, 0.72) 0%, rgba(59, 130, 246, 0.44) 45%, rgba(30, 58, 138, 0) 75%)',
-                }}
-              />
-              <div
-                className="absolute -right-[10%] bottom-[-18%] h-[82%] w-[60%] rotate-[-22deg] rounded-full opacity-70 blur-[70px]"
-                style={{
-                  background:
-                    'linear-gradient(145deg, rgba(14, 165, 233, 0.78) 0%, rgba(79, 70, 229, 0.52) 55%, rgba(2, 6, 23, 0) 100%)',
-                }}
-              />
-              <div
-                className="absolute inset-x-0 top-[24%] h-[220px] -rotate-12 opacity-40 blur-[40px]"
-                style={{
-                  background:
-                    'linear-gradient(90deg, transparent 5%, rgba(186, 230, 253, 0.55) 42%, rgba(96, 165, 250, 0.4) 68%, transparent 95%)',
-                }}
-              />
-            </>
-          )}
-
-          {wallpaperPreset === 'golden_gate' && (
-            <>
-              <div
-                className="absolute left-[15%] bottom-[-15%] h-[62%] w-[75%] rounded-full opacity-85 blur-[72px]"
-                style={{
-                  background:
-                    'radial-gradient(ellipse at center, rgba(253, 186, 116, 0.92) 0%, rgba(251, 146, 60, 0.58) 45%, rgba(148, 163, 184, 0) 78%)',
-                }}
-              />
-              <div
-                className="absolute -left-[10%] top-[-10%] h-[55%] w-[65%] rounded-full opacity-65 blur-[64px]"
-                style={{
-                  background:
-                    'radial-gradient(circle, rgba(147, 197, 253, 0.45) 0%, rgba(51, 65, 85, 0) 72%)',
-                }}
-              />
-            </>
-          )}
-
-          {wallpaperPreset === 'obsidian_silk' && (
-            <>
-              <div
-                className="absolute -left-[8%] top-[12%] h-[72%] w-[52%] rotate-[22deg] rounded-full opacity-75 blur-[70px]"
-                style={{
-                  background:
-                    'linear-gradient(125deg, rgba(245, 158, 11, 0.36) 0%, rgba(217, 119, 6, 0.14) 55%, transparent 90%)',
-                }}
-              />
-              <div
-                className="absolute -right-[8%] bottom-[5%] h-[78%] w-[58%] -rotate-[18deg] rounded-full opacity-75 blur-[76px]"
-                style={{
-                  background:
-                    'linear-gradient(125deg, rgba(56, 189, 248, 0.34) 0%, rgba(99, 102, 241, 0.24) 52%, transparent 88%)',
-                }}
-              />
-            </>
-          )}
-        </div>
+        />
       )}
 
       {/* 3. Dynamic HEIC (Giorno / Notte) */}
@@ -492,17 +523,21 @@ export const WallpaperRenderer: React.FC = () => {
       {/* Tinta di fondo se Liquid Glass Tinted */}
       {tintOverlay}
 
-      {/* Layer Wallpaper Blur regolabile (disattivato su canvas procedurali per zero overdraw GPU) */}
+      {/* Layer Wallpaper Blur regolabile (attivo solo su media esterni/video per zero overdraw GPU) */}
       <div
         style={{
           backdropFilter:
-            wallpaper.type === 'dynamic_sun' || wallpaper.type === 'dynamic_weather'
-              ? 'none'
-              : `blur(${wallpaper.blurIntensity * 0.42}px)`,
+            ((wallpaper.type === 'static' && Boolean(wallpaper.filePath)) ||
+              wallpaper.type === 'live_video') &&
+            wallpaper.blurIntensity > 0
+              ? `blur(${wallpaper.blurIntensity * 0.42}px)`
+              : 'none',
           WebkitBackdropFilter:
-            wallpaper.type === 'dynamic_sun' || wallpaper.type === 'dynamic_weather'
-              ? 'none'
-              : `blur(${wallpaper.blurIntensity * 0.42}px)`,
+            ((wallpaper.type === 'static' && Boolean(wallpaper.filePath)) ||
+              wallpaper.type === 'live_video') &&
+            wallpaper.blurIntensity > 0
+              ? `blur(${wallpaper.blurIntensity * 0.42}px)`
+              : 'none',
           backgroundColor:
             wallpaper.type === 'dynamic_sun' || wallpaper.type === 'dynamic_weather'
               ? 'rgba(0, 0, 0, 0.06)'

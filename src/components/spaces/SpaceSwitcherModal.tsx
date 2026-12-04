@@ -3,12 +3,33 @@ import {
   Clock,
   Command,
   Copy,
+  Image as ImageIcon,
   Layers,
   Plus,
   Trash2,
   X,
 } from 'lucide-react';
 import { useLauncherDispatch, useLauncherState } from '@/context/LauncherStateContext';
+import type { WallpaperPreset } from '@/types/launchme';
+
+const SPACE_WALLPAPER_KEY = 'jlauncheros_space_wallpapers';
+const PRESET_OPTIONS: { id: WallpaperPreset | 'default'; label: string }[] = [
+  { id: 'default', label: 'Globale' },
+  { id: 'tahoe_cobalt', label: 'Tahoe Cobalt' },
+  { id: 'golden_gate', label: 'Golden Gate' },
+  { id: 'obsidian_silk', label: 'Obsidian Silk' },
+  { id: 'spotify_album', label: 'Spotify Album' },
+];
+
+function loadSpaceWallpapers(): Record<string, WallpaperPreset> {
+  try {
+    const raw = localStorage.getItem(SPACE_WALLPAPER_KEY);
+    if (raw) return JSON.parse(raw) as Record<string, WallpaperPreset>;
+  } catch {
+    // ignore storage error
+  }
+  return {};
+}
 
 export const SpaceSwitcherModal: React.FC = () => {
   const dispatch = useLauncherDispatch();
@@ -24,6 +45,9 @@ export const SpaceSwitcherModal: React.FC = () => {
   const [editName, setEditName] = useState('');
   const [editHotkey, setEditHotkey] = useState('');
   const [editScheduleTime, setEditScheduleTime] = useState('');
+  const [spaceWallpapers, setSpaceWallpapers] = useState<Record<string, WallpaperPreset>>(() =>
+    loadSpaceWallpapers(),
+  );
 
   if (!isSpaceModalOpen) return null;
 
@@ -34,6 +58,31 @@ export const SpaceSwitcherModal: React.FC = () => {
 
   const handleSwitchSpace = (spaceId: string) => {
     dispatch({ type: 'SWITCH_SPACE', spaceId });
+    window.dispatchEvent(
+      new CustomEvent('jlauncheros:space-wallpaper', {
+        detail: { spaceId, preset: spaceWallpapers[spaceId] },
+      }),
+    );
+  };
+
+  const handleChangeSpaceWallpaper = (spaceId: string, val: string) => {
+    const next = { ...spaceWallpapers };
+    if (val === 'default') {
+      delete next[spaceId];
+    } else {
+      next[spaceId] = val as WallpaperPreset;
+    }
+    setSpaceWallpapers(next);
+    try {
+      localStorage.setItem(SPACE_WALLPAPER_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage error
+    }
+    window.dispatchEvent(
+      new CustomEvent('jlauncheros:space-wallpaper', {
+        detail: { spaceId, preset: next[spaceId] },
+      }),
+    );
   };
 
   const handleCreateSpace = () => {
@@ -85,12 +134,12 @@ export const SpaceSwitcherModal: React.FC = () => {
       aria-labelledby="spaces-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xl animate-in fade-in duration-200"
     >
-      <div className="relative w-full max-w-xl max-h-[85vh] flex flex-col gap-4 p-6 rounded-3xl bg-neutral-900/90 border border-white/20 shadow-2xl text-white select-none">
+      <div className="ios27-sheet w-full max-w-xl max-h-[85vh] flex flex-col gap-4 p-6 text-white select-none">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-purple-500/20 text-purple-300">
-              <Layers size={20} />
+            <div className="p-2 rounded-xl bg-[#0a84ff]/20 text-sky-300 border border-[#0a84ff]/40">
+              <Layers size={20} strokeWidth={1.75} />
             </div>
             <div>
               <h2 id="spaces-modal-title" className="text-base font-semibold">
@@ -104,14 +153,14 @@ export const SpaceSwitcherModal: React.FC = () => {
           <button
             type="button"
             onClick={handleClose}
-            className="p-1 rounded-full text-white/40 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            className="ios27-pill p-1.5 text-white/60 hover:text-white cursor-pointer"
           >
-            <X size={18} />
+            <X size={18} strokeWidth={1.75} />
           </button>
         </div>
 
         {/* Lista degli Spazi */}
-        <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 max-h-[46vh]">
+        <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 max-h-[46vh] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {spaces.map((sp, idx) => {
             const isActive = sp.id === activeSpaceId;
             const isEditing = sp.id === editingSpaceId;
@@ -120,7 +169,7 @@ export const SpaceSwitcherModal: React.FC = () => {
               return (
                 <div
                   key={sp.id}
-                  className="p-3.5 rounded-2xl bg-purple-500/10 border border-purple-400/40 space-y-2.5"
+                  className="ios27-card p-3.5 bg-[#0a84ff]/10 border border-[#0a84ff]/40 space-y-2.5"
                 >
                   <div className="flex items-center gap-2">
                     <input
@@ -128,13 +177,13 @@ export const SpaceSwitcherModal: React.FC = () => {
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
                       placeholder="Nome spazio"
-                      className="flex-1 px-3 py-1.5 rounded-xl bg-white/5 border border-white/15 text-xs text-white focus:outline-none"
+                      className="flex-1 px-3 py-1.5 rounded-xl bg-white/5 border border-white/15 text-xs text-white focus:outline-none focus:border-[#0a84ff]"
                     />
                     <input
                       type="time"
                       value={editScheduleTime}
                       onChange={(e) => setEditScheduleTime(e.target.value)}
-                      className="px-2 py-1 rounded-xl bg-white/5 border border-white/15 text-xs text-white focus:outline-none"
+                      className="px-2 py-1 rounded-xl bg-white/5 border border-white/15 text-xs text-white focus:outline-none focus:border-[#0a84ff] [color-scheme:dark] tabular-nums"
                       title="Orario attivazione programmata"
                     />
                     <input
@@ -142,21 +191,21 @@ export const SpaceSwitcherModal: React.FC = () => {
                       value={editHotkey}
                       onChange={(e) => setEditHotkey(e.target.value)}
                       placeholder="Hotkey (es. ⌘2)"
-                      className="w-24 px-2 py-1.5 rounded-xl bg-white/5 border border-white/15 text-xs text-white focus:outline-none"
+                      className="w-24 px-2 py-1.5 rounded-xl bg-white/5 border border-white/15 text-xs text-white focus:outline-none focus:border-[#0a84ff]"
                     />
                   </div>
                   <div className="flex justify-end gap-2">
                     <button
                       type="button"
                       onClick={() => setEditingSpaceId(null)}
-                      className="px-3 py-1 rounded-lg text-xs text-white/60 hover:text-white"
+                      className="ios27-pill px-3 py-1 text-xs text-white/75 hover:text-white cursor-pointer"
                     >
                       Annulla
                     </button>
                     <button
                       type="button"
                       onClick={() => saveEdit(sp.id)}
-                      className="px-3 py-1 rounded-lg bg-purple-500 text-white text-xs font-semibold hover:bg-purple-400"
+                      className="px-3 py-1 rounded-full bg-[#0a84ff] text-white text-xs font-semibold hover:bg-[#0a84ff]/90 transition-colors cursor-pointer"
                     >
                       Salva
                     </button>
@@ -169,16 +218,16 @@ export const SpaceSwitcherModal: React.FC = () => {
               <div
                 key={sp.id}
                 onClick={() => handleSwitchSpace(sp.id)}
-                className={`group flex items-center justify-between p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                className={`ios27-card group flex items-center justify-between p-3.5 transition-all cursor-pointer ${
                   isActive
-                    ? 'bg-purple-500/20 border-purple-400/50 shadow-lg shadow-purple-500/10'
-                    : 'bg-white/5 border-white/10 hover:bg-white/10'
+                    ? 'bg-[#0a84ff]/20 border border-[#0a84ff]/40 shadow-lg shadow-[#0a84ff]/10'
+                    : 'hover:bg-white/10'
                 }`}
               >
                 <div className="flex items-center gap-3 overflow-hidden">
                   <div
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs ${
-                      isActive ? 'bg-purple-500 text-white shadow-md' : 'bg-white/10 text-white/70'
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs tabular-nums ${
+                      isActive ? 'bg-[#0a84ff] text-white shadow-md' : 'bg-white/10 text-white/70'
                     }`}
                   >
                     {idx + 1}
@@ -188,12 +237,12 @@ export const SpaceSwitcherModal: React.FC = () => {
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold text-white truncate">{sp.name}</span>
                       {isActive && (
-                        <span className="px-2 py-0.5 rounded-full bg-purple-400 text-black font-bold text-[10px]">
+                        <span className="ios27-pill ios27-pill--active px-2 py-0.5 font-semibold text-[10px]">
                           Attivo
                         </span>
                       )}
                     </div>
-                    <span className="text-[11px] text-white/40">
+                    <span className="text-[11px] text-white/40 tabular-nums">
                       {sp.placements.length} elementi · {sp.folders.length} cartelle ·{' '}
                       {sp.workflows.length} workflow
                     </span>
@@ -201,13 +250,33 @@ export const SpaceSwitcherModal: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
+                  {/* Preset Wallpaper Per-Space */}
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="ios27-pill flex items-center gap-1 px-2 py-0.5 text-[10.5px] text-white/75"
+                    title="Wallpaper dedicato a questo Space"
+                  >
+                    <ImageIcon size={10} className="text-sky-300 shrink-0" />
+                    <select
+                      value={spaceWallpapers[sp.id] ?? 'default'}
+                      onChange={(e) => handleChangeSpaceWallpaper(sp.id, e.target.value)}
+                      className="bg-transparent text-white/85 focus:outline-none cursor-pointer text-[10.5px]"
+                    >
+                      {PRESET_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id} className="bg-zinc-900 text-white">
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
                   {/* Orario Programmato */}
                   {sp.scheduleTime && (
                     <div
-                      className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-[11px] text-amber-300"
+                      className="ios27-pill flex items-center gap-1 px-2 py-1 text-[11px] text-sky-300 tabular-nums"
                       title="Attivazione automatica programmata"
                     >
-                      <Clock size={11} />
+                      <Clock size={11} strokeWidth={1.75} />
                       <span>{sp.scheduleTime}</span>
                     </div>
                   )}
@@ -215,10 +284,10 @@ export const SpaceSwitcherModal: React.FC = () => {
                   {/* Hotkey */}
                   {sp.hotkey && (
                     <div
-                      className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-[11px] text-white/60 font-mono"
+                      className="ios27-pill flex items-center gap-1 px-2 py-1 text-[11px] text-white/65 font-mono tabular-nums"
                       title="Scorciatoia tastiera"
                     >
-                      <Command size={11} />
+                      <Command size={11} strokeWidth={1.75} />
                       <span>{sp.hotkey.replace('CommandOrControl+', '')}</span>
                     </div>
                   )}
@@ -227,7 +296,7 @@ export const SpaceSwitcherModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={(e) => startEdit(e, sp)}
-                    className="p-1.5 rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition-colors"
+                    className="ios27-pill px-2.5 py-1 text-[11px] font-medium text-white/70 hover:text-white cursor-pointer"
                     title="Modifica parametri spazio"
                   >
                     Modifica
@@ -238,10 +307,10 @@ export const SpaceSwitcherModal: React.FC = () => {
                     <button
                       type="button"
                       onClick={(e) => handleDeleteSpace(e, sp.id)}
-                      className="p-1.5 rounded-lg text-red-400/60 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                      className="p-1.5 rounded-full text-red-400/70 hover:text-red-300 hover:bg-red-500/15 transition-colors cursor-pointer"
                       title="Elimina spazio"
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={14} strokeWidth={1.75} />
                     </button>
                   )}
                 </div>
@@ -251,9 +320,9 @@ export const SpaceSwitcherModal: React.FC = () => {
         </div>
 
         {/* Creazione Nuovo Spazio */}
-        <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-3">
+        <div className="ios27-card p-4 space-y-3">
           <div className="text-xs font-semibold text-white/80 flex items-center gap-1.5">
-            <Plus size={14} className="text-purple-400" />
+            <Plus size={14} strokeWidth={1.75} className="text-sky-400" />
             <span>Crea Nuovo Spazio</span>
           </div>
 
@@ -263,13 +332,13 @@ export const SpaceSwitcherModal: React.FC = () => {
               value={newSpaceName}
               onChange={(e) => setNewSpaceName(e.target.value)}
               placeholder="Nome (es. Lavoro, Studio)"
-              className="col-span-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder-white/40 focus:outline-none focus:border-purple-400"
+              className="col-span-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder-white/40 focus:outline-none focus:border-[#0a84ff]"
             />
             <input
               type="time"
               value={newScheduleTime}
               onChange={(e) => setNewScheduleTime(e.target.value)}
-              className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white focus:outline-none focus:border-purple-400"
+              className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white focus:outline-none focus:border-[#0a84ff] [color-scheme:dark] tabular-nums"
               title="Orario attivazione programmata"
             />
           </div>
@@ -280,9 +349,9 @@ export const SpaceSwitcherModal: React.FC = () => {
                 type="checkbox"
                 checked={duplicateCurrent}
                 onChange={(e) => setDuplicateCurrent(e.target.checked)}
-                className="rounded border-white/20 bg-white/10 text-purple-500 focus:ring-0 cursor-pointer"
+                className="rounded border-white/20 bg-white/10 accent-[#0a84ff] focus:ring-0 cursor-pointer"
               />
-              <Copy size={13} className="text-white/40" />
+              <Copy size={13} strokeWidth={1.75} className="text-white/40" />
               <span>Duplica layout e sfondo attuali</span>
             </label>
 
@@ -290,13 +359,13 @@ export const SpaceSwitcherModal: React.FC = () => {
               type="button"
               onClick={handleCreateSpace}
               disabled={!newSpaceName.trim()}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold shadow-lg transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold shadow-lg transition-all cursor-pointer ${
                 newSpaceName.trim()
-                  ? 'bg-purple-500 hover:bg-purple-400 text-white shadow-purple-500/20'
+                  ? 'bg-[#0a84ff] hover:bg-[#0a84ff]/90 text-white shadow-[#0a84ff]/20'
                   : 'bg-white/10 text-white/30 cursor-not-allowed'
               }`}
             >
-              <Plus size={14} />
+              <Plus size={14} strokeWidth={1.75} />
               <span>Aggiungi Space</span>
             </button>
           </div>

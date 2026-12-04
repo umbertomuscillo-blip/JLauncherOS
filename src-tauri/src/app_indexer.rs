@@ -498,7 +498,13 @@ pub fn scan_roots(roots: &[PathBuf], cache_dir: &Path) -> ScanAppsResult {
                 }
             }
             Err(e) => {
-                log::error!("[app_indexer] app saltata: {e}");
+                let is_incomplete_bundle = matches!(e, IndexError::MissingKey { .. })
+                    || matches!(&e, IndexError::Io { source, .. } if source.kind() == io::ErrorKind::NotFound);
+                if is_incomplete_bundle {
+                    log::warn!("[app_indexer] app saltata: {e}");
+                } else {
+                    log::error!("[app_indexer] app saltata: {e}");
+                }
                 stats.skipped += 1;
             }
         }

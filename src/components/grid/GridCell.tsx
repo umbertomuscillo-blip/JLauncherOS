@@ -24,7 +24,7 @@ import CalendarWidget from '@/components/widgets/SystemWidgets/CalendarWidget';
 import PixelPetWidget from '@/components/widgets/PixelPetWidget';
 import { GRID_DEFAULTS } from '~types';
 import { useLauncherDispatch } from '@/context/LauncherStateContext';
-import { executeWorkflow, launchApp, showInFinder } from '@/services/tauriBridge';
+import { launchApp, showInFinder } from '@/services/tauriBridge';
 import { stepTarget } from '@/lib/gridLayout';
 
 interface GridCellProps {
@@ -51,7 +51,7 @@ interface GridCellProps {
   iconSizePx?: number;
   hideAppTitles?: boolean;
   iconRevision?: number;
-  iconAppearance?: 'light' | 'dark' | 'tinted' | 'clear_colored';
+  iconAppearance?: 'light' | 'dark' | 'tinted' | 'clear_colored' | 'chrome';
   disableGlassOnIconsForGpu?: boolean;
   glassTintColorHex?: string;
 }
@@ -143,7 +143,7 @@ export const GridCell: React.FC<GridCellProps> = memo(
       if (isFolder) {
         dispatch({ type: 'OPEN_FOLDER', folderId: folder.id });
       } else if (isWorkflow) {
-        void executeWorkflow(workflow);
+        dispatch({ type: 'OPEN_WORKFLOW', workflowId: workflow.id });
       } else if (isApp) {
         dispatch({ type: 'RECORD_LAUNCH', appId: app.id });
         void launchApp(app.path);
@@ -168,12 +168,22 @@ export const GridCell: React.FC<GridCellProps> = memo(
       if (!isWidget) return;
       if (widget.type === 'music') {
         const currentStyle = (widget.settings?.style as MusicWidgetStyle) || 'minimal';
-        const styles: MusicWidgetStyle[] = ['minimal', 'full_cover', 'vinyl'];
-        const nextStyle = styles[(styles.indexOf(currentStyle) + 1) % styles.length];
+        const currentSkin = widget.settings?.vinylSkin === 'white' ? 'white' : 'classic';
+        let nextPatch: { style: MusicWidgetStyle; vinylSkin?: 'classic' | 'white' } = {
+          style: 'vinyl',
+          vinylSkin: 'classic',
+        };
+        if (currentStyle === 'vinyl' && currentSkin === 'classic') {
+          nextPatch = { style: 'vinyl', vinylSkin: 'white' };
+        } else if (currentStyle === 'vinyl' && currentSkin === 'white') {
+          nextPatch = { style: 'full_cover' };
+        } else if (currentStyle === 'full_cover') {
+          nextPatch = { style: 'minimal' };
+        }
         dispatch({
           type: 'UPDATE_WIDGET',
           widgetId: widget.id,
-          patch: { settings: { ...widget.settings, style: nextStyle } },
+          patch: { settings: { ...widget.settings, ...nextPatch } },
         });
       } else if (widget.type === 'weather') {
         const currentStyle = (widget.settings?.style as WeatherWidgetStyle) || 'compact';
@@ -213,8 +223,8 @@ export const GridCell: React.FC<GridCellProps> = memo(
           patch: { settings: { ...widget.settings, style: nextStyle } },
         });
       } else if (widget.type === 'calendar') {
-        const currentStyle = (widget.settings?.style as CalendarWidgetStyle) || 'dot_matrix';
-        const styles: CalendarWidgetStyle[] = ['dot_matrix', 'month', 'agenda', 'secretary'];
+        const currentStyle = (widget.settings?.style as CalendarWidgetStyle) || 'month';
+        const styles: CalendarWidgetStyle[] = ['month', 'agenda', 'secretary'];
         const nextStyle = styles[(styles.indexOf(currentStyle) + 1) % styles.length];
         dispatch({
           type: 'UPDATE_WIDGET',
@@ -511,34 +521,39 @@ export const GridCell: React.FC<GridCellProps> = memo(
               </div>
             )}
 
-            {isFolder ? (
-              <FolderIcon
-                folder={folder}
-                appsMap={appsMap ?? new Map()}
-                sizePx={iconSizePx}
-                iconRevision={iconRevision}
-                iconAppearance={iconAppearance}
-                glassTintColorHex={glassTintColorHex}
-              />
-            ) : isWorkflow ? (
-              <WorkflowIcon workflow={workflow} sizePx={iconSizePx} />
-            ) : (
-              <AppIcon
-                id={app!.id}
-                name={app!.customName?.trim() || app!.name}
-                iconCachePath={app!.iconCachePath}
-                customIconPath={app!.customIconPath}
-                removeIconBg={app!.removeIconBg}
-                sizePx={iconSizePx}
-                iconRevision={iconRevision}
-                iconAppearance={iconAppearance}
-                disableGlassOnIconsForGpu={disableGlassOnIconsForGpu}
-                glassTintColorHex={glassTintColorHex}
-              />
-            )}
+            <div
+              style={{ width: iconSizePx, height: iconSizePx }}
+              className="flex items-center justify-center shrink-0"
+            >
+              {isFolder ? (
+                <FolderIcon
+                  folder={folder}
+                  appsMap={appsMap ?? new Map()}
+                  sizePx={iconSizePx}
+                  iconRevision={iconRevision}
+                  iconAppearance={iconAppearance}
+                  glassTintColorHex={glassTintColorHex}
+                />
+              ) : isWorkflow ? (
+                <WorkflowIcon workflow={workflow} sizePx={iconSizePx} />
+              ) : (
+                <AppIcon
+                  id={app!.id}
+                  name={app!.customName?.trim() || app!.name}
+                  iconCachePath={app!.iconCachePath}
+                  customIconPath={app!.customIconPath}
+                  removeIconBg={app!.removeIconBg}
+                  sizePx={iconSizePx}
+                  iconRevision={iconRevision}
+                  iconAppearance={iconAppearance}
+                  disableGlassOnIconsForGpu={disableGlassOnIconsForGpu}
+                  glassTintColorHex={glassTintColorHex}
+                />
+              )}
+            </div>
 
             {!hideAppTitles && (
-              <span className="text-xs text-white/90 font-medium text-center line-clamp-2 leading-tight max-w-[96px] drop-shadow-md">
+              <span className="text-xs text-white/90 font-medium text-center truncate w-full max-w-[100px] h-4 leading-4 drop-shadow-md">
                 {itemTitle}
               </span>
             )}

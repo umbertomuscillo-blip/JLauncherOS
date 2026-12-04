@@ -18,10 +18,25 @@ export const ForecastWeather: FC<WeatherStyleProps> = ({ report }) => {
   const days = daily.slice(0, 7);
   const precipChance = hourly[0]?.precipitationProbability ?? 0;
 
-  // Calcolo del range globale min/max per le barre proporzionali
-  const globalMin = Math.min(...days.map((d) => d.tempMin));
-  const globalMax = Math.max(...days.map((d) => d.tempMax));
+  // Calcolo del range con scarto grigio ±3°C ai lati + posizione solare reale (#11)
+  const rawMin = Math.min(...days.map((d) => d.tempMin));
+  const rawMax = Math.max(...days.map((d) => d.tempMax));
+  const globalMin = rawMin - 3;
+  const globalMax = rawMax + 3;
   const totalRange = Math.max(1, globalMax - globalMin);
+
+  const parseMins = (hhmm: string | undefined, fallback: number) => {
+    if (!hhmm || !hhmm.includes(':')) return fallback;
+    const [h, m] = hhmm.split(':').map(Number);
+    return Number.isFinite(h) && Number.isFinite(m) ? h! * 60 + m! : fallback;
+  };
+  const nowDate = new Date();
+  const nowMins = nowDate.getHours() * 60 + nowDate.getMinutes();
+  const riseMins = parseMins(daily[0]?.sunrise, 6 * 60 + 50);
+  const setMins = parseMins(daily[0]?.sunset, 16 * 60 + 45);
+  const sunT = Math.min(1, Math.max(0, (nowMins - riseMins) / Math.max(1, setMins - riseMins)));
+  const sunX = 10 + sunT * 180;
+  const sunY = Math.pow(1 - sunT, 2) * 26 + 2 * (1 - sunT) * sunT * 3 + Math.pow(sunT, 2) * 26;
 
   return (
     <div className="relative w-full h-full flex flex-col justify-between p-3.5 rounded-3xl bg-neutral-950/68 backdrop-blur-2xl border border-white/18 shadow-2xl overflow-hidden text-white select-none">
@@ -59,16 +74,26 @@ export const ForecastWeather: FC<WeatherStyleProps> = ({ report }) => {
         </span>
       </div>
 
-      {/* Sunrise / Sunset Progress Bar & Metric Pills */}
+      {/* Sunrise / Sunset Solar Arc & Metric Pills */}
       <div className="relative z-10 flex flex-col gap-1.5 my-1 min-w-0">
         <div className="flex items-center gap-1.5 text-[9.5px] sm:text-[10px] text-white/75 px-2 py-1 rounded-xl bg-white/[0.06] border border-white/10 min-w-0 overflow-hidden">
           <span className="flex items-center gap-1 tabular-nums shrink-0">
             <Sunrise size={10} className="text-amber-300" />
             {daily[0]?.sunrise || '07:15'}
           </span>
-          <div className="flex-1 min-w-[12px] h-1 rounded-full bg-white/15 relative overflow-hidden">
-            <div className="h-full w-2/3 rounded-full bg-gradient-to-r from-amber-300 to-orange-500" />
-          </div>
+          <svg viewBox="0 0 200 30" className="flex-1 min-w-[24px] h-6 overflow-visible">
+            <line x1="6" y1="26" x2="194" y2="26" stroke="rgba(255,255,255,0.16)" strokeDasharray="3 3" />
+            <path d="M 10 26 Q 100 3 190 26" fill="none" stroke="rgba(251,191,36,0.28)" strokeWidth="2" />
+            <path
+              d="M 10 26 Q 100 3 190 26"
+              fill="none"
+              stroke="#fbbf24"
+              strokeWidth="2.2"
+              strokeDasharray="200"
+              strokeDashoffset={Math.round(200 * (1 - sunT))}
+            />
+            <circle cx={sunX} cy={sunY} r="4" fill="#fbbf24" stroke="#ffffff" strokeWidth="1" />
+          </svg>
           <span className="flex items-center gap-1 tabular-nums shrink-0">
             <Sunset size={10} className="text-orange-400" />
             {daily[0]?.sunset || '18:10'}
@@ -125,8 +150,8 @@ export const ForecastWeather: FC<WeatherStyleProps> = ({ report }) => {
                 />
                 {currentPointPercent !== null && (
                   <div
-                    className="absolute -top-0.5 w-2 h-2 rounded-full bg-white border border-neutral-900 shadow-[0_0_5px_rgba(255,255,255,0.9)] z-10"
-                    style={{ left: `calc(${currentPointPercent}% - 4px)` }}
+                    className="absolute -top-[2px] w-2.5 h-2.5 rounded-full bg-white ring-2 ring-neutral-950 shadow-[0_0_6px_rgba(255,255,255,0.95)] z-10"
+                    style={{ left: `calc(${currentPointPercent}% - 5px)` }}
                   />
                 )}
               </div>

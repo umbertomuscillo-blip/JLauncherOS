@@ -4,6 +4,7 @@ import { useLauncherState } from '@/context/LauncherStateContext';
 import GridCell from './GridCell';
 import AppIcon from './AppIcon';
 import { useGridDrag } from '@/hooks/useGridDrag';
+import { useNightLabV2Store, type Transition3DStyleId } from '@/stores/useNightLabV2Store';
 
 interface FreeLayoutGridProps {
   currentGridPage: number;
@@ -30,6 +31,126 @@ const slideVariants = {
     scale: 0.98,
   }),
 };
+
+function getTouchWiz3DVariants(style: Transition3DStyleId) {
+  switch (style) {
+    case 'cube':
+      return {
+        enter: (dir: number) => ({
+          rotateY: dir >= 0 ? 88 : -88,
+          x: dir >= 0 ? 240 : -240,
+          scale: 0.86,
+          opacity: 0,
+        }),
+        center: { rotateY: 0, x: 0, scale: 1, opacity: 1 },
+        exit: (dir: number) => ({
+          rotateY: dir >= 0 ? -88 : 88,
+          x: dir >= 0 ? -240 : 240,
+          scale: 0.86,
+          opacity: 0,
+        }),
+      };
+    case 'book':
+      return {
+        enter: (dir: number) => ({
+          rotateY: dir >= 0 ? -95 : 95,
+          x: dir >= 0 ? 120 : -120,
+          opacity: 0,
+        }),
+        center: { rotateY: 0, x: 0, opacity: 1 },
+        exit: (dir: number) => ({
+          rotateY: dir >= 0 ? 95 : -95,
+          x: dir >= 0 ? -120 : 120,
+          opacity: 0,
+        }),
+      };
+    case 'flip':
+      return {
+        enter: (dir: number) => ({
+          rotateX: dir >= 0 ? 86 : -86,
+          scale: 0.9,
+          opacity: 0,
+        }),
+        center: { rotateX: 0, scale: 1, opacity: 1 },
+        exit: (dir: number) => ({
+          rotateX: dir >= 0 ? -86 : 86,
+          scale: 0.9,
+          opacity: 0,
+        }),
+      };
+    case 'accordion':
+      return {
+        enter: (dir: number) => ({
+          scaleX: 0.14,
+          x: dir >= 0 ? 260 : -260,
+          opacity: 0,
+        }),
+        center: { scaleX: 1, x: 0, opacity: 1 },
+        exit: (dir: number) => ({
+          scaleX: 0.14,
+          x: dir >= 0 ? -260 : 260,
+          opacity: 0,
+        }),
+      };
+    case 'cylinder':
+      return {
+        enter: (dir: number) => ({
+          rotateY: dir >= 0 ? -62 : 62,
+          scale: 0.82,
+          x: dir >= 0 ? 220 : -220,
+          opacity: 0,
+        }),
+        center: { rotateY: 0, scale: 1, x: 0, opacity: 1 },
+        exit: (dir: number) => ({
+          rotateY: dir >= 0 ? 62 : -62,
+          scale: 0.82,
+          x: dir >= 0 ? -220 : 220,
+          opacity: 0,
+        }),
+      };
+    case 'deck':
+      return {
+        enter: (dir: number) => ({
+          scale: 0.72,
+          y: dir >= 0 ? 48 : -48,
+          opacity: 0,
+        }),
+        center: { scale: 1, y: 0, opacity: 1 },
+        exit: (dir: number) => ({
+          x: dir >= 0 ? -320 : 320,
+          rotateZ: dir >= 0 ? -10 : 10,
+          opacity: 0,
+        }),
+      };
+    case 'windmill':
+      return {
+        enter: (dir: number) => ({
+          rotateZ: dir >= 0 ? 42 : -42,
+          y: 120,
+          opacity: 0,
+        }),
+        center: { rotateZ: 0, y: 0, opacity: 1 },
+        exit: (dir: number) => ({
+          rotateZ: dir >= 0 ? -42 : 42,
+          y: 120,
+          opacity: 0,
+        }),
+      };
+    case 'parallax':
+    default:
+      return {
+        enter: () => ({
+          scale: 1.28,
+          opacity: 0,
+        }),
+        center: { scale: 1, opacity: 1 },
+        exit: () => ({
+          scale: 0.74,
+          opacity: 0,
+        }),
+      };
+  }
+}
 
 export const FreeLayoutGrid: FC<FreeLayoutGridProps> = ({
   currentGridPage,
@@ -107,8 +228,10 @@ export const FreeLayoutGrid: FC<FreeLayoutGridProps> = ({
           dragState?.hoverCell?.pageIndex === currentGridPage &&
           dragState.hoverCell.row === r &&
           dragState.hoverCell.col === c;
-        const isDraggingThis = dragState?.placementId === p?.id;
-        const isMergeTarget = dragState?.mergeTargetPlacementId === p?.id;
+        const isDraggingThis = Boolean(dragState && p && dragState.placementId === p.id);
+        const isMergeTarget = Boolean(
+          dragState?.mergeTargetPlacementId && p && dragState.mergeTargetPlacementId === p.id,
+        );
 
         list.push(
           <GridCell
@@ -162,26 +285,39 @@ export const FreeLayoutGrid: FC<FreeLayoutGridProps> = ({
   ]);
 
   const draggedApp = dragState ? appMap.get(dragState.appId) : undefined;
+  const v2Enabled = useNightLabV2Store((s) => s.enabled);
+  const v2Transitions = useNightLabV2Store((s) => s.features.transitions3d);
+  const transition3DStyle = useNightLabV2Store((s) => s.transition3DStyle);
+  const activeVariants =
+    v2Enabled && v2Transitions ? getTouchWiz3DVariants(transition3DStyle) : slideVariants;
 
   return (
-    <div className="relative flex-1 flex items-center justify-center w-full max-w-[1240px] mx-auto px-6 overflow-hidden">
-      <AnimatePresence mode="wait" custom={pageDirection} initial={false}>
+    <div
+      style={{ perspective: v2Enabled && v2Transitions ? '1250px' : undefined }}
+      className="relative flex-1 flex items-center justify-center w-full max-w-[1260px] mx-auto px-6 py-2 overflow-visible"
+    >
+      <AnimatePresence mode="popLayout" custom={pageDirection} initial={false}>
         <motion.div
-          key={currentGridPage}
+          key={`${currentGridPage}-${v2Enabled && v2Transitions ? transition3DStyle : 'v1'}`}
           custom={pageDirection}
-          variants={slideVariants}
+          variants={activeVariants}
           initial="enter"
           animate="center"
           exit="exit"
           transition={{
             type: 'spring',
-            stiffness: 180,
-            damping: 24,
-            mass: 0.85,
+            stiffness: 280,
+            damping: 28,
+            mass: 0.72,
           }}
           ref={containerRef}
           style={{
-            transformOrigin: '50% 0%',
+            transformOrigin:
+              v2Enabled && v2Transitions && transition3DStyle === 'book'
+                ? '0% 50%'
+                : v2Enabled && v2Transitions && transition3DStyle === 'windmill'
+                  ? '50% 100%'
+                  : '50% 0%',
             display: 'grid',
             gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))`,
             gridTemplateRows: `repeat(${grid.rows}, minmax(0, 1fr))`,

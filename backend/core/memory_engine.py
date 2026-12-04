@@ -247,6 +247,56 @@ class MemoryEngine:
     ) -> Dict[str, Any]:
         return await run_in_thread_pool(self._recall_sync, query, limit, category)
 
+    def _search_university_sync(self, query: str, limit: int = 8, base_dir: Optional[Path] = None) -> Dict[str, Any]:
+        """Ricerca veloce su dispense, PDF e appunti in ~/University_ITPS (Sprint 2.1)."""
+        uni_root = base_dir or (Path.home() / "University_ITPS")
+        q_tokens = [t.lower() for t in re.findall(r"[\w]+", query or "", flags=re.UNICODE)]
+        if not q_tokens or not uni_root.exists():
+            return {"query": query, "count": 0, "items": []}
+
+        skip_dirs = {".git", "node_modules", "__pycache__", ".venv", "venv", "target"}
+        allowed_exts = {".pdf", ".md", ".txt", ".docx", ".c", ".java", ".sql", ".py", ".pptx"}
+        matches: List[Dict[str, Any]] = []
+        try:
+            for root, dirs, files in os.walk(uni_root):
+                dirs[:] = [d for d in dirs if d not in skip_dirs and not d.startswith(".")]
+                rel_root = os.path.relpath(root, uni_root)
+                course_label = rel_root.split(os.sep)[0] if rel_root != "." else "UniHub ITPS"
+                for fname in files:
+                    if fname.startswith("."):
+                        continue
+                    ext = os.path.splitext(fname)[1].lower()
+                    if ext and ext not in allowed_exts:
+                        continue
+                    haystack = f"{fname} {rel_root}".lower()
+                    if all(tok in haystack for tok in q_tokens):
+                        full_path = os.path.join(root, fname)
+                        try:
+                            size_kb = round(os.path.getsize(full_path) / 1024, 1)
+                        except OSError:
+                            size_kb = 0.0
+                        matches.append(
+                            {
+                                "name": fname,
+                                "path": full_path,
+                                "ext": ext.lstrip(".") or "file",
+                                "course": course_label,
+                                "size_kb": size_kb,
+                            }
+                        )
+                        if len(matches) >= max(1, min(limit, 20)):
+                            break
+                if len(matches) >= max(1, min(limit, 20)):
+                    break
+        except Exception as exc:
+            logger.error("Errore ricerca locale ~/University_ITPS: %s", exc, exc_info=True)
+        return {"query": query, "count": len(matches), "items": matches}
+
+    async def search_university(
+        self, query: str, limit: int = 8, base_dir: Optional[Path] = None
+    ) -> Dict[str, Any]:
+        return await run_in_thread_pool(self._search_university_sync, query, limit, base_dir)
+
     def close_sync(self) -> None:
         with self._lock:
             if self._conn is not None:

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FC } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useVisibilityPause } from '@/context/VisibilityPauseContext';
 import { useLauncherDispatch, useLauncherState } from '@/context/LauncherStateContext';
-import { setLauncherVisibility, onOpenVinylStudio } from '@/services/tauriBridge';
+import { consumePendingOpenVinyl, setLauncherVisibility, onOpenVinylStudio } from '@/services/tauriBridge';
 import { useAppScan } from '@/hooks/useAppScan';
 import { useAmbientTint } from '@/hooks/useAmbientTint';
 import { useTrackpadSwipe } from '@/hooks/useTrackpadSwipe';
@@ -12,6 +12,7 @@ import { CategoriesView } from '@/components/grid/CategoriesView';
 import { PageSwitcher } from '@/components/grid/PageSwitcher';
 import { LaunchMeDock } from '@/components/shelf/LaunchMeDock';
 import FolderModal from '@/components/folders/FolderModal';
+import WorkflowFolderModal from '@/components/spaces/WorkflowFolderModal';
 import BatchFolderCreator from '@/components/folders/BatchFolderCreator';
 import WallpaperRenderer from '@/components/wallpaper/WallpaperRenderer';
 import ThemeSettingsModal from '@/components/settings/ThemeSettingsModal';
@@ -21,8 +22,12 @@ import WorkflowBuilderModal from '@/components/spaces/WorkflowBuilderModal';
 import CleanUninstallModal from '@/components/settings/CleanUninstallModal';
 import IdeaVaultModal from '@/components/ideas/IdeaVaultModal';
 import DiskDashboard from '@/components/help_memoria/DiskDashboard';
+import JarvisControlModal from '@/components/help_memoria/JarvisControlModal';
+import UniHubModal from '@/components/help_memoria/UniHubModal';
 import VinylTurntableStudio from '@/components/music/VinylTurntableStudio';
 import PromptPipelineView from '@/components/prompterrr/PromptPipelineView';
+import NightLabV2Controller from '@/components/settings/NightLabV2Controller';
+import { useNightLabV2Store } from '@/stores/useNightLabV2Store';
 import { pageCountOf } from '@/lib/gridLayout';
 
 const AppLauncher: FC = () => {
@@ -33,12 +38,15 @@ const AppLauncher: FC = () => {
     theme,
     placements,
     openFolderId,
+    openWorkflowId,
     isBatchCreatorOpen,
     isThemeModalOpen,
     customizingAppId,
     isSpaceModalOpen,
     isIdeaVaultModalOpen,
     isHelpMemoriaModalOpen,
+    isJarvisControlModalOpen,
+    isUniHubModalOpen,
     isPrompterrrModalOpen,
     isWorkflowModalOpen,
     uninstallingAppId,
@@ -52,7 +60,7 @@ const AppLauncher: FC = () => {
   const [pageDirection, setPageDirection] = useState<1 | -1>(1);
   const [isVinylStudioOpen, setIsVinylStudioOpen] = useState(false);
 
-  // Hot Corner (Rust) -> apertura Vinyl Turntable Studio
+  // Hot Corner (Rust) -> apertura Vinyl Turntable Studio (con consumo flag pending anti-race)
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let cancelled = false;
@@ -62,6 +70,15 @@ const AppLauncher: FC = () => {
         else unlisten = fn;
       })
       .catch((err) => console.error('[AppLauncher] onOpenVinylStudio fallito:', err));
+
+    void consumePendingOpenVinyl()
+      .then((pending) => {
+        if (!cancelled && pending) {
+          setIsVinylStudioOpen(true);
+        }
+      })
+      .catch((err) => console.error('[AppLauncher] consumePendingOpenVinyl fallito:', err));
+
     return () => {
       cancelled = true;
       unlisten?.();
@@ -115,12 +132,15 @@ const AppLauncher: FC = () => {
 
   const isModalOpen = Boolean(
     openFolderId !== null ||
+    openWorkflowId != null ||
     isBatchCreatorOpen ||
     isThemeModalOpen ||
     customizingAppId !== null ||
     isSpaceModalOpen ||
     isIdeaVaultModalOpen ||
     isHelpMemoriaModalOpen ||
+    isJarvisControlModalOpen ||
+    Boolean(isUniHubModalOpen) ||
     isPrompterrrModalOpen ||
     isWorkflowModalOpen ||
     uninstallingAppId !== null ||
@@ -226,6 +246,20 @@ const AppLauncher: FC = () => {
           return;
         }
 
+        if (isJarvisControlModalOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+          dispatch({ type: 'SET_JARVIS_CONTROL_MODAL_OPEN', open: false });
+          return;
+        }
+
+        if (isUniHubModalOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+          dispatch({ type: 'SET_UNIHUB_MODAL_OPEN', open: false });
+          return;
+        }
+
         if (isWorkflowModalOpen) {
           event.preventDefault();
           event.stopPropagation();
@@ -251,6 +285,13 @@ const AppLauncher: FC = () => {
           event.preventDefault();
           event.stopPropagation();
           dispatch({ type: 'CLOSE_FOLDER' });
+          return;
+        }
+
+        if (openWorkflowId != null) {
+          event.preventDefault();
+          event.stopPropagation();
+          dispatch({ type: 'CLOSE_WORKFLOW' });
           return;
         }
 
@@ -318,12 +359,15 @@ const AppLauncher: FC = () => {
   }, [
     editMode,
     openFolderId,
+    openWorkflowId,
     isBatchCreatorOpen,
     isThemeModalOpen,
     customizingAppId,
     isSpaceModalOpen,
     isIdeaVaultModalOpen,
     isHelpMemoriaModalOpen,
+    isJarvisControlModalOpen,
+    isUniHubModalOpen,
     isPrompterrrModalOpen,
     isWorkflowModalOpen,
     uninstallingAppId,
@@ -345,6 +389,8 @@ const AppLauncher: FC = () => {
 
   // Stile dinamico Liquid Glass vs Flat
   const isFlat = theme.uiTheme === 'flat';
+  const v2Enabled = useNightLabV2Store((s) => s.enabled);
+  const v2Optical = useNightLabV2Store((s) => s.features.opticalLiquidGlass);
 
   return (
     <div
@@ -356,8 +402,10 @@ const AppLauncher: FC = () => {
       }}
       className={`fixed inset-0 flex flex-col text-white select-none overflow-hidden transition-colors duration-300 ${
         isFlat ? 'bg-neutral-950/85' : 'bg-black/10'
-      }`}
+      } ${v2Enabled && v2Optical ? 'v2-optical-active' : ''}`}
     >
+      {/* Motore Globale Versione 2.0 (Filtro Ottico SVG + VoxelWall 60fps + Pannello Approva/Scarta) */}
+      <NightLabV2Controller />
       {/* Motore Wallpaper (Statico, Dinamico HEIC, Live Video, Sole, Meteo) */}
       <WallpaperRenderer />
 
@@ -375,7 +423,7 @@ const AppLauncher: FC = () => {
       {/* Barra superiore: controlli Edit Mode, Categorie, Chiudi, + Cartella, Tema */}
       <LauncherTopBar />
 
-      {/* Contenuto principale: Categorie o Griglia Free-Layout */}
+      {/* Contenuto principale: Categorie o Griglia Free-Layout (il Drawer Tema fluttua sopra a destra senza schiacciare la griglia) */}
       <main className="min-h-0 flex-1 flex flex-col items-center justify-center relative w-full overflow-hidden px-6">
         {isCategoriesView ? (
           <CategoriesView />
@@ -400,9 +448,19 @@ const AppLauncher: FC = () => {
         {isIdeaVaultModalOpen && <IdeaVaultModal />}
       </AnimatePresence>
 
-      {/* Modale Help Memoria (Storage APFS, Riscaldamento CPU & Hub Universitario ITPS) */}
+      {/* Modale Mac Health Studio (Storage APFS & Riscaldamento CPU) */}
       <AnimatePresence>
         {isHelpMemoriaModalOpen && <DiskDashboard />}
+      </AnimatePresence>
+
+      {/* Modale JARVIS Control Center (CPU/VRAM ASUS, Modem Xiaomi, Wi-Fi/LAN, Chat) */}
+      <AnimatePresence>
+        {isJarvisControlModalOpen && <JarvisControlModal />}
+      </AnimatePresence>
+
+      {/* Modale Ampia Università / UniHub ITPS */}
+      <AnimatePresence>
+        {isUniHubModalOpen && <UniHubModal />}
       </AnimatePresence>
 
       {/* Modale Prompterrr AST (Option+P) */}
@@ -422,6 +480,11 @@ const AppLauncher: FC = () => {
       {/* Modale Cartella Ibrida (App + Finder Folders) */}
       <AnimatePresence>
         {openFolderId !== null && <FolderModal />}
+      </AnimatePresence>
+
+      {/* Modale Cartella-Workflow (Avvia Tutto o Singola App) */}
+      <AnimatePresence>
+        {openWorkflowId != null && <WorkflowFolderModal />}
       </AnimatePresence>
 
       {/* Modale Creazione Cartelle in Batch */}

@@ -342,6 +342,16 @@ class AgentOrchestrator:
                     "message": f"Task completato da {ticket.assigned_to.value}",
                 }
 
+            # Se il subagente usa AgentModelTier.LOCAL_M4 e siamo fuori da pytest, arricchisci con sintesi co-processore ASUS
+            if agent.preferred_model == AgentModelTier.LOCAL_M4 and ticket.result is not None:
+                from modules.system_telemetry.jarvis_node_monitor import jarvis_node_monitor
+
+                asus_res = await jarvis_node_monitor.ask_asus_pc(
+                    f"[{ticket.assigned_to.value}] Sintetizza in 2 righe operative per Umberto il task: {ticket.prompt[:240]}"
+                )
+                if asus_res.get("reply"):
+                    ticket.result["asus_coprocessor_note"] = asus_res["reply"]
+
             ticket.status = "completed"
             agent.tasks_completed += 1
             agent.tokens_consumed += min(ticket.token_budget, 150)

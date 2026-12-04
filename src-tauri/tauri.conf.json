@@ -40,6 +40,21 @@
         "skipTaskbar": true,
         "shadow": false,
         "resizable": false
+      },
+      {
+        "label": "dock",
+        "title": "JLauncherOS Dock",
+        "url": "index.html",
+        "width": 920,
+        "height": 112,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "visible": false,
+        "focus": false,
+        "skipTaskbar": true,
+        "shadow": false,
+        "resizable": false
       }
     ],
     "security": {
@@ -60,6 +75,7 @@
       "../backend/main.py",
       "../backend/requirements.txt",
       "../backend/config/**/*",
+      "../backend/connectors/**/*",
       "../backend/core/**/*",
       "../backend/modules/**/*"
     ],

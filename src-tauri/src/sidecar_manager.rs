@@ -126,6 +126,12 @@ impl SidecarState {
     ) -> Result<PathBuf, SidecarError> {
         let mut candidates = Vec::new();
 
+        // In modalità sviluppo privilegia il sorgente live in project_root rispetto alle copie in target/debug/_up_
+        #[cfg(debug_assertions)]
+        {
+            candidates.push(project_root.join("backend").join("main.py"));
+        }
+
         // 1. Bundle Resources passati dall'AppHandle
         if let Some(res) = resource_dir {
             candidates.push(res.join("backend").join("main.py"));
@@ -140,8 +146,11 @@ impl SidecarState {
             }
         }
 
-        // 3. Risoluzione ambiente locale di sviluppo
-        candidates.push(project_root.join("backend").join("main.py"));
+        // 3. Fallback locale
+        #[cfg(not(debug_assertions))]
+        {
+            candidates.push(project_root.join("backend").join("main.py"));
+        }
         candidates.push(PathBuf::from("backend").join("main.py"));
 
         for candidate in &candidates {
@@ -240,6 +249,9 @@ impl SidecarState {
         std::thread::Builder::new()
             .name("python-sidecar-supervisor".into())
             .spawn(move || {
+                let mut consecutive_crashes: u32 = 0;
+                let mut last_spawn = std::time::Instant::now();
+
                 loop {
                     std::thread::sleep(Duration::from_millis(1500));
                     if supervisor_shutdown.load(Ordering::SeqCst) {
@@ -251,52 +263,102 @@ impl SidecarState {
                         Err(_) => continue,
                     };
 
-                    if let Some(child_ref) = child_guard.as_mut() {
-                        match child_ref.try_wait() {
-                            Ok(Some(status)) => {
-                                if supervisor_shutdown.load(Ordering::SeqCst) {
-                                    break;
-                                }
-                                log::warn!(
-                                    "[SidecarSupervisor] Demone Python terminato inaspettatamente ({:?}). Riavvio automatico...",
-                                    status
-                                );
-
-                                let secret = supervisor_secret
-                                    .lock()
-                                    .ok()
-                                    .and_then(|s| s.clone())
-                                    .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-
-                                let mut restart_cmd = Command::new(&supervisor_py_bin);
-                                restart_cmd.arg(&supervisor_script);
-                                restart_cmd.current_dir(&supervisor_cwd);
-                                restart_cmd.env("PYTHONPATH", &supervisor_cwd);
-                                restart_cmd.env("JLAUNCHER_IPC_SECRET", &secret);
-                                restart_cmd.env("PYTHONUNBUFFERED", "1");
-
-                                match restart_cmd.spawn() {
-                                    Ok(new_child) => {
-                                        let new_pid = new_child.id();
-                                        log::info!(
-                                            "[SidecarSupervisor] Demone Python riavviato con successo. PID: {}",
-                                            new_pid
-                                        );
-                                        *child_guard = Some(new_child);
-                                    }
-                                    Err(err) => {
-                                        log::error!(
-                                            "[SidecarSupervisor] Riavvio del demone Python fallito: {}",
-                                            err
-                                        );
-                                        *child_guard = None;
-                                    }
-                                }
-                            }
-                            Ok(None) => {}
+                    let exit_status = match child_guard.as_mut() {
+                        Some(child_ref) => match child_ref.try_wait() {
+                            Ok(Some(status)) => Some(status),
+                            Ok(None) => None,
                             Err(err) => {
                                 log::error!("[SidecarSupervisor] Errore try_wait: {}", err);
+                                None
                             }
+                        },
+                        None => None,
+                    };
+
+                    let Some(status) = exit_status else {
+                        continue;
+                    };
+
+                    if supervisor_shutdown.load(Ordering::SeqCst) {
+                        break;
+                    }
+
+                    if last_spawn.elapsed() > Duration::from_secs(30) {
+                        consecutive_crashes = 0;
+                    }
+                    consecutive_crashes = consecutive_crashes.saturating_add(1);
+
+                    if consecutive_crashes >= 5 {
+                        log::error!(
+                            "[SidecarSupervisor] Circuit breaker attivo dopo {} crash consecutivi ({:?}). Arresto riavvii automatici.",
+                            consecutive_crashes,
+                            status
+                        );
+                        *child_guard = None;
+                        break;
+                    }
+
+                    let backoff_ms = (1500u64 * (1u64 << (consecutive_crashes - 1).min(4))).min(30_000);
+                    log::warn!(
+                        "[SidecarSupervisor] Demone Python terminato inaspettatamente ({:?}, crash #{}). Riavvio tra {} ms...",
+                        status,
+                        consecutive_crashes,
+                        backoff_ms
+                    );
+                    *child_guard = None;
+                    drop(child_guard);
+
+                    let mut slept = 0u64;
+                    while slept < backoff_ms {
+                        if supervisor_shutdown.load(Ordering::SeqCst) {
+                            return;
+                        }
+                        let step = (backoff_ms - slept).min(250);
+                        std::thread::sleep(Duration::from_millis(step));
+                        slept += step;
+                    }
+
+                    if supervisor_shutdown.load(Ordering::SeqCst) {
+                        break;
+                    }
+
+                    let mut child_guard = match supervisor_child.lock() {
+                        Ok(g) => g,
+                        Err(_) => continue,
+                    };
+                    if supervisor_shutdown.load(Ordering::SeqCst) || child_guard.is_some() {
+                        continue;
+                    }
+
+                    let secret = supervisor_secret
+                        .lock()
+                        .ok()
+                        .and_then(|s| s.clone())
+                        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+
+                    let mut restart_cmd = Command::new(&supervisor_py_bin);
+                    restart_cmd.arg(&supervisor_script);
+                    restart_cmd.current_dir(&supervisor_cwd);
+                    restart_cmd.env("PYTHONPATH", &supervisor_cwd);
+                    restart_cmd.env("JLAUNCHER_IPC_SECRET", &secret);
+                    restart_cmd.env("PYTHONUNBUFFERED", "1");
+
+                    last_spawn = std::time::Instant::now();
+                    match restart_cmd.spawn() {
+                        Ok(new_child) => {
+                            let new_pid = new_child.id();
+                            log::info!(
+                                "[SidecarSupervisor] Demone Python riavviato con successo. PID: {}",
+                                new_pid
+                            );
+                            *child_guard = Some(new_child);
+                        }
+                        Err(err) => {
+                            log::error!(
+                                "[SidecarSupervisor] Riavvio del demone Python fallito: {}",
+                                err
+                            );
+                            *child_guard = None;
                         }
                     }
                 }

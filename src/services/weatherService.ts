@@ -272,6 +272,54 @@ export async function fetchWeatherData(
   }
 }
 
+/**
+ * Rileva la posizione attuale (Geolocation API) con reverse geocoding leggero
+ * e fallback automatico su Bari se i permessi posizione non sono disponibili.
+ */
+export async function fetchLocalWeather(fallbackCity = 'Bari, Italia'): Promise<WeatherReport> {
+  const defaultLat = 41.1171;
+  const defaultLon = 16.8719;
+
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    return fetchWeatherData(defaultLat, defaultLon, fallbackCity);
+  }
+
+  try {
+    const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, {
+        enableHighAccuracy: false,
+        timeout: 4000,
+        maximumAge: 10 * 60 * 1000,
+      });
+    });
+
+    const { latitude, longitude } = pos.coords;
+    let resolvedCity = fallbackCity;
+    try {
+      const geoRes = await fetch(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=it`,
+      );
+      if (geoRes.ok) {
+        const geoJson = (await geoRes.json()) as {
+          city?: string;
+          locality?: string;
+          principalSubdivision?: string;
+        };
+        const name = geoJson.city || geoJson.locality || geoJson.principalSubdivision;
+        if (name && name.trim().length > 0) {
+          resolvedCity = name.trim();
+        }
+      }
+    } catch {
+      // Mantiene fallbackCity se il reverse geocoding non è raggiungibile
+    }
+
+    return fetchWeatherData(latitude, longitude, resolvedCity);
+  } catch {
+    return fetchWeatherData(defaultLat, defaultLon, fallbackCity);
+  }
+}
+
 export function getOfflineFallbackReport(
   cityName = 'Bari, Italia',
   latitude = 41.1171,

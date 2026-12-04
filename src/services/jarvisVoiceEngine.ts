@@ -11,6 +11,8 @@ export interface VoiceEngineSettings {
   rate: number;
   volume: number;
   biquadFilterEnabled: boolean;
+  /** Se true (es. Allarme VIP #13 o Risposta a Wake-Word "Hey Jarvis"), parla anche in Focus Mode */
+  forceVip?: boolean;
 }
 
 const DEFAULT_SETTINGS: VoiceEngineSettings = {
@@ -81,19 +83,21 @@ export async function speakJarvis(
   text: string,
   settings: Partial<VoiceEngineSettings> = {},
 ): Promise<{ spoken: boolean; reason?: string }> {
-  // 1. Controlla lo stato di Focus unificato (macOS DND + Daemon FocusManager)
-  const focus = await refreshFocusState();
-  if (focus.is_silenced || focus.is_dnd_active) {
-    console.info(
-      `[jarvisVoiceEngine] Avviso vocale soppresso per Full Immersion attiva (${focus.mode_name}): "${text}"`,
-    );
-    return { spoken: false, reason: 'FULL_IMMERSION_ACTIVE' };
-  }
-  if (daemonFocusMode !== 'NORMAL') {
-    console.info(
-      `[jarvisVoiceEngine] Avviso vocale soppresso per Daemon Focus attivo (${daemonFocusMode}): "${text}"`,
-    );
-    return { spoken: false, reason: 'DAEMON_FOCUS_ACTIVE' };
+  // 1. Controlla lo stato di Focus unificato (a meno che non sia un allarme VIP o Wake-Word esplicita)
+  if (!settings.forceVip) {
+    const focus = await refreshFocusState();
+    if (focus.is_silenced || focus.is_dnd_active) {
+      console.info(
+        `[jarvisVoiceEngine] Avviso vocale soppresso per Full Immersion attiva (${focus.mode_name}): "${text}"`,
+      );
+      return { spoken: false, reason: 'FULL_IMMERSION_ACTIVE' };
+    }
+    if (daemonFocusMode !== 'NORMAL') {
+      console.info(
+        `[jarvisVoiceEngine] Avviso vocale soppresso per Daemon Focus attivo (${daemonFocusMode}): "${text}"`,
+      );
+      return { spoken: false, reason: 'DAEMON_FOCUS_ACTIVE' };
+    }
   }
 
   // 2. Controllo supporto SpeechSynthesis nel runtime
@@ -136,4 +140,111 @@ export async function speakJarvis(
     isCurrentlySpeaking = true;
     window.speechSynthesis.speak(utterance);
   });
+}
+
+// ─── WAKE-WORD CONTINUA ("HEY JARVIS" / "JARVIS") + HOLD-TO-TALK (STILE ATTICUS) ───
+
+type WebkitSpeechRecognitionInstance = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+  onerror: ((event: unknown) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+
+let wakeWordActive = false;
+let recognitionInstance: WebkitSpeechRecognitionInstance | null = null;
+
+export function isWakeWordListening(): boolean {
+  return wakeWordActive;
+}
+
+export function startWakeWordListener(
+  onCommandDetected: (spokenCommand: string) => void,
+  onWakeGreeting?: () => void,
+): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  const SpeechRec =
+    (window as unknown as { SpeechRecognition?: new () => WebkitSpeechRecognitionInstance; webkitSpeechRecognition?: new () => WebkitSpeechRecognitionInstance })
+      .SpeechRecognition ||
+    (window as unknown as { webkitSpeechRecognition?: new () => WebkitSpeechRecognitionInstance }).webkitSpeechRecognition;
+
+  if (!SpeechRec) {
+    console.info('[jarvisVoiceEngine] WebSpeechRecognition non disponibile in questa WebView, uso shortcut Ctrl+Option+Spazio.');
+    return () => undefined;
+  }
+
+  wakeWordActive = true;
+  const rec = new SpeechRec();
+  recognitionInstance = rec;
+  rec.lang = 'it-IT';
+  rec.continuous = true;
+  rec.interimResults = false;
+
+  rec.onresult = (event) => {
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const res = event.results[i];
+      if (!res || !res.isFinal) continue;
+      const transcript = (res[0]?.transcript || '').trim();
+      const low = transcript.toLowerCase();
+      if (low.includes('jarvis') || low.includes('giarvis')) {
+        const idx = low.indexOf('jarvis') >= 0 ? low.indexOf('jarvis') : low.indexOf('giarvis');
+        const afterWake = transcript.slice(idx + 6).replace(/^[,:\s-]+/, '').trim();
+        if (afterWake.length > 2) {
+          void speakJarvis('Subito Umberto.', { forceVip: true });
+          onCommandDetected(afterWake);
+        } else {
+          void speakJarvis('Dimmi Umberto, ti ascolto.', { forceVip: true });
+          onWakeGreeting?.();
+        }
+      }
+    }
+  };
+
+  rec.onerror = () => {
+    // silently recover
+  };
+
+  rec.onend = () => {
+    if (wakeWordActive) {
+      window.setTimeout(() => {
+        try {
+          if (wakeWordActive) rec.start();
+        } catch {
+          // ignore if already started
+        }
+      }, 650);
+    }
+  };
+
+  try {
+    rec.start();
+  } catch {
+    // ignore
+  }
+
+  return () => {
+    wakeWordActive = false;
+    try {
+      rec.stop();
+    } catch {
+      // ignore
+    }
+    recognitionInstance = null;
+  };
+}
+
+export function stopWakeWordListener(): void {
+  wakeWordActive = false;
+  if (recognitionInstance) {
+    try {
+      recognitionInstance.stop();
+    } catch {
+      // ignore
+    }
+    recognitionInstance = null;
+  }
 }

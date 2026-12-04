@@ -165,28 +165,32 @@ pub fn get_clipboard_history(
 
 /// Copia un testo negli appunti di sistema tramite `pbcopy`.
 #[tauri::command]
-pub fn copy_to_clipboard(content: String) -> Result<(), String> {
-    log::info!("[clipboard_daemon] Scrittura su appunti di sistema via pbcopy");
-    let mut child = Command::new("/usr/bin/pbcopy")
-        .stdin(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("Impossibile eseguire pbcopy: {e}"))?;
+pub async fn copy_to_clipboard(content: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        log::info!("[clipboard_daemon] Scrittura su appunti di sistema via pbcopy");
+        let mut child = Command::new("/usr/bin/pbcopy")
+            .stdin(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Impossibile eseguire pbcopy: {e}"))?;
 
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin
-            .write_all(content.as_bytes())
-            .map_err(|e| format!("Impossibile scrivere sui dati di pbcopy: {e}"))?;
-    }
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin
+                .write_all(content.as_bytes())
+                .map_err(|e| format!("Impossibile scrivere sui dati di pbcopy: {e}"))?;
+        }
 
-    let status = child
-        .wait()
-        .map_err(|e| format!("Attesa terminazione pbcopy fallita: {e}"))?;
+        let status = child
+            .wait()
+            .map_err(|e| format!("Attesa terminazione pbcopy fallita: {e}"))?;
 
-    if !status.success() {
-        return Err("pbcopy terminato con errore".to_string());
-    }
+        if !status.success() {
+            return Err("pbcopy terminato con errore".to_string());
+        }
 
-    Ok(())
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Task copy_to_clipboard fallito: {e}"))?
 }
 
 /// Cancella la cronologia degli appunti (preservando gli elementi contrassegnati come preferiti).

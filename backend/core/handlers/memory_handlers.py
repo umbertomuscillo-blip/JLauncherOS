@@ -4,6 +4,7 @@ import time
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
+from core.memory_engine import memory_engine
 from modules.help_memoria.apfs_monitor import apfs_monitor
 from modules.help_memoria.cleaner import cleaner
 from modules.help_memoria.disk_scanner import disk_scanner
@@ -25,6 +26,13 @@ class CleanCachesParams(BaseModel):
     scan_id: Optional[str] = ""
     categories: Optional[List[str]] = Field(default_factory=list)
     dry_run: Optional[bool] = False
+
+
+class SearchUniversityParams(BaseModel):
+    """Parametri per memory.searchUniversity."""
+
+    query: str
+    limit: Optional[int] = 8
 
 
 async def handle_memory_scan(router: Any, raw_params: Dict[str, Any]) -> Dict[str, Any]:
@@ -94,6 +102,11 @@ async def handle_academic_overview(_router: Any, _raw_params: Dict[str, Any]) ->
     return academic_hub.get_academic_overview()
 
 
+async def handle_search_university(_router: Any, raw_params: Dict[str, Any]) -> Dict[str, Any]:
+    p = parse_params(SearchUniversityParams, raw_params)
+    return await memory_engine.search_university(query=p.query, limit=p.limit or 8)
+
+
 MEMORY_HANDLERS: Dict[str, HandlerFn] = {
     "memory.scan": handle_memory_scan,
     "memory.triggerDiskScan": handle_memory_scan,
@@ -103,4 +116,5 @@ MEMORY_HANDLERS: Dict[str, HandlerFn] = {
     "memory.getThermalTelemetry": handle_thermal_telemetry,
     "memory.killProcess": handle_kill_process,
     "memory.getAcademicOverview": handle_academic_overview,
+    "memory.searchUniversity": handle_search_university,
 }

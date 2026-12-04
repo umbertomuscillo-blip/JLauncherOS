@@ -7,11 +7,14 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition,
 
 pub const LAUNCHER_LABEL: &str = "launcher";
 pub const NOTCH_LABEL: &str = "notch";
+pub const DOCK_LABEL: &str = "dock";
 pub const VISIBILITY_EVENT: &str = "launcher://visibility-changed";
 
-const NOTCH_WIDTH: f64 = 560.0;
-const NOTCH_COMPACT_HEIGHT: f64 = 64.0;
-const NOTCH_EXPANDED_HEIGHT: f64 = 200.0;
+const NOTCH_WIDTH: f64 = 720.0;
+const NOTCH_COMPACT_HEIGHT: f64 = 100.0;
+const NOTCH_EXPANDED_HEIGHT: f64 = 260.0;
+const DOCK_WIDTH: f64 = 920.0;
+const DOCK_HEIGHT: f64 = 112.0;
 
 const TOGGLE_COOLDOWN: Duration = Duration::from_millis(200);
 
@@ -54,11 +57,16 @@ fn primary_mac_monitor(app: &AppHandle) -> Result<Monitor, String> {
         })
 }
 
-/// Configura la NSWindow come overlay non bloccante sopra Spaces e app fullscreen.
+/// Configura la NSWindow come overlay non bloccante.
+/// La finestra `dock` usa `NSFloatingWindowLevel` senza `FullScreenAuxiliary` per sparire
+/// automaticamente davanti alle app/video in fullscreen nativo e restare sotto al Launcher.
 #[cfg(target_os = "macos")]
 pub fn apply_overlay_behavior(window: &WebviewWindow) -> Result<(), String> {
-    use objc2_app_kit::{NSPopUpMenuWindowLevel, NSWindow, NSWindowCollectionBehavior};
+    use objc2_app_kit::{
+        NSFloatingWindowLevel, NSScreenSaverWindowLevel, NSWindow, NSWindowCollectionBehavior,
+    };
 
+    let is_dock = window.label() == DOCK_LABEL;
     let win = window.clone();
     window
         .run_on_main_thread(move || {
@@ -75,13 +83,23 @@ pub fn apply_overlay_behavior(window: &WebviewWindow) -> Result<(), String> {
             }
             // SAFETY: il puntatore proviene da Tauri, è non nullo ed è usato sul main thread.
             let ns_window: &NSWindow = unsafe { &*ptr.cast::<NSWindow>() };
-            ns_window.setLevel(NSPopUpMenuWindowLevel);
-            ns_window.setCollectionBehavior(
-                NSWindowCollectionBehavior::CanJoinAllSpaces
-                    | NSWindowCollectionBehavior::FullScreenAuxiliary
-                    | NSWindowCollectionBehavior::Stationary
-                    | NSWindowCollectionBehavior::IgnoresCycle,
-            );
+            if is_dock {
+                ns_window.setLevel(NSFloatingWindowLevel);
+                ns_window.setCollectionBehavior(
+                    NSWindowCollectionBehavior::CanJoinAllSpaces
+                        | NSWindowCollectionBehavior::Stationary
+                        | NSWindowCollectionBehavior::IgnoresCycle,
+                );
+            } else {
+                // Livello ScreenSaver sopra gli Space Fullscreen nativi di macOS (#16)
+                ns_window.setLevel(NSScreenSaverWindowLevel);
+                ns_window.setCollectionBehavior(
+                    NSWindowCollectionBehavior::CanJoinAllSpaces
+                        | NSWindowCollectionBehavior::FullScreenAuxiliary
+                        | NSWindowCollectionBehavior::Stationary
+                        | NSWindowCollectionBehavior::IgnoresCycle,
+                );
+            }
             ns_window.setHasShadow(false);
             ns_window.setOpaque(false);
         })
@@ -100,6 +118,10 @@ pub fn setup_overlay_windows(app: &AppHandle) -> Result<(), String> {
     apply_overlay_behavior(&launcher)?;
     let notch = get_window(app, NOTCH_LABEL)?;
     apply_overlay_behavior(&notch)?;
+    if let Ok(dock) = get_window(app, DOCK_LABEL) {
+        apply_overlay_behavior(&dock)?;
+        let _ = position_dock_on_primary_monitor(app);
+    }
     Ok(())
 }
 
@@ -111,6 +133,7 @@ fn emit_visibility(app: &AppHandle, visible: bool) -> Result<(), String> {
 fn show_launcher(app: &AppHandle) -> Result<(), String> {
     let window = get_window(app, LAUNCHER_LABEL)?;
     let monitor = primary_mac_monitor(app)?;
+    let _ = apply_overlay_behavior(&window);
     window
         .set_position(*monitor.position())
         .map_err(fail("set_position launcher"))?;
@@ -118,6 +141,18 @@ fn show_launcher(app: &AppHandle) -> Result<(), String> {
         .set_size(*monitor.size())
         .map_err(fail("set_size launcher"))?;
     window.show().map_err(fail("show launcher"))?;
+    #[cfg(target_os = "macos")]
+    {
+        let win_clone = window.clone();
+        let _ = window.run_on_main_thread(move || {
+            if let Ok(ptr) = win_clone.ns_window() {
+                if !ptr.is_null() {
+                    let ns_window: &objc2_app_kit::NSWindow = unsafe { &*ptr.cast::<objc2_app_kit::NSWindow>() };
+                    ns_window.orderFrontRegardless();
+                }
+            }
+        });
+    }
     window.set_focus().map_err(fail("set_focus launcher"))?;
     emit_visibility(app, true)
 }
@@ -241,14 +276,14 @@ fn get_primary_notch_offset_pt() -> f64 {
     0.0
 }
 
-/// Posiziona il notch esattamente allineato alle metriche fisiche rilevate da Cocoa (NSScreen).
-pub fn position_notch_on_primary_monitor(app: &AppHandle) -> Result<(), String> {
+/// Posiziona il notch centrato orizzontalmente rispetto al notch fisico (o allo schermo).
+fn position_notch_on_primary_monitor_with_width(app: &AppHandle, width_pt: f64) -> Result<(), String> {
     let window = get_window(app, NOTCH_LABEL)?;
     let monitor = primary_mac_monitor(app)?;
     let metrics = crate::notch_detector::get_notch_metrics_internal();
     let (mp, ms) = (monitor.position(), monitor.size());
     let scale = monitor.scale_factor();
-    let width_px = (NOTCH_WIDTH * scale).round() as i32;
+    let width_px = (width_pt * scale).round() as i32;
 
     let x = if metrics.has_notch && metrics.notch_width > 0.0 {
         let notch_center_pt = metrics.notch_x + metrics.notch_width / 2.0;
@@ -271,13 +306,128 @@ pub fn position_notch_on_primary_monitor(app: &AppHandle) -> Result<(), String> 
     Ok(())
 }
 
+/// Posiziona il notch esattamente allineato alle metriche fisiche rilevate da Cocoa (NSScreen).
+pub fn position_notch_on_primary_monitor(app: &AppHandle) -> Result<(), String> {
+    position_notch_on_primary_monitor_with_width(app, NOTCH_WIDTH)
+}
+
 /// Ridimensiona la finestra notch (compatta/espansa) mantenendola centrata in alto.
 #[tauri::command]
-pub fn set_notch_expanded(app: AppHandle, expanded: bool) -> Result<(), String> {
+pub fn set_notch_expanded(
+    app: AppHandle,
+    expanded: bool,
+    width: Option<f64>,
+    height: Option<f64>,
+) -> Result<(), String> {
     let window = get_window(&app, NOTCH_LABEL)?;
-    let height = if expanded { NOTCH_EXPANDED_HEIGHT } else { NOTCH_COMPACT_HEIGHT };
+    let target_width = if expanded {
+        width.unwrap_or(NOTCH_WIDTH).clamp(NOTCH_WIDTH, 1100.0)
+    } else {
+        NOTCH_WIDTH
+    };
+    let target_height = if expanded {
+        height.unwrap_or(NOTCH_EXPANDED_HEIGHT).clamp(NOTCH_EXPANDED_HEIGHT, 420.0)
+    } else {
+        NOTCH_COMPACT_HEIGHT
+    };
     window
-        .set_size(LogicalSize::new(NOTCH_WIDTH, height))
+        .set_size(LogicalSize::new(target_width, target_height))
         .map_err(fail("set_size notch"))?;
-    position_notch_on_primary_monitor(&app)
+    position_notch_on_primary_monitor_with_width(&app, target_width)
+}
+
+/// Posiziona la finestra dock al centro in basso dello schermo principale.
+pub fn position_dock_on_primary_monitor(app: &AppHandle) -> Result<(), String> {
+    let window = get_window(app, DOCK_LABEL)?;
+    let monitor = primary_mac_monitor(app)?;
+    let (mp, ms) = (monitor.position(), monitor.size());
+    let scale = monitor.scale_factor();
+    let width_px = (DOCK_WIDTH * scale).round() as i32;
+    let height_px = (DOCK_HEIGHT * scale).round() as i32;
+    let margin_bottom_px = (8.0 * scale).round() as i32;
+    let x = mp.x + (i32::try_from(ms.width).unwrap_or(0) - width_px) / 2;
+    let y = mp.y + i32::try_from(ms.height).unwrap_or(0) - height_px - margin_bottom_px;
+    window
+        .set_size(LogicalSize::new(DOCK_WIDTH, DOCK_HEIGHT))
+        .map_err(fail("set_size dock"))?;
+    window
+        .set_position(PhysicalPosition::new(x, y))
+        .map_err(fail("set_position dock"))?;
+    Ok(())
+}
+
+pub fn set_dock_window_visible(app: &AppHandle, visible: bool) -> Result<(), String> {
+    let window = get_window(app, DOCK_LABEL)?;
+    if visible {
+        position_dock_on_primary_monitor(app)?;
+        window.show().map_err(fail("show dock"))?;
+    } else {
+        window.hide().map_err(fail("hide dock"))?;
+    }
+    Ok(())
+}
+
+fn set_macos_dock_autohide(autohide: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        let current_is_autohide = std::process::Command::new("/usr/bin/defaults")
+            .args(["read", "com.apple.dock", "autohide"])
+            .output()
+            .ok()
+            .map(|o| {
+                let s = String::from_utf8_lossy(&o.stdout).trim().to_lowercase();
+                s == "1" || s == "true"
+            })
+            .unwrap_or(false);
+
+        if current_is_autohide == autohide {
+            return;
+        }
+
+        let val = if autohide { "true" } else { "false" };
+        if let Err(e) = std::process::Command::new("/usr/bin/defaults")
+            .args(["write", "com.apple.dock", "autohide", "-bool", val])
+            .status()
+        {
+            log::error!("[window_manager] defaults write com.apple.dock autohide fallito: {e}");
+            return;
+        }
+        if let Err(e) = std::process::Command::new("/usr/bin/killall")
+            .arg("Dock")
+            .status()
+        {
+            log::error!("[window_manager] killall Dock fallito: {e}");
+        }
+    }
+}
+
+/// Configura la Dock Liquid Glass sulla Scrivania reale (`off` | `always` | `autohide`)
+/// e gestisce la visibilità automatica della Dock nativa di macOS.
+#[tauri::command]
+pub async fn set_desktop_dock_mode(
+    app: AppHandle,
+    mode: String,
+    hide_macos_dock: bool,
+) -> Result<(), String> {
+    let mode_code: u8 = match mode.as_str() {
+        "always" => 1,
+        "autohide" => 2,
+        _ => 0,
+    };
+    crate::gestures_hotkeys::set_desktop_dock_mode_flag(mode_code);
+
+    if mode_code == 1 {
+        set_dock_window_visible(&app, true)?;
+    } else {
+        set_dock_window_visible(&app, false)?;
+    }
+
+    let should_hide_native = mode_code != 0 && hide_macos_dock;
+    tauri::async_runtime::spawn_blocking(move || {
+        set_macos_dock_autohide(should_hide_native);
+    })
+    .await
+    .map_err(|e| format!("Task autohide Dock macOS fallito: {e}"))?;
+
+    Ok(())
 }

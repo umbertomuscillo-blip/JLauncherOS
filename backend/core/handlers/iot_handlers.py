@@ -45,6 +45,7 @@ def _default_unihub_state() -> Dict[str, Any]:
         "topicMastery": {},
         "plannedBlocks": [],
         "sessions": [],
+        "studyTasks": [],
         "activeSession": None,
         "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     }
@@ -125,6 +126,7 @@ class SaveUniHubStateParams(BaseModel):
     topicMastery: Optional[Dict[str, str]] = None
     plannedBlocks: Optional[List[Dict[str, Any]]] = None
     sessions: Optional[List[Dict[str, Any]]] = None
+    studyTasks: Optional[List[Dict[str, Any]]] = None
     activeSession: Optional[Dict[str, Any]] = None
 
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { Check, Clock, Copy, Cpu, FolderGit2, Sparkles, X, Zap } from "lucide-react";
+import { Check, Clock, Copy, Cpu, FolderGit2, Mic, MicOff, Sparkles, X, Zap } from "lucide-react";
 import { useIPCBridge } from "@/context/IPCBridgeContext";
 import { resolveAppleSpring, SPRING_SHEET } from "@/lib/appleSprings";
 import type {
@@ -22,6 +22,7 @@ export const PromptPipelineView: React.FC<PromptPipelineViewProps> = ({ onClose 
   const [catalog, setCatalog] = useState<PrompterrrProjectEntry[]>([]);
   const [targetProject, setTargetProject] = useState<string>("auto");
   const [isRunning, setIsRunning] = useState<boolean>(false);
+  const [isDictating, setIsDictating] = useState<boolean>(false);
   const [streamedText, setStreamedText] = useState<string>("");
   const [pipelineMetrics, setPipelineMetrics] = useState<PipelineCompleteEvent | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
@@ -62,11 +63,42 @@ export const PromptPipelineView: React.FC<PromptPipelineViewProps> = ({ onClose 
       setIsRunning(false);
     });
 
+    const unsubTranscript = subscribe(
+      "event.voice.transcript",
+      (params: { is_final?: boolean; text?: string }) => {
+        if (params?.is_final && params.text?.trim()) {
+          setPromptInput((prev) => (prev.trim() ? `${prev.trim()} ${params.text!.trim()}` : params.text!.trim()));
+        }
+      },
+    );
+
     return () => {
       unsubStream();
       unsubComplete();
+      unsubTranscript();
     };
   }, [subscribe]);
+
+  const startHoldToTalk = async () => {
+    if (isDictating || status !== "AUTHENTICATED") return;
+    setIsDictating(true);
+    try {
+      await call("voice.startListening");
+    } catch (err) {
+      console.warn("[PromptPipelineView] voice.startListening fallito:", err);
+      setIsDictating(false);
+    }
+  };
+
+  const stopHoldToTalk = async () => {
+    if (!isDictating) return;
+    setIsDictating(false);
+    try {
+      await call("voice.stopListening");
+    } catch {
+      // ignore stop error
+    }
+  };
 
   const handleRunPipeline = async () => {
     setIsRunning(true);
@@ -180,6 +212,27 @@ export const PromptPipelineView: React.FC<PromptPipelineViewProps> = ({ onClose 
             </select>
           </div>
         </div>
+        {/* Diagramma Riassuntivo Pipeline 4-Step */}
+        <div className="grid grid-cols-4 gap-1.5 pb-1">
+          {[
+            { step: "1. Idea", active: true },
+            { step: "2. Analisi AST", active: isRunning || Boolean(streamedText) },
+            { step: "3. Controllo", active: Boolean(pipelineMetrics?.final_prompt) },
+            { step: "4. Pronto", active: Boolean(pipelineMetrics?.final_prompt) && !isRunning },
+          ].map((s) => (
+            <div
+              key={s.step}
+              className={`px-2 py-1 rounded-xl border text-center text-[10px] font-semibold transition-all ${
+                s.active
+                  ? "bg-sky-500/20 border-sky-400/45 text-sky-200"
+                  : "bg-white/[0.04] border-white/10 text-white/45"
+              }`}
+            >
+              {s.step}
+            </div>
+          ))}
+        </div>
+
         <textarea
           id="prompterrr-input"
           value={promptInput}
@@ -191,18 +244,38 @@ export const PromptPipelineView: React.FC<PromptPipelineViewProps> = ({ onClose 
           <span className="ios27-ink-secondary text-[11px]">
             Bridge: {status === "AUTHENTICATED" ? "Connesso (:8765)" : status}
           </span>
-          <button
-            type="button"
-            onClick={() => void handleRunPipeline()}
-            disabled={status !== "AUTHENTICATED" || isRunning || !promptInput.trim()}
-            className={`ios27-pill px-4 py-1.5 text-xs font-semibold cursor-pointer ${
-              status === "AUTHENTICATED" && !isRunning
-                ? "ios27-pill--active"
-                : "opacity-45 cursor-not-allowed"
-            }`}
-          >
-            {isRunning ? "Elaborazione AST..." : "Genera Prompt Esecutivo"}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onPointerDown={() => void startHoldToTalk()}
+              onPointerUp={() => void stopHoldToTalk()}
+              onPointerLeave={() => void stopHoldToTalk()}
+              disabled={status !== "AUTHENTICATED"}
+              title="Tieni premuto per dettare il prompt (OpenLess pattern)"
+              className={`ios27-pill flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                isDictating
+                  ? "bg-rose-500/35 border-rose-400/60 text-rose-100 animate-pulse"
+                  : status === "AUTHENTICATED"
+                  ? "text-white/85 hover:text-white"
+                  : "opacity-40 cursor-not-allowed"
+              }`}
+            >
+              {isDictating ? <MicOff size={12} /> : <Mic size={12} />}
+              <span>{isDictating ? "Rilascia per inserire" : "Tieni per dettare"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleRunPipeline()}
+              disabled={status !== "AUTHENTICATED" || isRunning || !promptInput.trim()}
+              className={`ios27-pill px-4 py-1.5 text-xs font-semibold cursor-pointer ${
+                status === "AUTHENTICATED" && !isRunning
+                  ? "ios27-pill--active"
+                  : "opacity-45 cursor-not-allowed"
+              }`}
+            >
+              {isRunning ? "Elaborazione AST..." : "Genera Prompt Esecutivo"}
+            </button>
+          </div>
         </div>
       </div>
 

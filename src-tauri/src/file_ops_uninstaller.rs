@@ -163,33 +163,37 @@ pub fn show_in_finder(path: String) -> Result<(), String> {
 
 /// Sposta in modo sicuro un file o una directory nel Cestino di macOS.
 #[tauri::command]
-pub fn trash_file(path: String) -> Result<(), String> {
-    let resolved = resolve_tilde(&path);
-    log::info!("[file_ops] Spostamento nel Cestino di '{resolved}'");
+pub async fn trash_file(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let resolved = resolve_tilde(&path);
+        log::info!("[file_ops] Spostamento nel Cestino di '{resolved}'");
 
-    // Script AppleScript per spostare nel cestino del Finder
-    let script = format!(
-        "tell application \"Finder\" to delete POSIX file \"{}\"",
-        resolved.replace('"', "\\\"")
-    );
+        // Script AppleScript per spostare nel cestino del Finder
+        let script = format!(
+            "tell application \"Finder\" to delete POSIX file \"{}\"",
+            resolved.replace('"', "\\\"")
+        );
 
-    let output = Command::new("/usr/bin/osascript")
-        .arg("-e")
-        .arg(&script)
-        .output()
-        .map_err(|e| {
-            let msg = format!("Errore durante l'esecuzione di osascript per il cestino: {e}");
-            log::error!("[file_ops] {msg}");
-            msg
-        })?;
+        let output = Command::new("/usr/bin/osascript")
+            .arg("-e")
+            .arg(&script)
+            .output()
+            .map_err(|e| {
+                let msg = format!("Errore durante l'esecuzione di osascript per il cestino: {e}");
+                log::error!("[file_ops] {msg}");
+                msg
+            })?;
 
-    if !output.status.success() {
-        let err_msg = String::from_utf8_lossy(&output.stderr).to_string();
-        log::error!("[file_ops] Spostamento nel cestino fallito: {err_msg}");
-        return Err(format!("Impossibile spostare nel Cestino: {err_msg}"));
-    }
+        if !output.status.success() {
+            let err_msg = String::from_utf8_lossy(&output.stderr).to_string();
+            log::error!("[file_ops] Spostamento nel cestino fallito: {err_msg}");
+            return Err(format!("Impossibile spostare nel Cestino: {err_msg}"));
+        }
 
-    Ok(())
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Task trash_file fallito: {e}"))?
 }
 
 /// Calcola ricorsivamente la dimensione totale di una cartella o file senza seguire i symlink.

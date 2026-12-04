@@ -1,5 +1,5 @@
 # 🌳 MASTER ARCHITECTURE TREEMAP & ROADMAP — JLauncherOS + JARVIS
-> **Progetto:** JLauncherOS & JARVIS Mark VII | **Target:** macOS Apple Silicon M4 | **Stato:** v2.3 Native Hybrid  
+> **Progetto:** JLauncherOS & JARVIS Mark VII | **Target:** macOS Apple Silicon M4 | **Stato:** v2.4 vNext Sandbox (Sprint 1–3)
 > **Istruzioni:** Questo documento è il registro interattivo dell'architettura. Per ciascun ramo puoi scrivere liberamente le tue note, vincoli o idee sotto la voce `💬 Commenti & Note Utente:`.
 
 ---
@@ -162,12 +162,26 @@
 ---
 
 ### 📌 2.7 Vinyl Studio & Audio Experience
-- **File Principali:** `@src/components/music/VinylTurntableStudio.tsx`
-- **Stato Attuale:** ✅ **ATTIVO**
-- **Funzionalità:** Giradischi con rotazione a 120 FPS guidata da `useRef` e delta-time a 33⅓ o 45 RPM; braccio fonografico con fisica di tracciamento.
+- **File Principali:** `@src/components/music/VinylTurntableStudio.tsx`, `@src/components/music/VoxelVerseStage.tsx`, `@src/components/music/lrclib.ts`, `@src/components/music/FloatingPlayerPill.tsx`
+- **Stato Attuale:** ✅ **ATTIVO & POTENZIATO**
+- **Funzionalità:** Giradischi con rotazione a 120 FPS guidata da `useRef` e delta-time a 33⅓ o 45 RPM; braccio fonografico; VoxelVerse Line-Sync Lyrics 120 FPS con tolleranza transizioni/crossfade LRCLIB; layer opzionale copertina album blurrata in split view `Vinile + Testo`; sfondo launcher sincronizzato allo stesso shader del Vinyl Studio.
 - **Direttrici di Espansione:**
   - `2.7.D` **Acoustic Room Simulator (Reel DfUAGekJNzI):** simulatore di riverbero acustico WebAudio e filtri ambientali commutabili (*"Club / House dal bagno"*, *"Studio professionale"*, *"Vintage Lo-Fi"*).
   - `2.7.E` **DJ Deck Mode & Scratch Interattivo (Reel DfTZCwYJwo7):** slider di pitch control $\pm 8\%$, cue points, scratch interattivo a 120 FPS e supporto drag & drop di file audio locali (WAV, MP3, FLAC) direttamente sul piatto.
+
+---
+
+### 📌 2.8 AppDock, Chrome AMOLED Icons & NightLab V2 Edge LED
+- **File Principali:** `@src/components/shelf/LaunchMeDock.tsx`, `@src/components/icons/chromeIconManifest.ts`, `@src/components/settings/NightLabV2Controller.tsx`, `@src/stores/useNightLabV2Store.ts`
+- **Stato Attuale:** ✅ **ATTIVO (vNext Sandbox)**
+- **Funzionalità:** Dock desktop con magnificazione ProMotion 120 FPS; supporto nativo ai 39 icon pack Dark Chrome Effect AMOLED (`public/assets/chrome-icons/`) + trattamento procedurale per il 100% delle app Mac; cornice LED perimetrale music-reactive (`ambilight`, `rainbow`, `dual_pulse`, `breathing`, `bass_strobe`) senza bordi rettangolari fissi; finestre `NSScreenSaverWindowLevel` sempre visibili anche sopra app Fullscreen macOS.
+
+---
+
+### 📌 2.9 Bento Widgets, Weather Solar Arc & Modal Hubs
+- **File Principali:** `@src/components/widgets/SystemWidgets/ClockWidget.tsx`, `@src/components/widgets/SystemWidgets/CalendarWidget.tsx`, `@src/components/widgets/WeatherWidget.tsx`, `@src/components/widgets/music/VinylMusicWidget.tsx`, `@src/components/help_memoria/JarvisControlModal.tsx`, `@src/components/unihub/UniHubModal.tsx`, `@src/components/settings/WidgetShowcaseModal.tsx`
+- **Stato Attuale:** ✅ **ATTIVO & VERIFICATO**
+- **Funzionalità:** Orologio Mondaine SBB 60 FPS + Flip/Braun/World Clock per `1x1`/`2x1`/`2x2`; Calendario Dot Matrix & Segretaria senza troncamenti; Meteo con arco solare alba→tramonto reale e dot della temperatura odierna con margine ±3°C; Vinyl/FullCover/Minimal Music Widgets calibrati su tutte le taglie; Hub accademico ITPS e Control Modal JARVIS.
 > 💬 **Commenti & Note Utente:**
 > - Confermato pienamente: include sia i filtri ambientali dell'Acoustic Room Simulator sia la modalità DJ Deck completa (pitch control, scratch e caricamento tracce locali).
 
@@ -264,7 +278,9 @@
 | **2.3** | Dynamic Notch Island & Avatars | `@src/components/notch/DynamicNotchOverlay.tsx` | ✅ Attivo | **5 / 5** | Personaggi/icone animate per ciascun subagente che lavora. |
 | **2.4** | Fluid Grid, Squircles & Glass | `@src/components/grid/AppIcon.tsx` | ✅ Attivo | **4 / 5** | Supporto a tutte le visualizzazioni (categorie + free canvas) + shader glass. |
 | **2.6** | Idea Vault & Social Scout UI | `@src/components/ideas/IdeaVaultModal.tsx` | ✅ Attivo | **5 / 5** | **Oggetto di prossimo `/plan` dedicato:** keyframes, transcript, 1-click task. |
-| **2.7** | Vinyl Studio Turntable | `@src/components/music/VinylTurntableStudio.tsx` | ✅ Attivo | **4 / 5** | Acoustic room simulator (bagno, club, lofi) + DJ Deck scratch e drag & drop file. |
+| **2.7** | Vinyl Studio & VoxelVerse Sync | `@src/components/music/VinylTurntableStudio.tsx` | ✅ Attivo | **5 / 5** | VoxelVerse lyrics + crossfade tolerance LRCLIB + layer copertina blurrata. |
+| **2.8** | AppDock, Chrome AMOLED & Edge LED | `@src/components/settings/NightLabV2Controller.tsx` | ✅ Attivo | **5 / 5** | Chrome AMOLED 100% app coverage + striscia LED audio-reattiva a bordo schermo. |
+| **2.9** | Widgets Bento, Weather & Hubs | `@src/components/widgets/WeatherWidget.tsx` | ✅ Attivo | **5 / 5** | Mondaine live, DotMatrix, Arco Solare & widget 1x1/2x1/2x2 recensiti. |
 | **3.2** | Paperclip Multi-Agent Org | `@backend/core/agent_org.py` | ✅ Attivo | **5 / 5** | Focus su 4 agenti primari (SysAdmin, UniStem, SocialScout, WZBusiness); animazioni a UI. |
 | **3.3** | Social Reel Harvester Engine | `@backend/modules/social_ingest/reel_harvester.py` | ✅ Attivo | **5 / 5** | Ingestione video con M4 Whisper ed estrazione fotogrammi con ffmpeg. |
 | **3.4** | WhatsApp & Telegram Voice Notes | `@backend/modules/whatsapp_wz/wz_connector.py` | ✅ Attivo | **5 / 5** | Vocali bidirezionali + collaborazione inter-chat tra subagenti stile TikTok. |

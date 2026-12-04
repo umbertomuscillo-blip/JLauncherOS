@@ -1,10 +1,38 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Folder, Plus, Search, X, Zap } from 'lucide-react';
+import {
+  BarChart3,
+  Check,
+  Coffee,
+  FlaskConical,
+  Folder,
+  Gamepad2,
+  Headphones,
+  Laptop,
+  Palette,
+  PenTool,
+  Plus,
+  Rocket,
+  Search,
+  X,
+  Zap,
+  type LucideIcon,
+} from 'lucide-react';
 import type { CustomFolderStyle, WorkflowItem } from '~types';
 import { useLauncherDispatch, useLauncherState, useVisibleApps } from '@/context/LauncherStateContext';
 import AppIcon from '@/components/grid/AppIcon';
 
-const PRESET_EMOJIS = ['⚡', '🚀', '💻', '🎧', '🎮', '✍️', '☕', '🔬', '📊', '🎨'];
+const PRESET_ICON_OPTIONS: { key: string; label: string; Icon: LucideIcon }[] = [
+  { key: 'zap', label: 'Zap', Icon: Zap },
+  { key: 'rocket', label: 'Rocket', Icon: Rocket },
+  { key: 'laptop', label: 'Laptop', Icon: Laptop },
+  { key: 'headphones', label: 'Headphones', Icon: Headphones },
+  { key: 'gamepad2', label: 'Gamepad', Icon: Gamepad2 },
+  { key: 'pentool', label: 'Pen Tool', Icon: PenTool },
+  { key: 'coffee', label: 'Coffee', Icon: Coffee },
+  { key: 'flask', label: 'Flask', Icon: FlaskConical },
+  { key: 'barchart3', label: 'Chart', Icon: BarChart3 },
+  { key: 'palette', label: 'Palette', Icon: Palette },
+];
 const PRESET_COLORS = ['#3B82F6', '#10B981', '#8B5CF6', '#EC4899', '#F59E0B', '#06B6D4'];
 
 export const WorkflowBuilderModal: React.FC = () => {
@@ -84,12 +112,12 @@ export const WorkflowBuilderModal: React.FC = () => {
       aria-labelledby="workflow-builder-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xl animate-in fade-in duration-200"
     >
-      <div className="relative w-full max-w-xl max-h-[88vh] flex flex-col gap-4 p-6 rounded-3xl bg-neutral-900/90 border border-white/20 shadow-2xl text-white select-none">
+      <div className="ios27-sheet w-full max-w-xl max-h-[88vh] flex flex-col gap-4 p-6 text-white select-none">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-amber-400/20 text-amber-300">
-              <Zap size={20} />
+            <div className="p-2 rounded-xl bg-[#0a84ff]/20 text-sky-300 border border-[#0a84ff]/40">
+              <Zap size={20} strokeWidth={1.75} />
             </div>
             <div>
               <h2 id="workflow-builder-title" className="text-base font-semibold">
@@ -103,14 +131,14 @@ export const WorkflowBuilderModal: React.FC = () => {
           <button
             type="button"
             onClick={handleClose}
-            className="p-1 rounded-full text-white/40 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            className="ios27-pill p-1.5 text-white/60 hover:text-white cursor-pointer"
           >
-            <X size={18} />
+            <X size={18} strokeWidth={1.75} />
           </button>
         </div>
 
         {/* Form Body Scrollabile */}
-        <div className="flex-1 overflow-y-auto space-y-4 pr-1">
+        <div className="flex-1 overflow-y-auto space-y-4 pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {/* Nome Workflow */}
           <div className="space-y-1.5">
             <label className="text-xs text-white/70 font-medium">Nome del Workflow</label>
@@ -119,24 +147,25 @@ export const WorkflowBuilderModal: React.FC = () => {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="es. Sviluppo Web, Studio Mattutino, Gaming..."
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-sm text-white placeholder-white/40 focus:outline-none focus:border-amber-400 transition-colors"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-sm text-white placeholder-white/40 focus:outline-none focus:border-[#0a84ff] transition-colors"
             />
           </div>
 
           {/* Stile & Icona */}
-          <div className="space-y-2">
-            <label className="text-xs text-white/70 font-medium">Icona o Emoji</label>
+          <div className="ios27-card space-y-2.5 p-3.5">
+            <label className="text-xs text-white/70 font-medium block">Icona o Stile</label>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setIconStyle({ type: 'default' })}
-                className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+                className={`ios27-pill flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium cursor-pointer ${
                   iconStyle.type === 'default'
-                    ? 'bg-amber-400/20 border-amber-400 text-amber-300 shadow-md'
-                    : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10'
+                    ? 'ios27-pill--active'
+                    : 'text-white/70 hover:text-white'
                 }`}
               >
-                Predefinito ⚡
+                <span>Predefinito</span>
+                <Zap size={12} strokeWidth={1.75} />
               </button>
 
               {PRESET_COLORS.map((col) => (
@@ -145,7 +174,7 @@ export const WorkflowBuilderModal: React.FC = () => {
                   type="button"
                   onClick={() => setIconStyle({ type: 'color', colorHex: col })}
                   style={{ backgroundColor: col }}
-                  className={`w-6 h-6 rounded-full border-2 transition-transform ${
+                  className={`w-6 h-6 rounded-full border-2 transition-transform cursor-pointer ${
                     iconStyle.type === 'color' && iconStyle.colorHex === col
                       ? 'scale-125 border-white shadow-lg'
                       : 'border-transparent opacity-80 hover:opacity-100'
@@ -156,18 +185,20 @@ export const WorkflowBuilderModal: React.FC = () => {
 
               <div className="h-4 w-[1px] bg-white/20 mx-1" />
 
-              {PRESET_EMOJIS.map((emoji) => (
+              {PRESET_ICON_OPTIONS.map(({ key, label, Icon }) => (
                 <button
-                  key={emoji}
+                  key={key}
                   type="button"
-                  onClick={() => setIconStyle({ type: 'emoji', emoji })}
-                  className={`w-7 h-7 rounded-xl flex items-center justify-center text-sm border transition-all ${
-                    iconStyle.type === 'emoji' && iconStyle.emoji === emoji
-                      ? 'bg-white/20 border-white scale-110 shadow-md'
-                      : 'bg-white/5 border-white/10 hover:bg-white/10'
+                  onClick={() => setIconStyle({ type: 'emoji', emoji: key })}
+                  aria-label={label}
+                  title={label}
+                  className={`ios27-pill w-7 h-7 flex items-center justify-center cursor-pointer ${
+                    iconStyle.type === 'emoji' && iconStyle.emoji === key
+                      ? 'ios27-pill--active scale-110'
+                      : 'text-white/75 hover:text-white'
                   }`}
                 >
-                  {emoji}
+                  <Icon size={14} strokeWidth={1.75} />
                 </button>
               ))}
             </div>
@@ -176,24 +207,24 @@ export const WorkflowBuilderModal: React.FC = () => {
           {/* Selezione Applicazioni */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs text-white/70 font-medium">
+              <label className="text-xs text-white/70 font-medium tabular-nums">
                 Applicazioni Target ({selectedAppPaths.length})
               </label>
               <span className="text-[11px] text-white/40">Seleziona una o più app</span>
             </div>
 
             <div className="relative">
-              <Search size={14} className="absolute left-3 top-3 text-white/40" />
+              <Search size={14} strokeWidth={1.75} className="absolute left-3 top-3 text-white/40" />
               <input
                 type="text"
                 value={appSearch}
                 onChange={(e) => setAppSearch(e.target.value)}
                 placeholder="Filtra applicazioni..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder-white/40 focus:outline-none focus:border-white/30"
+                className="w-full pl-9 pr-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder-white/40 focus:outline-none focus:border-[#0a84ff]"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto p-1 border border-white/10 rounded-2xl bg-white/5">
+            <div className="ios27-card grid grid-cols-2 gap-2 max-h-40 overflow-y-auto p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {filteredApps.map((app) => {
                 const isSelected = selectedAppPaths.includes(app.path);
                 return (
@@ -202,7 +233,7 @@ export const WorkflowBuilderModal: React.FC = () => {
                     onClick={() => toggleAppSelection(app.path)}
                     className={`flex items-center gap-2 p-2 rounded-xl border transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-amber-500/20 border-amber-400/40 text-white'
+                        ? 'bg-[#0a84ff]/20 border-[#0a84ff]/40 text-white'
                         : 'bg-white/5 border-white/5 hover:bg-white/10 text-white/80'
                     }`}
                   >
@@ -216,7 +247,7 @@ export const WorkflowBuilderModal: React.FC = () => {
                       />
                     </div>
                     <span className="text-xs truncate flex-1">{app.name}</span>
-                    {isSelected && <Check size={14} className="text-amber-400 shrink-0" />}
+                    {isSelected && <Check size={14} strokeWidth={1.75} className="text-sky-300 shrink-0" />}
                   </div>
                 );
               })}
@@ -225,7 +256,7 @@ export const WorkflowBuilderModal: React.FC = () => {
 
           {/* Percorsi File / Cartelle Finder */}
           <div className="space-y-2">
-            <label className="text-xs text-white/70 font-medium">
+            <label className="text-xs text-white/70 font-medium tabular-nums">
               File o Cartelle del Finder ({finderPaths.length})
             </label>
             <div className="flex items-center gap-2">
@@ -240,14 +271,14 @@ export const WorkflowBuilderModal: React.FC = () => {
                   }
                 }}
                 placeholder="Inserisci percorso es. ~/Projects/App o ~/Documents..."
-                className="flex-1 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder-white/40 focus:outline-none focus:border-white/30"
+                className="flex-1 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder-white/40 focus:outline-none focus:border-[#0a84ff]"
               />
               <button
                 type="button"
                 onClick={handleAddFinderPath}
-                className="flex items-center gap-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium border border-white/15 transition-colors cursor-pointer"
+                className="ios27-pill flex items-center gap-1 px-3 py-2 text-xs font-medium cursor-pointer"
               >
-                <Plus size={14} />
+                <Plus size={14} strokeWidth={1.75} />
                 <span>Aggiungi</span>
               </button>
             </div>
@@ -257,18 +288,18 @@ export const WorkflowBuilderModal: React.FC = () => {
                 {finderPaths.map((p) => (
                   <div
                     key={p}
-                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 text-xs text-white/90"
+                    className="ios27-pill flex items-center gap-1.5 px-2.5 py-1 text-xs text-white/90"
                   >
-                    <Folder size={12} className="text-blue-400" />
+                    <Folder size={12} strokeWidth={1.75} className="text-sky-300" />
                     <span className="truncate max-w-[200px]" title={p}>
                       {p}
                     </span>
                     <button
                       type="button"
                       onClick={() => handleRemoveFinderPath(p)}
-                      className="p-0.5 rounded hover:bg-white/20 text-white/50 hover:text-white"
+                      className="p-0.5 rounded-full hover:bg-white/20 text-white/50 hover:text-white cursor-pointer"
                     >
-                      <X size={12} />
+                      <X size={12} strokeWidth={1.75} />
                     </button>
                   </div>
                 ))}
@@ -279,14 +310,14 @@ export const WorkflowBuilderModal: React.FC = () => {
 
         {/* Footer */}
         <div className="flex items-center justify-between pt-3 border-t border-white/10">
-          <span className="text-xs text-white/50 font-mono">
+          <span className="text-xs text-white/50 font-mono tabular-nums">
             {totalActions} {totalActions === 1 ? 'azione configurata' : 'azioni configurate'}
           </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={handleClose}
-              className="px-4 py-2 rounded-xl text-xs font-medium text-white/70 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              className="ios27-pill px-4 py-2 text-xs font-medium text-white/75 hover:text-white cursor-pointer"
             >
               Annulla
             </button>
@@ -294,13 +325,13 @@ export const WorkflowBuilderModal: React.FC = () => {
               type="button"
               onClick={handleSave}
               disabled={!name.trim() || totalActions === 0}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold shadow-lg transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold shadow-lg transition-all cursor-pointer ${
                 name.trim() && totalActions > 0
-                  ? 'bg-amber-400 hover:bg-amber-300 text-black shadow-amber-400/20'
+                  ? 'bg-[#0a84ff] hover:bg-[#0a84ff]/90 text-white shadow-[#0a84ff]/20'
                   : 'bg-white/10 text-white/30 cursor-not-allowed'
               }`}
             >
-              <Zap size={14} />
+              <Zap size={14} strokeWidth={1.75} />
               <span>Salva Workflow</span>
             </button>
           </div>

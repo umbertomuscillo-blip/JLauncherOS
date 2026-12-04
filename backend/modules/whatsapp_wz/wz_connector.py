@@ -8,19 +8,26 @@ Supporta la gestione bidirezionale:
 
 import asyncio
 import datetime
+import json
 import logging
 import os
 import shutil
 import subprocess
+import tempfile
+import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 from core.agent_org import AgentRole, agent_orchestrator
+from core.net_utils import safe_urlopen
 from modules.social_ingest.reel_harvester import reel_harvester
 
 logger = logging.getLogger("jlauncheros.wz_connector")
+
+JARVIS_ASUS_AI_URL = os.getenv("JARVIS_ASUS_AI_URL", "http://100.91.222.62:8765")
+JARVIS_ASUS_WA_URL = os.getenv("JARVIS_ASUS_WA_URL", "http://100.91.222.62:8766")
 
 
 class WZButtonAction(BaseModel):
@@ -130,7 +137,25 @@ class WZBusinessConnector:
                 logger.info(f"[wz_connector] Scheda idea creata con successo: {card.id} - '{card.title}'")
 
     async def send_text(self, to: str, text: str) -> Dict[str, Any]:
-        """Invia un messaggio di testo su WhatsApp Business."""
+        """Invia un messaggio di testo su WhatsApp Business (via bridge Baileys su ASUS o coda locale)."""
+        if self.mode == "baileys_local":
+            def _post_send() -> Dict[str, Any]:
+                req = urllib.request.Request(
+                    f"{JARVIS_ASUS_WA_URL}/send",
+                    data=json.dumps({"to": to, "text": text}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with safe_urlopen(req, timeout=5) as resp:
+                    return json.loads(resp.read().decode("utf-8"))
+
+            try:
+                result = await asyncio.to_thread(_post_send)
+                logger.info(f"[wz_connector] Messaggio inviato via ASUS Baileys a {to}")
+                return {"status": result.get("status", "sent"), "to": to, "via": "asus_baileys"}
+            except Exception as e:
+                logger.error(f"[wz_connector] Invio ASUS Baileys fallito, fallback in coda: {e}", exc_info=True)
+
         outbound = {
             "type": "text",
             "to": to,
@@ -192,7 +217,30 @@ class WZBusinessConnector:
         logger.info(f"[wz_connector] Elaborazione nota vocale in entrata da {sender}...")
         transcribed_text = audio_path_or_text
         if os.path.exists(audio_path_or_text):
-            transcribed_text = f"Richiesta vocale ricevuta via audio: {Path(audio_path_or_text).name}"
+            def _transcribe_asus() -> str:
+                boundary = f"----JarvisBoundary{uuid.uuid4().hex[:8]}"
+                file_bytes = Path(audio_path_or_text).read_bytes()
+                filename = Path(audio_path_or_text).name
+                body = (
+                    f"--{boundary}\r\n"
+                    f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+                    f"Content-Type: application/octet-stream\r\n\r\n"
+                ).encode("utf-8") + file_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
+                req = urllib.request.Request(
+                    f"{JARVIS_ASUS_AI_URL}/transcribe",
+                    data=body,
+                    headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+                    method="POST",
+                )
+                with safe_urlopen(req, timeout=30) as resp:
+                    return json.loads(resp.read().decode("utf-8")).get("text", "").strip()
+
+            try:
+                remote_text = await asyncio.to_thread(_transcribe_asus)
+                transcribed_text = remote_text or f"Richiesta vocale ricevuta via audio: {Path(audio_path_or_text).name}"
+            except Exception as e:
+                logger.error(f"[wz_connector] Trascrizione Whisper ASUS fallita, uso fallback: {e}", exc_info=True)
+                transcribed_text = f"Richiesta vocale ricevuta via audio: {Path(audio_path_or_text).name}"
 
         # Smistamento ed esecuzione ticket
         role = agent_orchestrator.classify_intent_zero_token(transcribed_text)
@@ -208,7 +256,7 @@ class WZBusinessConnector:
         reply_text = f"Ciao, sono {agent_name}. Ho elaborato la tua richiesta vocale: '{transcribed_text[:60]}'. Stato: {executed.status}."
 
         # Generazione audio sintetizzato
-        out_dir = Path("/tmp/jarvis_voice_notes")
+        out_dir = Path(tempfile.gettempdir()) / "jarvis_voice_notes"
         out_dir.mkdir(parents=True, exist_ok=True)
         audio_filename = f"reply_{ticket.task_id}_{int(datetime.datetime.now().timestamp())}.aiff"
         audio_reply_path = str(out_dir / audio_filename)

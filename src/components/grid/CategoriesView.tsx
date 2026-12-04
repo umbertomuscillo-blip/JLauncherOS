@@ -162,7 +162,7 @@ export const CategoriesView: React.FC = () => {
                       iconAppearance={theme.iconAppearance}
                       glassTintColorHex={theme.glassTintColorHex}
                     />
-                    <span className="text-[10.5px] text-white/85 font-medium truncate max-w-[64px]">
+                    <span className="text-[10.5px] text-white/85 font-medium max-w-[84px] text-center leading-tight line-clamp-2">
                       {a.customName?.trim() || a.name}
                     </span>
                   </button>

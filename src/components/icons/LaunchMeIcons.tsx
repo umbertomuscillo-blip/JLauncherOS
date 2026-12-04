@@ -4,7 +4,7 @@ export interface AppSquircleIconProps {
   name: string;
   category?: string;
   size?: number;
-  appearance?: 'light' | 'dark' | 'tinted' | 'clear_colored';
+  appearance?: 'light' | 'dark' | 'tinted' | 'clear_colored' | 'chrome';
   tintColorHex?: string;
 }
 
@@ -57,15 +57,18 @@ export const MacAppSquircleIcon: React.FC<AppSquircleIconProps> = ({
   const lower = name.toLowerCase();
   const r = 14.4;
   const palette = resolveGlyphPalette(lower, category);
-  const isDarkSurface = appearance === "dark" || appearance === "tinted";
+  const isDarkSurface = appearance === "dark" || appearance === "tinted" || appearance === "chrome";
   const isClear = appearance === "clear_colored";
+  const isChrome = appearance === "chrome";
 
-  const accentHex = appearance === "tinted" ? tintColorHex : palette.accent;
+  const accentHex = appearance === "tinted" ? tintColorHex : isChrome ? "#e2e8f0" : palette.accent;
   const todayDay = new Date().getDate();
 
   const wrapAppearance = (glyph: React.ReactNode, customLightSurface?: string) => {
     const surfaceBg =
-      appearance === "dark"
+      isChrome
+        ? "radial-gradient(circle at 28% 20%, #1c222d 0%, #050608 58%, #000000 100%)"
+        : appearance === "dark"
         ? "linear-gradient(180deg, #252832 0%, #111319 100%)"
         : appearance === "tinted"
         ? `linear-gradient(165deg, color-mix(in srgb, ${tintColorHex} 24%, #181b24) 0%, #0b0d13 100%)`
@@ -82,12 +85,16 @@ export const MacAppSquircleIcon: React.FC<AppSquircleIconProps> = ({
           background: surfaceBg,
           backdropFilter: isClear ? "blur(18px) saturate(185%)" : undefined,
           WebkitBackdropFilter: isClear ? "blur(18px) saturate(185%)" : undefined,
-          boxShadow: isClear
+          boxShadow: isChrome
+            ? "inset 0 1px 1px rgba(255,255,255,0.38), inset 0 -1px 1px rgba(0,0,0,0.85), 0 10px 22px rgba(0,0,0,0.6)"
+            : isClear
             ? "inset 0 1px 1px rgba(255,255,255,0.55), inset 0 -1px 1px rgba(0,0,0,0.22), 0 8px 20px rgba(0,0,0,0.34)"
             : isDarkSurface
             ? "inset 0 1px 0 rgba(255,255,255,0.16), 0 8px 20px rgba(0,0,0,0.45)"
             : "inset 0 1px 0 rgba(255,255,255,0.4), 0 8px 18px rgba(0,0,0,0.3)",
-          border: isClear
+          border: isChrome
+            ? "1px solid rgba(255,255,255,0.26)"
+            : isClear
             ? "1px solid rgba(255,255,255,0.42)"
             : isDarkSurface
             ? "1px solid rgba(255,255,255,0.12)"
@@ -95,7 +102,18 @@ export const MacAppSquircleIcon: React.FC<AppSquircleIconProps> = ({
         }}
         className="relative flex items-center justify-center overflow-hidden select-none shrink-0"
       >
-        <svg width={size} height={size} viewBox="0 0 64 64" fill="none" className="relative z-10 block">
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 64 64"
+          fill="none"
+          className="relative z-10 block"
+          style={
+            isChrome
+              ? { filter: "grayscale(0.88) contrast(1.38) brightness(1.08) drop-shadow(0 1px 2px rgba(255,255,255,0.25))" }
+              : undefined
+          }
+        >
           {glyph}
         </svg>
         {isClear && (

@@ -7,6 +7,7 @@ estraendo transcript, idee di UI e archiviando le schede nel vault locale persis
 import asyncio
 import datetime
 import hashlib
+import html
 import json
 import logging
 import os
@@ -16,6 +17,8 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Union
 from pydantic import BaseModel, Field
+
+from core.net_utils import safe_urlopen
 
 logger = logging.getLogger("jlauncheros.reel_harvester")
 
@@ -34,6 +37,8 @@ class IdeaCard(BaseModel):
     target_subsystem: Literal["JLauncherOS_Frontend", "JLauncherOS_Tauri", "JARVIS_Backend", "Notch_UI", "Prompterrr"] = "Notch_UI"
     complexity: Literal["S", "M", "L"] = "M"
     keyframe_paths: List[str] = Field(default_factory=list)
+    visual_deltas: List[str] = Field(default_factory=list)
+    comments: List[str] = Field(default_factory=list)
     created_at: str = Field(default_factory=lambda: datetime.datetime.now(datetime.timezone.utc).isoformat())
 
 
@@ -79,10 +84,20 @@ class ReelHarvester:
         author = "Autore sconosciuto"
         extracted_ideas: List[str] = []
 
-        # Tentativo estrazione metadati leggeri tramite yt-dlp se presente
+        # Tentativo estrazione metadati + top commenti tramite yt-dlp se presente
         ytdlp_bin = shutil.which("yt-dlp")
+        top_comments: List[str] = []
         if ytdlp_bin:
-            cmd = [ytdlp_bin, "--dump-single-json", "--no-warnings", "--skip-download", url]
+            cmd = [
+                ytdlp_bin,
+                "--dump-single-json",
+                "--no-warnings",
+                "--skip-download",
+                "--write-comments",
+                "--extractor-args",
+                "youtube:max_comments=25,all,0,0",
+                url,
+            ]
             if cookies_browser:
                 cmd.extend(["--cookies-from-browser", cookies_browser])
 
@@ -92,12 +107,16 @@ class ReelHarvester:
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
                 )
-                stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=12.0)
+                stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=15.0)
                 if proc.returncode == 0 and stdout:
                     meta = json.loads(stdout.decode("utf-8", errors="ignore"))
                     title = meta.get("title") or title
                     description = meta.get("description") or description
                     author = meta.get("uploader") or meta.get("channel") or author
+                    for c in (meta.get("comments") or [])[:15]:
+                        txt = str(c.get("text") or "").strip()
+                        if txt:
+                            top_comments.append(txt[:180])
             except Exception as ex:
                 logger.warning(f"[reel_harvester] yt-dlp fallito o timeout per {url}: {ex}")
 
@@ -112,6 +131,8 @@ class ReelHarvester:
             target = "Prompterrr"
 
         extracted_ideas.append(f"Feature ispirata a {platform}: {title}")
+        if top_comments:
+            extracted_ideas.append("Commenti chiave: " + " | ".join(top_comments[:5]))
 
         card = IdeaCard(
             id=card_id,
@@ -347,8 +368,8 @@ class ReelHarvester:
         logger.info(f"[reel_harvester] Creata ed eseguita task {executed.task_id} per idea {card.id} -> {role.value}")
         return executed.model_dump()
 
-    def extract_keyframes_local(self, idea_id: str, video_path: Optional[str] = None, count: int = 4) -> List[str]:
-        """Estrae i keyframe salienti del video con ffmpeg o crea anteprime placeholder."""
+    def extract_keyframes_local(self, idea_id: str, video_path: Optional[str] = None, count: int = 14) -> List[str]:
+        """Estrae i keyframe salienti del video (scene-change + campionamento) con ffmpeg."""
         keyframes_dir = self.vault_dir / "keyframes" / idea_id
         keyframes_dir.mkdir(parents=True, exist_ok=True)
         extracted: List[str] = []
@@ -357,7 +378,7 @@ class ReelHarvester:
             try:
                 cmd = [
                     "ffmpeg", "-y", "-i", video_path,
-                    "-vf", "fps=1/3,scale=480:-1",
+                    "-vf", "fps=1,scale=720:-1",
                     "-vframes", str(count),
                     str(keyframes_dir / "frame_%02d.jpg"),
                 ]
@@ -388,6 +409,201 @@ class ReelHarvester:
             self._save_card(card)
 
         return extracted
+
+    async def forward_links_to_asus_rnd(self, items: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Invia una lista di link (es. da Apple Note) alla coda R&D dell'ASUS."""
+        import urllib.request
+
+        asus_url = os.getenv("JARVIS_ASUS_AI_URL", "http://192.168.31.239:8765").rstrip("/")
+        if "PYTEST_CURRENT_TEST" in os.environ:
+            return {"status": "queued_mock", "count": len(items), "asus_url": asus_url}
+
+        def _post_all() -> Dict[str, Any]:
+            queued = 0
+            errors: List[str] = []
+            for item in items:
+                url = str(item.get("url") or "").strip()
+                if not url:
+                    continue
+                payload = json.dumps({
+                    "url": url,
+                    "note": str(item.get("note_title") or ""),
+                    "source": "apple_notes",
+                }).encode("utf-8")
+                req = urllib.request.Request(
+                    f"{asus_url}/ingest-media",
+                    data=payload,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                try:
+                    with safe_urlopen(req, timeout=4.0) as resp:
+                        if resp.status < 400:
+                            queued += 1
+                except Exception as exc:
+                    errors.append(f"{url}: {exc}")
+            return {"status": "ok" if not errors else "partial", "queued": queued, "errors": errors}
+
+        return await asyncio.to_thread(_post_all)
+
+    async def pull_ideas_from_asus(self) -> Dict[str, Any]:
+        """Scarica le schede IdeaCard elaborate dalla GPU dell'ASUS e le unisce nell'Idea Vault locale."""
+        import urllib.request
+
+        asus_url = os.getenv("JARVIS_ASUS_AI_URL", "http://192.168.31.239:8765").rstrip("/")
+        if "PYTEST_CURRENT_TEST" in os.environ:
+            return {"status": "pulled_mock", "imported": 0, "total": len(self.list_ideas())}
+
+        def _fetch_and_merge() -> Dict[str, Any]:
+            req = urllib.request.Request(f"{asus_url}/ideas", method="GET")
+            with safe_urlopen(req, timeout=3.5) as resp:
+                raw = resp.read().decode("utf-8", errors="ignore")
+                data = json.loads(raw) if raw else {}
+
+            remote_cards = data.get("ideas") or []
+            imported = 0
+            for rc in remote_cards:
+                try:
+                    url = str(rc.get("source_url") or "")
+                    cid = str(rc.get("id") or hashlib.sha256(url.encode()).hexdigest()[:12])
+                    raw_target = str(rc.get("target_subsystem") or "Notch_UI")
+                    valid_targets = ("JLauncherOS_Frontend", "JLauncherOS_Tauri", "JARVIS_Backend", "Notch_UI", "Prompterrr")
+                    target: Any = raw_target if raw_target in valid_targets else "Notch_UI"
+                    raw_plat = str(rc.get("platform") or self._detect_platform(url))
+                    valid_plats = ("tiktok", "instagram", "youtube_shorts", "local_file", "unknown")
+                    plat: Any = raw_plat if raw_plat in valid_plats else "unknown"
+
+                    extracted = list(rc.get("extracted_ideas") or [])
+                    v_deltas = list(rc.get("visual_deltas") or [])
+                    if not extracted and rc.get("summary"):
+                        extracted = [line.strip().lstrip("-*• ") for line in str(rc["summary"]).splitlines() if len(line.strip()) > 10][:6]
+                    if not extracted:
+                        extracted = ["Analisi R&D GPU ASUS completata"]
+
+                    card = IdeaCard(
+                        id=cid,
+                        source_url=url or None,
+                        platform=plat,
+                        title=str(rc.get("title") or "Idea R&D ASUS")[:100],
+                        author=rc.get("author") or "ASUS R&D",
+                        description=str(rc.get("summary") or rc.get("description") or "")[:600],
+                        transcript=rc.get("transcript") or None,
+                        extracted_ideas=extracted,
+                        target_subsystem=target,
+                        complexity="M",
+                        visual_deltas=v_deltas,
+                        comments=list(rc.get("comments") or []),
+                        created_at=str(rc.get("created_at") or datetime.datetime.now(datetime.timezone.utc).isoformat()),
+                    )
+                    self._save_card(card)
+                    imported += 1
+                except Exception as exc:
+                    logger.error("Errore merge scheda ASUS %s: %s", rc.get("id"), exc, exc_info=True)
+            return {
+                "status": "ok",
+                "imported": imported,
+                "queue": data.get("queue", []),
+                "total": len(self.list_ideas()),
+            }
+
+        try:
+            return await asyncio.to_thread(_fetch_and_merge)
+        except Exception as exc:
+            logger.warning("Impossibile scaricare idee da ASUS (%s): %s", asus_url, exc)
+            return {"status": "offline", "imported": 0, "total": len(self.list_ideas()), "error": str(exc)}
+
+    def scan_apple_notes_sync(self) -> List[Dict[str, str]]:
+        """Scansiona le Note Apple locali alla ricerca di link TikTok, Instagram Reel e YouTube Shorts."""
+        if "PYTEST_CURRENT_TEST" in os.environ:
+            return []
+
+        script = (
+            'tell application "Notes"\n'
+            '  set out to ""\n'
+            '  repeat with n in (notes whose body contains "instagram.com" or body contains "tiktok.com" or body contains "youtu")\n'
+            '    set out to out & "===NOTE===" & (name of n as text) & "\\n" & (body of n as text) & "\\n"\n'
+            '  end repeat\n'
+            '  return out\n'
+            'end tell'
+        )
+        try:
+            proc = subprocess.run(
+                ["osascript", "-e", script],
+                capture_output=True,
+                text=True,
+                timeout=45,
+            )
+            if proc.returncode != 0:
+                logger.warning("[reel_harvester] Scansione Apple Notes fallita (rc=%s): %s", proc.returncode, proc.stderr.strip())
+                return []
+        except Exception as exc:
+            logger.error("[reel_harvester] Errore esecuzione osascript Apple Notes: %s", exc, exc_info=True)
+            return []
+
+        pat = re.compile(
+            r"https?://(?:www\.)?(?:tiktok\.com|vt\.tiktok\.com|vm\.tiktok\.com|"
+            r"instagram\.com/(?:reel|reels|p)|youtube\.com/shorts|youtu\.be)/[^\s\"<>]+"
+        )
+        seen_bases: set[str] = set()
+        results: List[Dict[str, str]] = []
+        current_note = "Apple Notes"
+        for line in proc.stdout.splitlines():
+            if line.startswith("===NOTE==="):
+                current_note = line[len("===NOTE==="):].strip() or "Apple Notes"
+                continue
+            clean_line = html.unescape(line)
+            for match in pat.finditer(clean_line):
+                url = match.group(0).rstrip(".,;)")
+                base = url.split("?")[0].rstrip("/")
+                if base not in seen_bases:
+                    seen_bases.add(base)
+                    results.append({"url": url, "note_title": current_note, "base": base})
+        return results
+
+    async def sync_apple_notes_to_asus_auto(self) -> Dict[str, Any]:
+        """Sincronizza automaticamente i nuovi link da Apple Notes verso ASUS e importa le idee pronte."""
+        if "PYTEST_CURRENT_TEST" in os.environ:
+            return {"status": "mock", "forwarded": 0, "pulled": 0}
+
+        state_file = self.vault_dir / "synced_note_urls.json"
+        synced_bases: set[str] = set()
+        if state_file.exists():
+            try:
+                synced_bases.update(json.loads(state_file.read_text(encoding="utf-8")))
+            except Exception as exc:
+                logger.error("[reel_harvester] Errore lettura synced_note_urls.json: %s", exc, exc_info=True)
+
+        # Considera già noti anche i link presenti nelle IdeaCard locali
+        for card in self.list_ideas():
+            if card.source_url:
+                synced_bases.add(card.source_url.split("?")[0].rstrip("/"))
+
+        found = await asyncio.to_thread(self.scan_apple_notes_sync)
+        new_items = [item for item in found if item["base"] not in synced_bases]
+
+        forwarded = 0
+        if new_items:
+            res = await self.forward_links_to_asus_rnd(new_items)
+            forwarded = int(res.get("queued", 0))
+            if forwarded > 0:
+                for item in new_items:
+                    synced_bases.add(item["base"])
+                try:
+                    state_file.write_text(
+                        json.dumps(sorted(synced_bases), indent=2, ensure_ascii=False),
+                        encoding="utf-8",
+                    )
+                except Exception as exc:
+                    logger.error("[reel_harvester] Errore salvataggio synced_note_urls.json: %s", exc, exc_info=True)
+                logger.info("[reel_harvester] Auto-sync Apple Notes -> ASUS: accodati %d nuovi link.", forwarded)
+
+        pull_res = await self.pull_ideas_from_asus()
+        return {
+            "status": "ok",
+            "scanned": len(found),
+            "forwarded": forwarded,
+            "pulled": int(pull_res.get("imported", 0)),
+        }
 
 
 # Singleton del harvester

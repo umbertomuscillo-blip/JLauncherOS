@@ -1,1024 +1,573 @@
-import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { useVisibilityPause } from "@/context/VisibilityPauseContext";
-import { useIPCBridge } from "@/context/IPCBridgeContext";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { useSystemMediaStore, retainMediaSubscription } from '@/stores/useSystemMediaStore';
+import { useInterpolatedPlayback } from '@/hooks/useInterpolatedPlayback';
 import {
-  getMediaStatus,
-  mediaPlayPause,
   mediaNextTrack,
+  mediaPlayPause,
   mediaPreviousTrack,
   mediaSeek,
-} from "@/services/tauriBridge";
-import type { MediaTrackState } from "../../types/ipc_schema";
+} from '@/services/tauriBridge';
+import { useDominantColors } from './useDominantColors';
 import {
-  Activity,
-  Box,
-  Disc3,
-  Maximize2,
-  Mic2,
-  Pause,
-  Play,
-  SkipBack,
-  SkipForward,
-  Sparkles,
-  Volume2,
-  Waves,
-  X,
-} from "lucide-react";
-import { fetchSyncedLyrics, type KaraokeLayoutMode, type LyricLine } from "./lrclib";
-import SyncedLyrics from "./SyncedLyrics";
-import { useDominantColors } from "./useDominantColors";
-import { VINYL_SKINS, type VinylSkinId } from "./VinylShader";
-
-const VinylStage3D = React.lazy(() => import("./VinylStage3D"));
-
-type VisualizerMode = "vinyl" | "waves" | "ambient_art";
-type AcousticRoomPreset = "normal" | "bathroom_club" | "studio" | "vintage_lofi";
-
-const ROOM_PRESETS: Array<{ id: AcousticRoomPreset; label: string }> = [
-  { id: "normal", label: "Normale" },
-  { id: "bathroom_club", label: "Club dal bagno" },
-  { id: "studio", label: "Studio" },
-  { id: "vintage_lofi", label: "Vintage Lo-Fi" },
-];
+  fetchSyncedLyricsDetailed,
+  type LyricLine,
+  type LyricsStatus,
+} from './lrclib';
+import type { VoxelColorHarmony, VoxelVerseStyleId } from './voxelVerseThemes';
+import { VinylDeck2D } from './VinylDeck2D';
+import { CoverStage } from './CoverStage';
+import { LyricsViewport } from './LyricsViewport';
+import { FloatingPlayerPill } from './FloatingPlayerPill';
 
 export interface VinylTurntableStudioProps {
-  onClose?: () => void;
+  onClose: () => void;
+}
+
+interface LocalAudioTrack {
+  objectUrl: string;
+  title: string;
+  artist: string;
+  durationSecs: number;
+  positionSecs: number;
+  isPlaying: boolean;
+  syncedAtClientMs: number;
+}
+
+const SHOW_VINYL_KEY = 'jlauncher.music.showVinyl';
+const SHOW_COVER_KEY = 'jlauncher.music.showCover';
+const SHOW_LYRICS_KEY = 'jlauncher.music.showLyrics';
+const SHOW_BLURRED_COVER_KEY = 'jlauncher.music.blurredCoverLayer';
+const LYRIC_STYLE_KEY = 'jlauncher.music.voxelStyle';
+const LYRIC_HARMONY_KEY = 'jlauncher.music.voxelHarmony';
+
+function readStored<T extends string>(key: string, fallback: T): T {
+  try {
+    const val = localStorage.getItem(key);
+    return (val as T) || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function readStoredBool(key: string, fallback: boolean): boolean {
+  try {
+    const val = localStorage.getItem(key);
+    if (val === 'true') return true;
+    if (val === 'false') return false;
+    return fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onClose }) => {
-  const { isAnimationPaused } = useVisibilityPause();
-  const { call, subscribe, isAuthenticated } = useIPCBridge();
+  const mediaInfo = useSystemMediaStore((s) => s.mediaInfo);
+  const syncedAtClientMs = useSystemMediaStore((s) => s.syncedAtClientMs);
+  const refreshNow = useSystemMediaStore((s) => s.refreshNow);
 
-  const [track, setTrack] = useState<MediaTrackState>({
-    title: "Midnight City (Vinyl Edition)",
-    artist: "M83 & JARVIS Sound Lab",
-    album: "Hurry Up, We're Dreaming",
-    duration_seconds: 244,
-    position_seconds: 68,
-    is_playing: true,
-    player_app: "Spotify",
-    vinyl_rpm: 33,
-    volume: 85,
-    album_art_url: "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=500&auto=format&fit=crop&q=80",
-  });
+  const [showVinyl, setShowVinyl] = useState<boolean>(() =>
+    readStoredBool(SHOW_VINYL_KEY, true),
+  );
+  const [showCover, setShowCover] = useState<boolean>(() =>
+    readStoredBool(SHOW_COVER_KEY, false),
+  );
+  const [showLyrics, setShowLyrics] = useState<boolean>(() =>
+    readStoredBool(SHOW_LYRICS_KEY, false),
+  );
+  const [blurredCoverLayer, setBlurredCoverLayer] = useState<boolean>(() =>
+    readStoredBool(SHOW_BLURRED_COVER_KEY, true),
+  );
+  const [styleId, setStyleId] = useState<VoxelVerseStyleId>(() =>
+    readStored<VoxelVerseStyleId>(LYRIC_STYLE_KEY, 'ship'),
+  );
+  const [harmony, setHarmony] = useState<VoxelColorHarmony>(() =>
+    readStored<VoxelColorHarmony>(LYRIC_HARMONY_KEY, 'source_match'),
+  );
+  const [lyricsSettingsOpen, setLyricsSettingsOpen] = useState(false);
+  const [offsetMs, setOffsetMs] = useState(0);
 
-  const [visualizerMode, setVisualizerMode] = useState<VisualizerMode>("vinyl");
-  const [rpm, setRpm] = useState<33 | 45>(33);
-  const [roomPreset, setRoomPreset] = useState<AcousticRoomPreset>("normal");
-  const [pitchPercent, setPitchPercent] = useState<number>(0);
-  const [cuePointSec, setCuePointSec] = useState<number | null>(null);
-  const [localAudioUrl, setLocalAudioUrl] = useState<string | null>(null);
-  const [isDraggingAudio, setIsDraggingAudio] = useState<boolean>(false);
+  // Stato drag & drop audio locale
+  const [localTrack, setLocalTrack] = useState<LocalAudioTrack | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const vinylRef = useRef<HTMLDivElement>(null);
-  const rotationRef = useRef<number>(0);
-  const audioElRef = useRef<HTMLAudioElement | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const filterNodeRef = useRef<BiquadFilterNode | null>(null);
-  const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const fftBufferRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
-  const stageHideTimerRef = useRef<number | null>(null);
-
-  const [vinylFinish, setVinylFinish] = useState<"splatter" | "ice_cyan" | "classic">("splatter");
-  const [stageRenderer, setStageRenderer] = useState<"3d" | "2d">("3d");
-  const [shaderSkin, setShaderSkin] = useState<VinylSkinId>("classic");
-  const [karaokeMode, setKaraokeMode] = useState<KaraokeLayoutMode>("off");
+  // Stato Lyrics Engine
   const [lyrics, setLyrics] = useState<LyricLine[]>([]);
-  const [lyricsLoading, setLyricsLoading] = useState<boolean>(false);
-  const [ledAudioSync, setLedAudioSync] = useState<boolean>(false);
-  const [stageModeEnabled, setStageModeEnabled] = useState<boolean>(false);
-  const [isHudHidden, setIsHudHidden] = useState<boolean>(false);
-  const [bassLevel, setBassLevel] = useState<number>(0);
+  const [lyricsStatus, setLyricsStatus] = useState<LyricsStatus>('idle');
+  const [hasWordTiming, setHasWordTiming] = useState(false);
 
-  const palette = useDominantColors(track.album_art_url);
+  useEffect(() => {
+    const release = retainMediaSubscription();
+    void refreshNow(true);
+    return () => release();
+  }, [refreshNow]);
 
-  // Chiusura con tasto Escape
+  useEffect(() => {
+    if (showLyrics && !localTrack) {
+      void refreshNow(true);
+    }
+  }, [showLyrics, localTrack, refreshNow]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHOW_VINYL_KEY, String(showVinyl));
+      localStorage.setItem(SHOW_COVER_KEY, String(showCover));
+      localStorage.setItem(SHOW_LYRICS_KEY, String(showLyrics));
+      localStorage.setItem(SHOW_BLURRED_COVER_KEY, String(blurredCoverLayer));
+      localStorage.setItem(LYRIC_STYLE_KEY, styleId);
+      localStorage.setItem(LYRIC_HARMONY_KEY, harmony);
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [showVinyl, showCover, showLyrics, blurredCoverLayer, styleId, harmony]);
+
+  // Cleanup URL blob locale alla chiusura
+  useEffect(() => {
+    return () => {
+      if (localTrack?.objectUrl) {
+        URL.revokeObjectURL(localTrack.objectUrl);
+      }
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+    };
+  }, [localTrack]);
+
+  // Esc per chiudere
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose?.();
+      if (e.key === 'Escape') {
+        if (lyricsSettingsOpen) setLyricsSettingsOpen(false);
+        else onClose();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, lyricsSettingsOpen]);
 
-  // Sincronizzazione con il player di sistema nativo macOS (Spotify / Apple Music)
+  const activeTitle = localTrack ? localTrack.title : (mediaInfo?.title ?? '');
+  const activeArtist = localTrack ? localTrack.artist : (mediaInfo?.artist ?? '');
+  const activeAlbum = localTrack ? '' : (mediaInfo?.album ?? '');
+  const activeArtwork = localTrack ? undefined : (mediaInfo?.artworkUrl ?? undefined);
+  const activeDuration = localTrack ? localTrack.durationSecs : (mediaInfo?.durationSecs ?? 0);
+  const activeBasePos = localTrack ? localTrack.positionSecs : (mediaInfo?.positionSecs ?? 0);
+  const activeIsPlaying = localTrack
+    ? localTrack.isPlaying
+    : mediaInfo?.state === 'playing';
+  const activeSyncMs = localTrack ? localTrack.syncedAtClientMs : syncedAtClientMs;
+  const hasTrack = Boolean(activeTitle.trim());
+
+  const palette = useDominantColors(activeArtwork);
+
+  // Interpolazione 120 FPS (massima precisione quando i testi sono visibili)
+  const playback = useInterpolatedPlayback({
+    basePositionSecs: activeBasePos,
+    durationSecs: activeDuration,
+    isPlaying: activeIsPlaying,
+    syncedAtClientMs: activeSyncMs,
+    intervalMs: showLyrics ? 0 : 120,
+  });
+
+  // Fetch Lyrics automatico su cambio traccia
   useEffect(() => {
-    if (isAnimationPaused) return;
-
-    let isMounted = true;
-    const syncNativeMedia = async () => {
-      try {
-        const status = await getMediaStatus();
-        if (status && isMounted) {
-          setTrack((prev) => ({
-            ...prev,
-            title: status.title || prev.title,
-            artist: status.artist || prev.artist,
-            album: status.album || prev.album,
-            is_playing: status.state === "playing",
-            duration_seconds: status.durationSecs || prev.duration_seconds,
-            position_seconds: status.positionSecs || prev.position_seconds,
-            album_art_url: status.artworkUrl || prev.album_art_url,
-            player_app: status.player === "spotify" ? "Spotify" : "Apple Music",
-          }));
-        }
-      } catch (err) {
-        console.warn("[VinylTurntableStudio] Fallback native status:", err);
-      }
-    };
-
-    void syncNativeMedia();
-    const interval = window.setInterval(syncNativeMedia, 2500);
-
-    return () => {
-      isMounted = false;
-      window.clearInterval(interval);
-    };
-  }, [isAnimationPaused]);
-
-  // Animazione Rotazione Vinile a 60 FPS con Delta-Time Fisico (useRef per eliminare re-render parassiti)
-  useEffect(() => {
-    if (isAnimationPaused || !track.is_playing) return;
-
-    let animFrame: number;
-    let lastTime = performance.now();
-    // 33 RPM = 198 deg/s, 45 RPM = 270 deg/s, modulati dal Pitch Control DJ Deck (±8%)
-    const degPerSec = (rpm === 45 ? 270 : 198) * (1 + pitchPercent / 100);
-
-    const animate = (currentTime: number) => {
-      const deltaSec = (currentTime - lastTime) / 1000;
-      lastTime = currentTime;
-      rotationRef.current = (rotationRef.current + degPerSec * deltaSec) % 360;
-      if (vinylRef.current) {
-        vinylRef.current.style.transform = `rotate(${rotationRef.current}deg)`;
-      }
-      animFrame = requestAnimationFrame(animate);
-    };
-
-    animFrame = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(animFrame);
-  }, [track.is_playing, rpm, pitchPercent, isAnimationPaused]);
-
-  // WebAudio Acoustic Room Simulator + AnalyserNode FFT buffer riusato + Cleanup ObjectURL
-  useEffect(() => {
-    const audioEl = audioElRef.current;
-    if (!audioEl || !localAudioUrl) return;
-
-    audioEl.playbackRate = 1 + pitchPercent / 100;
-    if (!audioCtxRef.current) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
-        const source = ctx.createMediaElementSource(audioEl);
-        const filter = ctx.createBiquadFilter();
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 256;
-        source.connect(filter);
-        filter.connect(analyser);
-        analyser.connect(ctx.destination);
-        audioCtxRef.current = ctx;
-        sourceNodeRef.current = source;
-        filterNodeRef.current = filter;
-        analyserRef.current = analyser;
-        fftBufferRef.current = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
-      }
-    }
-
-    const filter = filterNodeRef.current;
-    const ctx = audioCtxRef.current;
-    if (filter && ctx) {
-      const now = ctx.currentTime;
-      if (roomPreset === "bathroom_club") {
-        filter.type = "lowpass";
-        filter.frequency.setTargetAtTime(380, now, 0.04);
-        filter.Q.setTargetAtTime(1.4, now, 0.04);
-      } else if (roomPreset === "studio") {
-        filter.type = "highshelf";
-        filter.frequency.setTargetAtTime(5500, now, 0.04);
-        filter.gain.setTargetAtTime(3.0, now, 0.04);
-      } else if (roomPreset === "vintage_lofi") {
-        filter.type = "bandpass";
-        filter.frequency.setTargetAtTime(1100, now, 0.04);
-        filter.Q.setTargetAtTime(0.75, now, 0.04);
-      } else {
-        filter.type = "allpass";
-        filter.frequency.setTargetAtTime(1000, now, 0.04);
-      }
-    }
-  }, [roomPreset, pitchPercent, localAudioUrl]);
-
-  // Sampling leggero sub-bass per aura/3D (nessuna allocazione nel loop)
-  useEffect(() => {
-    if (isAnimationPaused || !track.is_playing || visualizerMode !== "vinyl" || stageRenderer !== "3d") {
-      setBassLevel(0);
+    if (!activeTitle.trim() || !activeArtist.trim()) {
+      setLyrics([]);
+      setLyricsStatus('idle');
+      setHasWordTiming(false);
       return;
     }
-    const id = window.setInterval(() => {
-      const analyser = analyserRef.current;
-      const buf = fftBufferRef.current;
-      if (analyser && buf) {
-        analyser.getByteFrequencyData(buf);
-        const avg = ((buf[0] ?? 0) + (buf[1] ?? 0) + (buf[2] ?? 0) + (buf[3] ?? 0)) / (4 * 255);
-        setBassLevel(Number(avg.toFixed(2)));
+
+    const controller = new AbortController();
+    setLyricsStatus('loading');
+    setOffsetMs(0);
+
+    void fetchSyncedLyricsDetailed(
+      activeTitle,
+      activeArtist,
+      activeAlbum || undefined,
+      activeDuration > 0 ? activeDuration : undefined,
+      controller.signal,
+    ).then((res) => {
+      if (controller.signal.aborted) return;
+      setLyrics(res.lines);
+      setLyricsStatus(res.status);
+      setHasWordTiming(res.hasWordTiming);
+    });
+
+    return () => controller.abort();
+  }, [activeTitle, activeArtist, activeAlbum, activeDuration]);
+
+  const handleClearLocalAudio = useCallback(() => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    if (localTrack?.objectUrl) {
+      URL.revokeObjectURL(localTrack.objectUrl);
+    }
+    setLocalTrack(null);
+  }, [localTrack]);
+
+  const handleDropAudioFile = useCallback((file: File) => {
+    const validExt = /\.(mp3|m4a|wav|flac|ogg|aac)$/i.test(file.name);
+    if (!validExt && !file.type.startsWith('audio/')) return;
+
+    if (audioRef.current) {
+      audioRef.current.pause();
+    }
+    const objectUrl = URL.createObjectURL(file);
+    const audio = new Audio(objectUrl);
+    audioRef.current = audio;
+
+    const cleanName = file.name.replace(/\.[^.]+$/, '');
+    const parts = cleanName.split(/\s*-\s*/);
+    const artist = parts.length > 1 ? parts[0]!.trim() : 'File Locale';
+    const title = parts.length > 1 ? parts.slice(1).join(' - ').trim() : cleanName;
+
+    audio.addEventListener('loadedmetadata', () => {
+      setLocalTrack((prev) =>
+        prev && prev.objectUrl === objectUrl
+          ? { ...prev, durationSecs: Number.isFinite(audio.duration) ? audio.duration : 0 }
+          : prev,
+      );
+    });
+    audio.addEventListener('ended', () => {
+      setLocalTrack((prev) =>
+        prev && prev.objectUrl === objectUrl
+          ? { ...prev, isPlaying: false, positionSecs: 0, syncedAtClientMs: performance.now() }
+          : prev,
+      );
+    });
+
+    void audio.play().catch((err) => {
+      console.warn('[MusicStudio] Riproduzione file locale bloccata:', err);
+    });
+
+    setLocalTrack({
+      objectUrl,
+      title,
+      artist,
+      durationSecs: 0,
+      positionSecs: 0,
+      isPlaying: true,
+      syncedAtClientMs: performance.now(),
+    });
+  }, []);
+
+  const handlePlayPause = useCallback(async () => {
+    if (localTrack && audioRef.current) {
+      const audio = audioRef.current;
+      if (localTrack.isPlaying) {
+        audio.pause();
+        setLocalTrack({
+          ...localTrack,
+          isPlaying: false,
+          positionSecs: audio.currentTime,
+          syncedAtClientMs: performance.now(),
+        });
       } else {
-        const pulse = 0.22 + 0.14 * Math.abs(Math.sin(performance.now() * 0.004));
-        setBassLevel(Number(pulse.toFixed(2)));
+        await audio.play().catch(() => {});
+        setLocalTrack({
+          ...localTrack,
+          isPlaying: true,
+          positionSecs: audio.currentTime,
+          syncedAtClientMs: performance.now(),
+        });
       }
-    }, 80);
-    return () => window.clearInterval(id);
-  }, [isAnimationPaused, track.is_playing, visualizerMode, stageRenderer]);
+      return;
+    }
 
-  // Fetch LRCLIB testi sincronizzati quando Karaoke è attivo
-  useEffect(() => {
-    if (karaokeMode === "off" || karaokeMode === "zen") return;
-    const ac = new AbortController();
-    setLyricsLoading(true);
-    void fetchSyncedLyrics(track.title, track.artist, track.album, track.duration_seconds, ac.signal)
-      .then((lines) => {
-        if (!ac.signal.aborted) {
-          setLyrics(lines);
-          setLyricsLoading(false);
-        }
-      })
-      .catch(() => {
-        if (!ac.signal.aborted) setLyricsLoading(false);
-      });
-    return () => ac.abort();
-  }, [karaokeMode, track.title, track.artist, track.album, track.duration_seconds]);
+    await mediaPlayPause();
+    setTimeout(() => void refreshNow(), 120);
+  }, [localTrack, refreshNow]);
 
-  // Sincronia LED Stanza (Bojia BLE) da daemon
-  useEffect(() => {
-    const offLed = subscribe(
-      "event.iot.ledUpdated",
-      (p: { audio_sync_active?: boolean }) => {
-        if (typeof p.audio_sync_active === "boolean") setLedAudioSync(p.audio_sync_active);
+  const handlePrev = useCallback(async () => {
+    if (localTrack && audioRef.current) {
+      audioRef.current.currentTime = 0;
+      setLocalTrack({ ...localTrack, positionSecs: 0, syncedAtClientMs: performance.now() });
+      return;
+    }
+    await mediaPreviousTrack();
+    setTimeout(() => void refreshNow(), 180);
+  }, [localTrack, refreshNow]);
+
+  const handleNext = useCallback(async () => {
+    if (localTrack) return;
+    await mediaNextTrack();
+    setTimeout(() => void refreshNow(), 180);
+  }, [localTrack, refreshNow]);
+
+  const handleSeekSecs = useCallback(
+    async (secs: number) => {
+      const clamped = Math.max(0, activeDuration > 0 ? Math.min(secs, activeDuration) : secs);
+      if (localTrack && audioRef.current) {
+        audioRef.current.currentTime = clamped;
+        setLocalTrack({
+          ...localTrack,
+          positionSecs: clamped,
+          syncedAtClientMs: performance.now(),
+        });
+        return;
+      }
+      await mediaSeek(clamped);
+      setTimeout(() => void refreshNow(), 120);
+    },
+    [localTrack, activeDuration, refreshNow],
+  );
+
+  const dragHandlers = useMemo(
+    () => ({
+      onDragOver: (e: React.DragEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        setIsDraggingFile(true);
       },
-    );
-    if (isAuthenticated) {
-      void call<{ audio_sync_active?: boolean }>("iot.led.getStatus")
-        .then((res) => {
-          if (typeof res.result?.audio_sync_active === "boolean") {
-            setLedAudioSync(res.result.audio_sync_active);
-          }
-        })
-        .catch(() => {});
-    }
-    return () => offLed();
-  }, [isAuthenticated, call, subscribe]);
+      onDragLeave: () => setIsDraggingFile(false),
+      onDrop: (e: React.DragEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        setIsDraggingFile(false);
+        const file = e.dataTransfer.files?.[0];
+        if (file) handleDropAudioFile(file);
+      },
+    }),
+    [handleDropAudioFile],
+  );
 
-  // Auto-hide HUD in Stage Mode dopo 3.5s
-  const resetStageTimer = useCallback(() => {
-    setIsHudHidden(false);
-    if (stageHideTimerRef.current !== null) {
-      window.clearTimeout(stageHideTimerRef.current);
-      stageHideTimerRef.current = null;
-    }
-    if (stageModeEnabled) {
-      stageHideTimerRef.current = window.setTimeout(() => {
-        setIsHudHidden(true);
-      }, 3500);
-    }
-  }, [stageModeEnabled]);
-
-  useEffect(() => {
-    resetStageTimer();
-    return () => {
-      if (stageHideTimerRef.current !== null) {
-        window.clearTimeout(stageHideTimerRef.current);
+  const handleToggleVinyl = useCallback(() => {
+    setShowVinyl((prev) => {
+      if (prev) {
+        if (!showCover && !showLyrics) return true;
+        return false;
       }
-    };
-  }, [stageModeEnabled, resetStageTimer]);
+      setShowCover(false);
+      return true;
+    });
+  }, [showCover, showLyrics]);
 
-  const handleToggleLedAudioSync = async () => {
-    const next = !ledAudioSync;
-    setLedAudioSync(next);
-    if (!isAuthenticated) return;
-    const method = next ? "iot.led.startAudioSync" : "iot.led.stopAudioSync";
-    try {
-      const res = await call<{ audio_sync_active?: boolean }>(method, next ? { mode: "bass_pulse" } : {});
-      if (typeof res.result?.audio_sync_active === "boolean") {
-        setLedAudioSync(res.result.audio_sync_active);
+  const handleToggleCover = useCallback(() => {
+    setShowCover((prev) => {
+      if (prev) {
+        if (!showVinyl && !showLyrics) return true;
+        return false;
       }
-    } catch (err) {
-      console.error(`[VinylTurntableStudio] ${method} fallito:`, err);
-    }
-  };
+      setShowVinyl(false);
+      return true;
+    });
+  }, [showVinyl, showLyrics]);
 
-  const handleLyricSeek = async (seconds: number) => {
-    setTrack((p) => ({ ...p, position_seconds: seconds }));
-    if (localAudioUrl && audioElRef.current) {
-      audioElRef.current.currentTime = seconds;
-    } else {
-      await mediaSeek(seconds);
-    }
-  };
-
-  useEffect(() => {
-    return () => {
-      if (localAudioUrl) {
-        URL.revokeObjectURL(localAudioUrl);
+  const handleToggleLyrics = useCallback(() => {
+    setShowLyrics((prev) => {
+      if (prev) {
+        if (!showVinyl && !showCover) return true;
+        setLyricsSettingsOpen(false);
+        return false;
       }
-      if (audioCtxRef.current) {
-        void audioCtxRef.current.close();
-      }
-    };
-  }, [localAudioUrl]);
+      return true;
+    });
+  }, [showVinyl, showCover]);
 
-  const handleLocalAudioDrop = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setIsDraggingAudio(false);
-    const file = e.dataTransfer.files?.[0];
-    if (!file || !file.type.startsWith("audio/")) return;
-
-    if (localAudioUrl) {
-      URL.revokeObjectURL(localAudioUrl);
-    }
-    const nextUrl = URL.createObjectURL(file);
-    setLocalAudioUrl(nextUrl);
-    setCuePointSec(0);
-    setTrack((prev) => ({
-      ...prev,
-      title: file.name.replace(/\.[^.]+$/, ""),
-      artist: "Deck Locale (WebAudio M4)",
-      is_playing: true,
-      position_seconds: 0,
-    }));
-    window.setTimeout(() => {
-      const el = audioElRef.current;
-      if (el) {
-        el.src = nextUrl;
-        void el.play().catch((err) => console.warn("[VinylTurntableStudio] Riproduzione locale:", err));
-      }
-    }, 30);
-  };
-
-  const handleCue = () => {
-    if (audioElRef.current && localAudioUrl) {
-      if (cuePointSec === null) {
-        setCuePointSec(Math.floor(audioElRef.current.currentTime));
-      } else {
-        audioElRef.current.currentTime = cuePointSec;
-        setTrack((p) => ({ ...p, position_seconds: cuePointSec }));
-      }
-    } else {
-      setCuePointSec((prev) => (prev === null ? track.position_seconds : prev));
-    }
-  };
-
-  // Controlli Playback con Bridge Nativo macOS o Deck Locale WebAudio
-  const handleTogglePlay = async () => {
-    if (localAudioUrl && audioElRef.current) {
-      if (audioElRef.current.paused) {
-        await audioElRef.current.play();
-        setTrack((prev) => ({ ...prev, is_playing: true }));
-      } else {
-        audioElRef.current.pause();
-        setTrack((prev) => ({ ...prev, is_playing: false }));
-      }
-      return;
-    }
-    try {
-      await mediaPlayPause();
-      setTrack((prev) => ({ ...prev, is_playing: !prev.is_playing }));
-    } catch (e) {
-      console.error("[VinylTurntableStudio] Errore mediaPlayPause nativo:", e);
-    }
-  };
-
-  const handleNext = async () => {
-    try {
-      await mediaNextTrack();
-      const updated = await getMediaStatus();
-      if (updated) {
-        setTrack((prev) => ({
-          ...prev,
-          title: updated.title || prev.title,
-          artist: updated.artist || prev.artist,
-          album: updated.album || prev.album,
-          duration_seconds: updated.durationSecs || prev.duration_seconds,
-          position_seconds: updated.positionSecs || 0,
-          is_playing: updated.state === "playing",
-          album_art_url: updated.artworkUrl || prev.album_art_url,
-        }));
-      }
-    } catch (e) {
-      console.error("[VinylTurntableStudio] Errore mediaNextTrack nativo:", e);
-    }
-  };
-
-  const handlePrevious = async () => {
-    try {
-      await mediaPreviousTrack();
-      const updated = await getMediaStatus();
-      if (updated) {
-        setTrack((prev) => ({
-          ...prev,
-          title: updated.title || prev.title,
-          artist: updated.artist || prev.artist,
-          album: updated.album || prev.album,
-          duration_seconds: updated.durationSecs || prev.duration_seconds,
-          position_seconds: updated.positionSecs || 0,
-          is_playing: updated.state === "playing",
-          album_art_url: updated.artworkUrl || prev.album_art_url,
-        }));
-      }
-    } catch (e) {
-      console.error("[VinylTurntableStudio] Errore mediaPreviousTrack nativo:", e);
-    }
-  };
-
-  // Formattazione Tempo
-  const formatTime = (secs: number) => {
-    const m = Math.floor(secs / 60);
-    const s = secs % 60;
-    return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
-  };
+  const isSplitVinylLyrics = showVinyl && showLyrics;
+  const isSplitCoverLyrics = !showVinyl && showCover && showLyrics;
 
   return (
     <div
-      onMouseMove={resetStageTimer}
-      onDragOver={(e) => {
-        e.preventDefault();
-        setIsDraggingAudio(true);
-      }}
-      onDragLeave={() => setIsDraggingAudio(false)}
-      onDrop={handleLocalAudioDrop}
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "space-between",
-        width: "100%",
-        maxWidth: "1360px",
-        height: "calc(100vh - 120px)",
-        padding: "20px 30px",
-        boxSizing: "border-box",
-        fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif",
-        userSelect: "none",
-        position: "relative",
-        outline: isDraggingAudio ? "2px dashed #0a84ff" : "none",
-        borderRadius: "24px",
-      }}
+      {...dragHandlers}
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[#07080d]"
     >
-      <audio
-        ref={audioElRef}
-        onTimeUpdate={(e) => {
-          const el = e.currentTarget;
-          setTrack((prev) => ({
-            ...prev,
-            position_seconds: Math.floor(el.currentTime),
-            duration_seconds: Math.floor(el.duration) || prev.duration_seconds,
-          }));
-        }}
-        style={{ display: "none" }}
-      />
-      {/* Top Header Mode Selector */}
-      <div
-        className={`ios27-card flex flex-wrap items-center justify-between gap-3 w-full px-4 py-2.5 transition-opacity duration-300 ${
-          isHudHidden ? "opacity-0 pointer-events-none" : "opacity-100"
-        }`}
+      {/* Pulsante chiusura minimale in alto a destra (stile LaunchMeApp) */}
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Chiudi Music Studio"
+        className="absolute right-5 top-5 z-50 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white/75 backdrop-blur-xl transition hover:bg-white/20 hover:text-white"
       >
-        <div className="flex items-center gap-2.5">
-          <Disc3 size={20} className="text-sky-300" />
-          <span className="text-[14px] font-bold text-white tracking-tight">
-            Vinyl Turntable Studio
-          </span>
+        <X className="h-4 w-4" />
+      </button>
+
+      {/* Drag & drop overlay invisibile finché non trascini un file */}
+      {isDraggingFile && (
+        <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center border-2 border-dashed border-white/50 bg-black/60 backdrop-blur-md">
+          <p className="rounded-2xl bg-white/10 px-6 py-3 text-base font-semibold text-white">
+            Rilascia il file audio per riprodurlo localmente
+          </p>
         </div>
+      )}
 
-        {/* Mode, 3D Shader Skin, Karaoke, LED Sync, Stage & Close */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1">
-            {[
-              { id: "vinyl", label: "Turntable", icon: <Disc3 size={13} /> },
-              { id: "waves", label: "Waves", icon: <Waves size={13} /> },
-              { id: "ambient_art", label: "Ambient Art", icon: <Sparkles size={13} /> },
-            ].map((mode) => (
-              <button
-                key={mode.id}
-                type="button"
-                onClick={() => setVisualizerMode(mode.id as VisualizerMode)}
-                className={`ios27-pill flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold cursor-pointer ${
-                  visualizerMode === mode.id ? "ios27-pill--active" : "text-white/75"
-                }`}
-              >
-                {mode.icon}
-                <span>{mode.label}</span>
-              </button>
-            ))}
-          </div>
-
-          {visualizerMode === "vinyl" && (
-            <button
-              type="button"
-              onClick={() => setStageRenderer((prev) => (prev === "3d" ? "2d" : "3d"))}
-              className={`ios27-pill flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
-                stageRenderer === "3d" ? "text-sky-300 border-sky-400/40" : "text-white/70"
-              }`}
-              title="Commuta Engine Grafico 3D GLSL / 2D Nativo"
-            >
-              <Box size={12} />
-              <span>{stageRenderer === "3d" ? "3D GLSL" : "2D Deck"}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              const order: KaraokeLayoutMode[] = ["off", "split", "center", "zen"];
-              setKaraokeMode((prev) => order[(order.indexOf(prev) + 1) % order.length] ?? "off");
-            }}
-            className={`ios27-pill flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
-              karaokeMode !== "off" ? "ios27-pill--active" : "text-white/70"
-            }`}
-            title="Modalità Karaoke LRCLIB (Off / Split / Center / Zen)"
-          >
-            <Mic2 size={12} />
-            <span>Lyrics: {karaokeMode.toUpperCase()}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleToggleLedAudioSync()}
-            aria-pressed={ledAudioSync}
-            className={`ios27-pill flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
-              ledAudioSync ? "text-emerald-200 bg-emerald-500/20 border-emerald-400/40" : "text-white/70"
-            }`}
-            title="Sincronia Bassi 30-140Hz con LED Bojia BLE"
-          >
-            <Activity size={12} />
-            <span>LED Sync</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setStageModeEnabled((prev) => !prev)}
-            aria-pressed={stageModeEnabled}
-            className={`ios27-pill flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
-              stageModeEnabled ? "ios27-pill--active" : "text-white/70"
-            }`}
-            title="Stage Mode: nasconde automaticamente l'HUD dopo 3.5s"
-          >
-            <Maximize2 size={12} />
-            <span>Stage</span>
-          </button>
-
-          {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="ios27-pill flex h-7 w-7 items-center justify-center text-white cursor-pointer"
-              title="Chiudi Studio (Esc)"
-              aria-label="Chiudi Studio"
-            >
-              <X size={15} />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* ==================================================================== */}
-      {/* 🎵 MAIN STAGE: VINYL DECK / WAVES / AMBIENT COVER                    */}
-      {/* ==================================================================== */}
+      {/* Stage Principale (Singolo o Split-Screen Vinile + Testo / Cover + Testo) */}
       <div
-        style={{
-          flex: 1,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          width: "100%",
-          position: "relative",
-          margin: "20px 0",
-        }}
+        className="relative h-full w-full"
+        style={
+          isSplitVinylLyrics
+            ? {
+                background: `radial-gradient(circle at 32% 48%, ${palette.primary}55 0%, ${palette.secondary}38 42%, #07080d 92%)`,
+              }
+            : undefined
+        }
       >
-        {/* MODE 1: 3D GLSL STAGE / 2D SLIPCASE DECK + KARAOKE */}
-        {visualizerMode === "vinyl" && (
-          <div className="flex flex-col items-center justify-center gap-4 w-full max-w-full">
-            {/* Full-bleed Ambient Album Art Backdrop */}
-            <div
-              aria-hidden="true"
-              style={{
-                position: "fixed",
-                inset: 0,
-                zIndex: -2,
-                backgroundImage: `url("${
-                  track.album_art_url ||
-                  "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=900&auto=format&fit=crop&q=85"
-                }")`,
-                backgroundSize: "cover",
-                backgroundPosition: "center",
-                filter: "blur(76px) saturate(160%) brightness(0.36)",
-                transform: "scale(1.15)",
-                pointerEvents: "none",
-              }}
-            />
-
-            <div className="flex flex-wrap items-center justify-center gap-6 w-full px-4">
-              {stageRenderer === "3d" ? (
-                <div className="flex flex-wrap items-center justify-center gap-5">
-                  <Suspense
-                    fallback={
-                      <div className="ios27-card flex h-[350px] w-[380px] items-center justify-center text-xs text-white/60">
-                        Inizializzazione Stage 3D WebGL...
-                      </div>
-                    }
-                  >
-                    <VinylStage3D
-                      albumArtUrl={track.album_art_url}
-                      isPlaying={track.is_playing}
-                      rpm={rpm}
-                      pitchPercent={pitchPercent}
-                      skin={shaderSkin}
-                      palette={palette}
-                      bassLevel={bassLevel}
-                      isAnimationPaused={isAnimationPaused}
-                    />
-                  </Suspense>
-
-                  {/* 4 GLSL Skins + RPM Selectors */}
-                  <div
-                    className={`flex flex-col gap-2 transition-opacity duration-300 ${
-                      isHudHidden ? "opacity-0 pointer-events-none" : "opacity-100"
-                    }`}
-                  >
-                    <div className="flex gap-1.5">
-                      {[33, 45].map((speed) => (
-                        <button
-                          key={speed}
-                          type="button"
-                          onClick={() => setRpm(speed as 33 | 45)}
-                          className={`ios27-pill ios27-tabular px-3 py-1.5 text-[11px] font-bold cursor-pointer ${
-                            rpm === speed ? "ios27-pill--active" : "text-white/75"
-                          }`}
-                        >
-                          {speed} RPM
-                        </button>
-                      ))}
-                    </div>
-                    {VINYL_SKINS.map((sk) => (
-                      <button
-                        key={sk.id}
-                        type="button"
-                        onClick={() => setShaderSkin(sk.id)}
-                        className={`ios27-pill px-3 py-1.5 text-[11px] font-semibold cursor-pointer text-left ${
-                          shaderSkin === sk.id ? "ios27-pill--active" : "text-white/75"
-                        }`}
-                      >
-                        Shader: {sk.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : (
+        {isSplitVinylLyrics ? (
+          <div className="relative grid h-full w-full grid-cols-1 md:grid-cols-2 items-center overflow-hidden">
+            {/* Layer Copertina Blurrata sotto Vinile + Testo (#6) */}
+            {blurredCoverLayer && activeArtwork && (
+              <>
                 <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 scale-125 opacity-45 blur-[90px] saturate-150 transition-all duration-1000"
                   style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: "16px",
-                    position: "relative",
-                    padding: "16px 24px",
-                    maxWidth: "100%",
+                    backgroundImage: `url(${activeArtwork})`,
+                    backgroundSize: 'cover',
+                    backgroundPosition: 'center',
                   }}
-                >
-                  {/* Left: Cardboard Vinyl Slipcase Jacket Sleeve */}
-                  <div
-                    style={{
-                      width: "330px",
-                      height: "330px",
-                      borderRadius: "10px",
-                      overflow: "hidden",
-                      boxShadow: "24px 28px 64px rgba(0, 0, 0, 0.85), -4px 0 12px rgba(0, 0, 0, 0.6)",
-                      border: "1px solid rgba(255, 255, 255, 0.18)",
-                      position: "relative",
-                      zIndex: 3,
-                      flexShrink: 0,
-                    }}
-                  >
-                    <img
-                      src={
-                        track.album_art_url ||
-                        "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=600&auto=format&fit=crop&q=85"
-                      }
-                      alt={track.album}
-                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                    />
-                  </div>
-
-                  {/* Center-Right: Emerging Grooved Splatter Vinyl Disc + Tonearm */}
-                  <div
-                    style={{
-                      position: "relative",
-                      width: "340px",
-                      height: "340px",
-                      marginLeft: "-96px",
-                      zIndex: 2,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <div
-                      onClick={() =>
-                        setVinylFinish((prev) =>
-                          prev === "splatter" ? "ice_cyan" : prev === "ice_cyan" ? "classic" : "splatter",
-                        )
-                      }
-                      title="Clicca per cambiare finitura vinile (Splatter / Ice Cyan / Classic)"
-                      style={{
-                        width: "326px",
-                        height: "326px",
-                        borderRadius: "50%",
-                        cursor: "pointer",
-                        background:
-                          vinylFinish === "ice_cyan"
-                            ? "radial-gradient(circle, rgba(56,189,248,0.85), #0c4a6e)"
-                            : "radial-gradient(circle, #18181b 20%, #09090b 80%)",
-                        boxShadow: "0 24px 60px rgba(0, 0, 0, 0.9)",
-                        border: "2px solid rgba(255,255,255,0.22)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                      ref={vinylRef}
-                    >
-                      <div
-                        style={{
-                          width: "112px",
-                          height: "112px",
-                          borderRadius: "50%",
-                          overflow: "hidden",
-                          border: "3px solid rgba(255, 255, 255, 0.85)",
-                        }}
-                      >
-                        <img
-                          src={
-                            track.album_art_url ||
-                            "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=300&auto=format&fit=crop&q=80"
-                          }
-                          alt=""
-                          style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {karaokeMode === "split" && (
-                <SyncedLyrics
-                  lyrics={lyrics}
-                  positionSecs={track.position_seconds}
-                  layoutMode="split"
-                  loading={lyricsLoading}
-                  onSeek={(sec) => void handleLyricSeek(sec)}
                 />
-              )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background:
+                      'radial-gradient(circle at 50% 45%, rgba(8,10,16,0.22) 0%, rgba(6,8,14,0.82) 100%)',
+                  }}
+                />
+              </>
+            )}
+            <div className="relative z-10 h-full w-full flex items-center justify-center pl-4">
+              <VinylDeck2D
+                title={activeTitle}
+                artist={activeArtist}
+                artworkUrl={activeArtwork}
+                isPlaying={activeIsPlaying}
+                hasTrack={hasTrack}
+                palette={palette}
+                compact
+              />
             </div>
-
-            {karaokeMode === "center" && (
-              <SyncedLyrics
-                lyrics={lyrics}
-                positionSecs={track.position_seconds}
-                layoutMode="center"
-                loading={lyricsLoading}
-                onSeek={(sec) => void handleLyricSeek(sec)}
+            <div className="relative z-10 h-full w-full flex items-center justify-center pr-4">
+              <LyricsViewport
+                lines={lyrics}
+                status={lyricsStatus}
+                hasWordTiming={hasWordTiming}
+                positionMs={playback.positionMs}
+                offsetMs={offsetMs}
+                onChangeOffsetMs={setOffsetMs}
+                styleId={styleId}
+                onChangeStyleId={setStyleId}
+                harmony={harmony}
+                onChangeHarmony={setHarmony}
+                palette={palette}
+                artworkUrl={activeArtwork}
+                trackTitle={activeTitle}
+                trackArtist={activeArtist}
+                settingsOpen={lyricsSettingsOpen}
+                transparentBackdrop
+                onSeekSecs={handleSeekSecs}
+              />
+            </div>
+          </div>
+        ) : isSplitCoverLyrics ? (
+          <div className="relative h-full w-full">
+            <CoverStage
+              title={activeTitle}
+              artist={activeArtist}
+              artworkUrl={activeArtwork}
+              isPlaying={activeIsPlaying}
+              palette={palette}
+            />
+            <div className="absolute inset-0 bg-black/55 backdrop-blur-md">
+              <LyricsViewport
+                lines={lyrics}
+                status={lyricsStatus}
+                hasWordTiming={hasWordTiming}
+                positionMs={playback.positionMs}
+                offsetMs={offsetMs}
+                onChangeOffsetMs={setOffsetMs}
+                styleId={styleId}
+                onChangeStyleId={setStyleId}
+                harmony={harmony}
+                onChangeHarmony={setHarmony}
+                palette={palette}
+                artworkUrl={activeArtwork}
+                trackTitle={activeTitle}
+                trackArtist={activeArtist}
+                settingsOpen={lyricsSettingsOpen}
+                transparentBackdrop
+                onSeekSecs={handleSeekSecs}
+              />
+            </div>
+          </div>
+        ) : (
+          <>
+            {showVinyl && (
+              <VinylDeck2D
+                title={activeTitle}
+                artist={activeArtist}
+                artworkUrl={activeArtwork}
+                isPlaying={activeIsPlaying}
+                hasTrack={hasTrack}
+                palette={palette}
               />
             )}
-          </div>
-        )}
 
-        {/* MODE 2: WAVES VISUALIZER (LAUNCHME 2.08 STYLE) */}
-        {visualizerMode === "waves" && (
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              width: "100%",
-              height: "100%",
-              gap: "24px",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "flex-end", gap: "6px", height: "160px" }}>
-              {Array.from({ length: 48 }).map((_, i) => {
-                const heightFactor = Math.sin((i / 48) * Math.PI) * (track.is_playing ? 0.7 + (i % 5) * 0.08 : 0.2);
-                return (
-                  <span
-                    key={i}
-                    style={{
-                      width: "6px",
-                      height: `${Math.max(8, Math.round(heightFactor * 140))}px`,
-                      borderRadius: "4px",
-                      background: "linear-gradient(to top, #bf5af2, #0a84ff)",
-                      boxShadow: "0 0 12px rgba(191, 90, 242, 0.4)",
-                      transition: "height 0.12s ease",
-                    }}
-                  />
-                );
-              })}
-            </div>
-
-            <div style={{ textAlign: "center" }}>
-              <span style={{ fontSize: "24px", fontWeight: 800, color: "#ffffff" }}>{track.title}</span>
-              <p style={{ fontSize: "14px", color: "#a1a1a6", margin: "4px 0 0 0" }}>
-                {track.artist} — {track.album}
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* MODE 3: AMBIENT FULL-SCREEN ART */}
-        {visualizerMode === "ambient_art" && (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: "100%",
-              height: "100%",
-              position: "relative",
-            }}
-          >
-            {/* Ambient Blurred Aura */}
-            <div
-              style={{
-                position: "absolute",
-                width: "480px",
-                height: "480px",
-                borderRadius: "50%",
-                background: "radial-gradient(circle, rgba(191,90,242,0.4) 0%, rgba(10,132,255,0.2) 60%, transparent 100%)",
-                filter: "blur(60px)",
-                animation: "pulse 4s infinite alternate",
-              }}
-            />
-
-            <div
-              style={{
-                width: "360px",
-                height: "360px",
-                borderRadius: "24px",
-                overflow: "hidden",
-                boxShadow: "0 25px 70px rgba(0, 0, 0, 0.9), 0 0 40px rgba(191, 90, 242, 0.4)",
-                border: "2px solid rgba(255, 255, 255, 0.2)",
-                zIndex: 2,
-              }}
-            >
-              <img
-                src={track.album_art_url || "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=500&auto=format&fit=crop&q=80"}
-                alt={track.album}
-                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+            {!showVinyl && showCover && (
+              <CoverStage
+                title={activeTitle}
+                artist={activeArtist}
+                artworkUrl={activeArtwork}
+                isPlaying={activeIsPlaying}
+                palette={palette}
               />
-            </div>
-          </div>
+            )}
+
+            {!showVinyl && !showCover && showLyrics && (
+              <LyricsViewport
+                lines={lyrics}
+                status={lyricsStatus}
+                hasWordTiming={hasWordTiming}
+                positionMs={playback.positionMs}
+                offsetMs={offsetMs}
+                onChangeOffsetMs={setOffsetMs}
+                styleId={styleId}
+                onChangeStyleId={setStyleId}
+                harmony={harmony}
+                onChangeHarmony={setHarmony}
+                palette={palette}
+                artworkUrl={activeArtwork}
+                trackTitle={activeTitle}
+                trackArtist={activeArtist}
+                settingsOpen={lyricsSettingsOpen}
+                onSeekSecs={handleSeekSecs}
+              />
+            )}
+          </>
         )}
       </div>
 
-      {/* Floating Liquid Glass Controls Pill */}
-      <div
-        className={`ios27-card flex flex-wrap items-center justify-between gap-3 w-full max-w-[880px] transition-opacity duration-300 ${
-          isHudHidden ? "opacity-0 pointer-events-none" : "opacity-100"
-        }`}
-      >
-        {/* Track Title and Artist */}
-        <div style={{ display: "flex", flexDirection: "column", maxWidth: "220px" }}>
-          <span
-            style={{
-              fontSize: "14px",
-              fontWeight: 700,
-              color: "#ffffff",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {track.title}
-          </span>
-          <span style={{ fontSize: "11px", color: "#a1a1a6" }}>{track.artist}</span>
-        </div>
-
-        {/* Center Controls & Timeline */}
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", flex: 1, maxWidth: "380px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "18px" }}>
-            <button
-              onClick={handlePrevious}
-              style={{ background: "none", border: "none", color: "#ffffff", cursor: "pointer" }}
-            >
-              <SkipBack size={18} />
-            </button>
-
-            <button
-              onClick={handleTogglePlay}
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-[#0a84ff] text-white shadow-lg cursor-pointer hover:brightness-110 active:scale-95 transition-all"
-              title={track.is_playing ? "Pausa" : "Play"}
-            >
-              {track.is_playing ? <Pause size={18} /> : <Play size={18} />}
-            </button>
-
-            <button
-              onClick={handleNext}
-              style={{ background: "none", border: "none", color: "#ffffff", cursor: "pointer" }}
-            >
-              <SkipForward size={18} />
-            </button>
-          </div>
-
-          {/* Interactive Timeline Scrubber */}
-          <div style={{ width: "100%", display: "flex", alignItems: "center", gap: "8px" }}>
-            <span style={{ fontSize: "10px", color: "#8e8e93", fontVariantNumeric: "tabular-nums" }}>
-              {formatTime(track.position_seconds)}
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={track.duration_seconds || 300}
-              value={track.position_seconds || 0}
-              onChange={async (e) => {
-                const newPos = parseInt(e.target.value, 10);
-                setTrack((p) => ({ ...p, position_seconds: newPos }));
-                if (localAudioUrl && audioElRef.current) {
-                  audioElRef.current.currentTime = newPos;
-                } else {
-                  await mediaSeek(newPos);
-                }
-              }}
-              style={{ flex: 1, accentColor: "#bf5af2", cursor: "pointer" }}
-            />
-            <span style={{ fontSize: "10px", color: "#8e8e93", fontVariantNumeric: "tabular-nums" }}>
-              {formatTime(track.duration_seconds)}
-            </span>
-          </div>
-        </div>
-
-        {/* Acoustic Room Simulator & DJ Deck Bar */}
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            gap: "12px",
-            marginBottom: "8px",
-            padding: "6px 14px",
-            borderRadius: "999px",
-            background: "rgba(255, 255, 255, 0.06)",
-            border: "1px solid rgba(255, 255, 255, 0.12)",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-            {ROOM_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => setRoomPreset(preset.id)}
-                className={`ios27-pill px-2.5 py-1 text-[10px] font-semibold cursor-pointer ${
-                  roomPreset === preset.id ? "ios27-pill--active" : "text-white/75"
-                }`}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "10px", color: "#d1d1d6" }}>
-            <span className="ios27-tabular">Pitch {pitchPercent > 0 ? `+${pitchPercent}%` : `${pitchPercent}%`}</span>
-            <input
-              type="range"
-              min={-8}
-              max={8}
-              step={0.5}
-              value={pitchPercent}
-              onChange={(e) => setPitchPercent(parseFloat(e.target.value))}
-              style={{ width: "76px", accentColor: "#0a84ff", cursor: "pointer" }}
-              title="DJ Deck Pitch Control (±8%)"
-            />
-            <button
-              type="button"
-              onClick={handleCue}
-              style={{
-                padding: "3px 8px",
-                borderRadius: "6px",
-                border: "1px solid rgba(255,255,255,0.2)",
-                background: cuePointSec !== null ? "rgba(48,209,88,0.25)" : "rgba(255,255,255,0.08)",
-                color: "#ffffff",
-                fontSize: "10px",
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
-              title="Imposta o salta al Cue Point (Trascina file audio locale sul deck)"
-            >
-              CUE
-            </button>
-          </div>
-        </div>
-
-        {/* Volume & Details */}
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", color: "#a1a1a6" }}>
-          <Volume2 size={16} />
-          <span style={{ fontSize: "11px", fontWeight: 600 }}>{track.volume ?? 85}%</span>
-        </div>
+      {/* Unica Pillola Flottante in basso */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-7 z-40 flex justify-center px-4">
+        <FloatingPlayerPill
+          title={activeTitle}
+          artist={activeArtist}
+          artworkUrl={activeArtwork}
+          isPlaying={activeIsPlaying}
+          hasTrack={hasTrack}
+          progress={playback.progress}
+          durationSecs={activeDuration}
+          elapsedText={playback.elapsedText}
+          remainingText={playback.remainingText}
+          showVinyl={showVinyl}
+          showCover={showCover}
+          showLyrics={showLyrics}
+          blurredCoverLayer={blurredCoverLayer}
+          onToggleVinyl={handleToggleVinyl}
+          onToggleCover={handleToggleCover}
+          onToggleLyrics={handleToggleLyrics}
+          onToggleBlurredCoverLayer={() => setBlurredCoverLayer((prev) => !prev)}
+          onPlayPause={handlePlayPause}
+          onPrev={handlePrev}
+          onNext={handleNext}
+          onSeekSecs={handleSeekSecs}
+          lyricsSettingsOpen={lyricsSettingsOpen}
+          onToggleLyricsSettings={() => setLyricsSettingsOpen((v) => !v)}
+          isLocalAudio={Boolean(localTrack)}
+          onClearLocalAudio={handleClearLocalAudio}
+        />
       </div>
     </div>
   );

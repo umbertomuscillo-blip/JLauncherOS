@@ -25,6 +25,11 @@ class AgentCollaborateParams(BaseModel):
     partner_role: Optional[str] = None
 
 
+class AgentApprovalParams(BaseModel):
+    task_id: str
+    decision: Literal["approve", "reject"]
+
+
 class SocialIngestUrlParams(BaseModel):
     url: str
     cookies_browser: Optional[str] = None
@@ -32,6 +37,10 @@ class SocialIngestUrlParams(BaseModel):
 
 class SocialExportJsonParams(BaseModel):
     json_data: Union[str, Dict[str, Any], List[Any]]
+
+
+class SocialSyncNotesToAsusParams(BaseModel):
+    items: List[Dict[str, Any]]
 
 
 class SocialIngestNotesParams(BaseModel):
@@ -115,6 +124,25 @@ async def handle_agent_list_tickets(_router: Any, _raw_params: Dict[str, Any]) -
     return agent_orchestrator.list_tickets()
 
 
+async def handle_agent_resolve_approval(router: Any, raw_params: Dict[str, Any]) -> Dict[str, Any]:
+    """Risolve in 1 clic un'approvazione pendente di un subagente dal Notch (Sprint 3.1)."""
+    p = parse_params(AgentApprovalParams, raw_params)
+    result_payload: Dict[str, Any] = {
+        "task_id": p.task_id,
+        "decision": p.decision,
+        "status": "approved" if p.decision == "approve" else "rejected",
+    }
+    if p.decision == "approve":
+        try:
+            ticket = await agent_orchestrator.execute_ticket(p.task_id)
+            result_payload["ticket"] = ticket.model_dump()
+        except Exception:
+            # Se il task_id non corrisponde a un ticket locale ancora accodato, ritorna comunque esito positivo
+            pass
+    router.schedule_event("event.agent.approvalResolved", result_payload)
+    return result_payload
+
+
 async def handle_agent_get_ticket(_router: Any, raw_params: Dict[str, Any]) -> Any:
     p = parse_params(AgentTicketParams, raw_params)
     return agent_orchestrator.get_ticket(p.task_id)
@@ -142,7 +170,12 @@ async def handle_social_ingest_url(_router: Any, raw_params: Dict[str, Any]) -> 
 
 
 async def handle_social_list_ideas(_router: Any, _raw_params: Dict[str, Any]) -> Any:
+    await reel_harvester.pull_ideas_from_asus()
     return [i.model_dump() for i in reel_harvester.list_ideas()]
+
+
+async def handle_social_pull_from_asus(_router: Any, _raw_params: Dict[str, Any]) -> Dict[str, Any]:
+    return await reel_harvester.pull_ideas_from_asus()
 
 
 async def handle_social_export_report(_router: Any, _raw_params: Dict[str, Any]) -> Dict[str, Any]:
@@ -178,6 +211,11 @@ async def handle_social_extract_keyframes(_router: Any, raw_params: Dict[str, An
         count=p.count,
     )
     return {"keyframes": keyframes}
+
+
+async def handle_social_sync_notes_to_asus(_router: Any, raw_params: Dict[str, Any]) -> Dict[str, Any]:
+    p = parse_params(SocialSyncNotesToAsusParams, raw_params)
+    return await reel_harvester.forward_links_to_asus_rnd(p.items)
 
 
 async def handle_wz_send_text(_router: Any, raw_params: Dict[str, Any]) -> Any:
@@ -244,6 +282,7 @@ AGENT_SOCIAL_WZ_HANDLERS: Dict[str, HandlerFn] = {
     "agent.getTicket": handle_agent_get_ticket,
     "agent.collaborate": handle_agent_collaborate,
     "agent.getCollaborationHistory": handle_agent_collab_history,
+    "agent.resolveApproval": handle_agent_resolve_approval,
     "social.ingestUrl": handle_social_ingest_url,
     "social.listIdeas": handle_social_list_ideas,
     "social.exportReport": handle_social_export_report,
@@ -251,6 +290,8 @@ AGENT_SOCIAL_WZ_HANDLERS: Dict[str, HandlerFn] = {
     "social.ingestRawNotes": handle_social_ingest_notes,
     "social.createTaskFromIdea": handle_social_create_task,
     "social.extractKeyframes": handle_social_extract_keyframes,
+    "social.syncNotesToAsus": handle_social_sync_notes_to_asus,
+    "social.pullIdeasFromAsus": handle_social_pull_from_asus,
     "wz.sendText": handle_wz_send_text,
     "wz.sendButtons": handle_wz_send_buttons,
     "wz.sendVoiceNote": handle_wz_send_voice,

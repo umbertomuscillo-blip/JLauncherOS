@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { isTauriRuntime } from "@/services/tauriBridge";
 import { setDaemonFocusMode } from "@/services/jarvisVoiceEngine";
 import type {
   JsonRpcNotification,
@@ -181,12 +182,14 @@ export const useWebSocket = (url: string = "ws://127.0.0.1:8765/ws"): UseWebSock
     setStatus("CONNECTING");
     setError(null);
 
-    // 1. Recupera il secret effimero da Rust
+    // 1. Recupera il secret effimero da Rust (solo dentro Tauri)
     let authToken = "";
-    try {
-      authToken = await invoke<string>("get_ipc_secret");
-    } catch (e: any) {
-      console.warn("[useWebSocket] get_ipc_secret non disponibile via Tauri (ambiente web):", e);
+    if (isTauriRuntime()) {
+      try {
+        authToken = await invoke<string>("get_ipc_secret");
+      } catch (e: any) {
+        console.warn("[useWebSocket] get_ipc_secret non disponibile:", e);
+      }
     }
 
     try {

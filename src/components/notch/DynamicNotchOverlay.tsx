@@ -3,35 +3,72 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { resolveAppleSpring, SPRING_NOTCH } from '@/lib/appleSprings';
 import {
   Activity,
+  AlignLeft,
   CheckCircle2,
+  ClipboardPaste,
   Clock,
+  Cloud,
+  CloudDrizzle,
+  CloudFog,
+  CloudLightning,
+  CloudMoon,
+  CloudRain,
+  CloudSun,
+  Disc3,
   FolderDown,
   Info,
   Layers,
   LayoutGrid,
   Lightbulb,
+  Moon,
   Music,
   Pause,
   Pipette,
   Play,
   RotateCcw,
+  Settings,
   SkipBack,
   SkipForward,
+  Snowflake,
+  Sun,
   Trash2,
+  Volume2,
+  VolumeX,
   X,
   Zap,
 } from 'lucide-react';
-import { useLauncherState } from '@/context/LauncherStateContext';
 import { useVisibilityPause } from '@/context/VisibilityPauseContext';
+import { useShellSharedStore } from '@/stores/useShellSharedStore';
+import { retainMediaSubscription, useSystemMediaStore } from '@/stores/useSystemMediaStore';
+import { useInterpolatedPlayback } from '@/hooks/useInterpolatedPlayback';
+import { usePreferencesStore } from '@/stores/usePreferencesStore';
+import { useNotchWeather } from './hooks/useNotchWeather';
 import {
-  getMediaStatus,
+  BENTO_WIDGET_WIDTHS,
+  DEFAULT_BENTO_WIDGETS,
+  DEFAULT_NOTCH_TABS,
+  computeNotchDimensions,
+  isPointerInNotchZone,
+  type BentoWidgetId,
+  type NotchTab,
+  type NotchVisualState,
+} from './notchGeometry';
+import {
+  getSystemVolume,
+  getUniHubUpcomingEvents,
   launchApp,
   mediaNextTrack,
   mediaPlayPause,
   mediaPreviousTrack,
+  mediaSeek,
+  onNotchHoverEnter,
+  onNotchHoverLeave,
+  openVinylStudio,
   setNotchExpanded,
+  setSystemVolume,
+  type UniCalendarEvent,
 } from '@/services/tauriBridge';
-import { MacAppSquircleIcon } from '@/components/icons/LaunchMeIcons';
+import { AppIcon } from '@/components/grid/AppIcon';
 import { MOCK_APPS } from '@/dev/mockApps';
 import {
   formatShortMonth,
@@ -40,111 +77,61 @@ import {
   type LaunchMeLang,
 } from '@/i18n/launchmeLocale';
 import { useIPCBridge } from '@/context/IPCBridgeContext';
-import { onJarvisInvoke, type JarvisInvokeSource } from '@/services/jarvisBridge';
-import { speakJarvis, stopJarvisSpeech } from '@/services/jarvisVoiceEngine';
-import { SubagentAvatars, type SubagentRole, type SubagentStatus } from './SubagentAvatars';
+import { invokeJarvis, onJarvisInvoke, type JarvisInvokeSource } from '@/services/jarvisBridge';
+import { speakJarvis, startWakeWordListener, stopJarvisSpeech } from '@/services/jarvisVoiceEngine';
+import { SubagentAvatars, type PendingAgentApproval, type SubagentRole, type SubagentStatus } from './SubagentAvatars';
 import { PixelPet } from './PixelPet';
 import { PocketShelf } from './PocketShelf';
-import { PrecisionTimer } from './PrecisionTimer';
+import { PrecisionTimer, type TimerMode } from './PrecisionTimer';
 import { ColorSamplingHub } from './ColorSamplingHub';
+import { LedControlPanel } from './LedControlPanel';
+import {
+  NotchConfigPanel,
+  type CalendarWidgetSize,
+  type NotchConfigurableTab,
+} from './NotchConfigPanel';
+import {
+  useNightLabV2Store,
+  type BinauralRoomId,
+  type HeadphoneEqPresetId,
+} from '@/stores/useNightLabV2Store';
 import type { MediaTrackInfo, NotchMetrics } from '~types';
 
-export type NotchVisualState = 'jarvis' | 'alert' | 'media-expanded' | 'media' | 'idle';
-export type NotchTab = 'bento' | 'media' | 'shelf' | 'timer' | 'colors';
+export {
+  BENTO_WIDGET_WIDTHS,
+  DEFAULT_BENTO_WIDGETS,
+  DEFAULT_NOTCH_TABS,
+  computeNotchDimensions,
+  isPointerInNotchZone,
+  type BentoWidgetId,
+  type NotchTab,
+  type NotchVisualState,
+};
 
-/**
- * Calcola le dimensioni e il raggio di curvatura del Notch in base allo stato interattivo
- * e alle caratteristiche fisiche dello schermo rilevate da Cocoa.
- */
-export function computeNotchDimensions(
-  visualState: NotchVisualState,
-  notchMetrics: NotchMetrics,
-  activeTab: NotchTab = 'media',
-) {
-  const hasNotch = notchMetrics.hasNotch;
-  const barHeight =
-    notchMetrics.menuBarHeight && notchMetrics.menuBarHeight > 0
-      ? notchMetrics.menuBarHeight
-      : notchMetrics.notchHeight;
-  switch (visualState) {
-    case 'jarvis':
-      // Canvas HUD (1.1.E): il Notch si espande verso il basso per ospitare la risposta di JARVIS.
-      return {
-        width: 500,
-        height: 160 + (hasNotch ? barHeight * 0.5 : 0),
-        borderRadius: 28,
-      };
-    case 'alert':
-      return {
-        width: Math.max(notchMetrics.notchWidth + 150, 360),
-        height: Math.max(barHeight, 40),
-        borderRadius: 24,
-      };
-    case 'media-expanded': {
-      const notchPad = hasNotch ? barHeight : 0;
-      if (activeTab === 'bento') {
-        return {
-          width: 720,
-          height: 172 + notchPad,
-          borderRadius: 28,
-        };
-      }
-      if (activeTab === 'shelf') {
-        return {
-          width: 500,
-          height: 142 + notchPad,
-          borderRadius: 28,
-        };
-      }
-      if (activeTab === 'timer') {
-        return {
-          width: 480,
-          height: 142 + notchPad,
-          borderRadius: 28,
-        };
-      }
-      if (activeTab === 'colors') {
-        return {
-          width: 460,
-          height: 132 + notchPad,
-          borderRadius: 28,
-        };
-      }
-      return {
-        width: 440,
-        height: 132 + notchPad,
-        borderRadius: 28,
-      };
-    }
-    case 'media':
-      return {
-        width: hasNotch ? Math.max(notchMetrics.notchWidth + 240, 420) : 380,
-        height: Math.max(barHeight, 40),
-        borderRadius: 24,
-      };
-    case 'idle':
+function renderWeatherIcon(iconName: string) {
+  switch (iconName) {
+    case 'Sun':
+      return <Sun size={15} className="text-amber-300 shrink-0" />;
+    case 'Moon':
+      return <Moon size={15} className="text-indigo-300 shrink-0" />;
+    case 'CloudSun':
+      return <CloudSun size={15} className="text-amber-200 shrink-0" />;
+    case 'CloudMoon':
+      return <CloudMoon size={15} className="text-indigo-200 shrink-0" />;
+    case 'CloudRain':
+      return <CloudRain size={15} className="text-sky-300 shrink-0" />;
+    case 'CloudDrizzle':
+      return <CloudDrizzle size={15} className="text-teal-300 shrink-0" />;
+    case 'CloudLightning':
+      return <CloudLightning size={15} className="text-yellow-300 shrink-0" />;
+    case 'Snowflake':
+      return <Snowflake size={15} className="text-sky-200 shrink-0" />;
+    case 'CloudFog':
+      return <CloudFog size={15} className="text-zinc-300 shrink-0" />;
+    case 'Cloud':
     default:
-      return {
-        width: hasNotch ? notchMetrics.notchWidth : 180,
-        height: hasNotch ? notchMetrics.notchHeight : Math.max(barHeight, 28),
-        borderRadius: hasNotch ? 16 : 24,
-      };
+      return <Cloud size={15} className="text-slate-300 shrink-0" />;
   }
-}
-
-/**
- * Determina se un punto (cursore mouse) si trova all'interno della zona cieca del Notch.
- */
-export function isPointerInNotchZone(
-  pointerX: number,
-  pointerY: number,
-  screenWidth: number,
-  metrics: NotchMetrics,
-): boolean {
-  const screenCenterX = screenWidth / 2;
-  const notchHalfWidth = (metrics.hasNotch ? metrics.notchWidth : 180) / 2 + 16;
-  const notchMaxY = metrics.hasNotch ? metrics.notchHeight + 24 : 48;
-  return pointerY <= notchMaxY && Math.abs(pointerX - screenCenterX) <= notchHalfWidth;
 }
 
 interface JarvisCard {
@@ -169,7 +156,10 @@ function summarizeTicket(t: TicketResultPayload): string {
 }
 
 export const DynamicNotchOverlay: React.FC = () => {
-  const { notchMetrics: rawNotchMetrics, lastNotice, apps, theme } = useLauncherState();
+  const rawNotchMetrics = useShellSharedStore((s) => s.notchMetrics);
+  const lastNotice = useShellSharedStore((s) => s.lastNotice);
+  const apps = useShellSharedStore((s) => s.apps);
+  const theme = useShellSharedStore((s) => s.theme);
   const isBrowserSim =
     typeof window !== 'undefined' && !('__TAURI_INTERNALS__' in window);
   const simParams = isBrowserSim ? new URLSearchParams(window.location.search) : null;
@@ -197,48 +187,422 @@ export const DynamicNotchOverlay: React.FC = () => {
   const [showTranscript, setShowTranscript] = useState(true);
   const [transcript, setTranscript] = useState('');
   const [agentStatuses, setAgentStatuses] = useState<Partial<Record<SubagentRole, SubagentStatus>>>({});
+  const [hangingScreenshots, setHangingScreenshots] = useState<
+    Array<{ id: string; name: string; path: string; size_kb: number; time_label: string; preview_data_url: string }>
+  >([]);
+  const [pendingCalendarProposal, setPendingCalendarProposal] = useState<{
+    id: string;
+    title: string;
+    date_label: string;
+    time_label: string;
+    sender: string;
+  } | null>(null);
+  const [wakeWordEnabled, setWakeWordEnabled] = useState<boolean>(true);
 
-  const [mediaInfo, setMediaInfo] = useState<MediaTrackInfo | null>(
-    isSimMedia
-      ? {
-          state: 'playing',
-          title: 'How Deep Is Your Love',
-          artist: 'Calvin Harris & Disciples',
-          album: 'Motion',
-          player: 'spotify',
-          durationSecs: 212,
-          positionSecs: 64,
-        }
-      : null,
-  );
+  const storeMediaInfo = useSystemMediaStore((s) => s.mediaInfo);
+  const refreshMediaNow = useSystemMediaStore((s) => s.refreshNow);
+  const mediaInfo: MediaTrackInfo | null = isSimMedia
+    ? {
+        state: 'playing',
+        title: 'How Deep Is Your Love',
+        artist: 'Calvin Harris & Disciples',
+        album: 'Motion',
+        player: 'spotify',
+        durationSecs: 212,
+        positionSecs: 64,
+      }
+    : storeMediaInfo;
   const [activeAlert, setActiveAlert] = useState<string | null>(null);
   const [isMediaExpanded, setIsMediaExpanded] = useState(false);
   const [activeTab, setActiveTab] = useState<NotchTab>('bento');
-  const [bentoTimerSecs, setBentoTimerSecs] = useState<number>(19 * 60 + 26);
+  const [timerMode, setTimerMode] = useState<TimerMode>('countdown');
+  const [timerDurationMins, setTimerDurationMins] = useState<number>(5);
+  const [bentoTimerSecs, setBentoTimerSecs] = useState<number>(5 * 60);
   const [bentoTimerRunning, setBentoTimerRunning] = useState<boolean>(false);
   const [ledPower, setLedPower] = useState<boolean>(false);
   const [ledAudioSync, setLedAudioSync] = useState<boolean>(false);
+  const [enabledTabs, setEnabledTabs] = useState<NotchConfigurableTab[]>(() => {
+    try {
+      const raw = localStorage.getItem('jlauncheros_notch_tabs_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed as NotchConfigurableTab[];
+        }
+      }
+    } catch {
+      // ignore storage error
+    }
+    return DEFAULT_NOTCH_TABS;
+  });
+  const handleChangeEnabledTabs = useCallback(
+    (next: NotchConfigurableTab[]) => {
+      const safe = next.length > 0 ? next : ['bento' as NotchConfigurableTab];
+      setEnabledTabs(safe);
+      if (activeTab !== 'settings' && activeTab !== 'led' && !safe.includes(activeTab)) {
+        setActiveTab(safe[0] ?? 'bento');
+      }
+      void usePreferencesStore.getState().patch({ jlauncheros_notch_tabs_v1: safe });
+    },
+    [activeTab],
+  );
+  const [bentoWidgets, setBentoWidgets] = useState<BentoWidgetId[]>(() => {
+    try {
+      const raw = localStorage.getItem('jlauncheros_notch_bento_widgets_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed as BentoWidgetId[];
+        }
+      }
+    } catch {
+      // ignore storage error
+    }
+    return DEFAULT_BENTO_WIDGETS;
+  });
+  const handleChangeBentoWidgets = useCallback((next: BentoWidgetId[]) => {
+    const safe = next.length > 0 ? next : ['timer' as BentoWidgetId];
+    setBentoWidgets(safe);
+    void usePreferencesStore.getState().patch({ jlauncheros_notch_bento_widgets_v1: safe });
+  }, []);
+  const [quickAppIds, setQuickAppIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('jlauncheros_notch_quick_apps_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.filter((x): x is string => typeof x === 'string').slice(0, 6);
+      }
+    } catch {
+      // ignore storage error
+    }
+    return [];
+  });
+  const handleChangeQuickApps = useCallback((ids: string[]) => {
+    const next = ids.slice(0, 6);
+    setQuickAppIds(next);
+    void usePreferencesStore.getState().patch({ jlauncheros_notch_quick_apps_v1: next });
+  }, []);
+  const [calendarSize, setCalendarSize] = useState<CalendarWidgetSize>(() => {
+    try {
+      const saved = localStorage.getItem('jlauncheros_notch_calendar_size_v1');
+      if (saved === '1x1' || saved === '2x1') return saved;
+    } catch {
+      // ignore storage error
+    }
+    return '2x1';
+  });
+  const handleChangeCalendarSize = useCallback((sz: CalendarWidgetSize) => {
+    setCalendarSize(sz);
+    void usePreferencesStore.getState().patch({ jlauncheros_notch_calendar_size_v1: sz });
+  }, []);
+  const [uniEvents, setUniEvents] = useState<UniCalendarEvent[]>([]);
+  const [audioProfile, setAudioProfile] = useState<'studio' | 'cinema' | 'club' | 'cuffie'>(() => {
+    try {
+      const saved = localStorage.getItem('jlauncheros_audio_profile_v1');
+      if (saved === 'studio' || saved === 'cinema' || saved === 'club' || saved === 'cuffie') {
+        return saved;
+      }
+    } catch {
+      // ignore storage error
+    }
+    return 'studio';
+  });
+  const [systemVolume, setSystemVolumeState] = useState<number>(65);
+  const volumeTimerRef = useRef<number | null>(null);
+  const latestVolumeRef = useRef<number>(65);
+
+  const scheduleSystemVolume = useCallback((nextVol: number, immediate = false) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(nextVol)));
+    latestVolumeRef.current = clamped;
+    setSystemVolumeState(clamped);
+    if (immediate) {
+      if (volumeTimerRef.current !== null) {
+        window.clearTimeout(volumeTimerRef.current);
+        volumeTimerRef.current = null;
+      }
+      window.dispatchEvent(new CustomEvent('jlauncheros:system-volume-changed', { detail: clamped }));
+      void setSystemVolume(clamped);
+      return;
+    }
+    if (volumeTimerRef.current !== null) return;
+    volumeTimerRef.current = window.setTimeout(() => {
+      volumeTimerRef.current = null;
+      const target = latestVolumeRef.current;
+      window.dispatchEvent(new CustomEvent('jlauncheros:system-volume-changed', { detail: target }));
+      void setSystemVolume(target);
+    }, 70);
+  }, []);
+  const [teleprompterText, setTeleprompterText] = useState<string>(() => {
+    try {
+      return (
+        localStorage.getItem('jlauncheros_teleprompter_text') ||
+        'Benvenuti in JLauncherOS vNext. Usa questo Teleprompter sotto la tacca per esami orali UniBa ITPS, demo o pitch rapidi senza staccare lo sguardo dalla webcam.'
+      );
+    } catch {
+      return 'Benvenuti in JLauncherOS vNext Teleprompter.';
+    }
+  });
+  const [teleprompterPlaying, setTeleprompterPlaying] = useState<boolean>(false);
+  const [teleprompterSpeed, setTeleprompterSpeed] = useState<number>(1);
+  const [teleprompterOffset, setTeleprompterOffset] = useState<number>(0);
+  const [pendingAgentApprovals, setPendingAgentApprovals] = useState<PendingAgentApproval[]>([]);
+
+  useEffect(() => {
+    const unsubApproval = subscribe(
+      'event.agent.approvalRequested',
+      (params: { task_id?: string; role?: SubagentRole; label?: string }) => {
+        if (!params?.task_id) return;
+        setPendingAgentApprovals((prev) => [
+          {
+            id: params.task_id!,
+            role: params.role ?? 'CodeDevAgent',
+            label: params.label ?? 'Approva task agente',
+          },
+          ...prev.filter((a) => a.id !== params.task_id),
+        ]);
+      },
+    );
+    return () => unsubApproval();
+  }, [subscribe]);
+
+  const handleResolveAgentApproval = useCallback(
+    (id: string, decision: 'approve' | 'reject') => {
+      setPendingAgentApprovals((prev) => prev.filter((a) => a.id !== id));
+      if (isAuthenticated) {
+        void call('agent.resolveApproval', { task_id: id, decision }).catch(() => {});
+      }
+    },
+    [call, isAuthenticated],
+  );
+
+  useEffect(() => {
+    if (!teleprompterPlaying || isAnimationPaused || activeTab !== 'teleprompter' || !isMediaExpanded) {
+      return;
+    }
+    let rafId: number | null = null;
+    let lastTs = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      setTeleprompterOffset((prev) => prev + dt * 26 * teleprompterSpeed);
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [teleprompterPlaying, teleprompterSpeed, isAnimationPaused, activeTab, isMediaExpanded]);
+
+  useEffect(() => {
+    const onVolumeSync = (ev: Event) => {
+      const next = (ev as CustomEvent<number>).detail;
+      if (typeof next === 'number' && Number.isFinite(next)) {
+        latestVolumeRef.current = next;
+        setSystemVolumeState(next);
+      }
+    };
+    window.addEventListener('jlauncheros:system-volume-changed', onVolumeSync);
+    return () => {
+      window.removeEventListener('jlauncheros:system-volume-changed', onVolumeSync);
+      if (volumeTimerRef.current !== null) {
+        window.clearTimeout(volumeTimerRef.current);
+        volumeTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void getSystemVolume().then((v) => {
+      if (active) {
+        latestVolumeRef.current = v;
+        setSystemVolumeState(v);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void getUniHubUpcomingEvents().then((list) => {
+      if (active) setUniEvents(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Funzione #2 (Glance Hanging Screenshots) & #4 (Pending Calendar Proposals) + Wake-Word "Hey Jarvis"
+  useEffect(() => {
+    if (!isAuthenticated || isAnimationPaused) return;
+    let active = true;
+    const pollSecretaryAndShots = async () => {
+      try {
+        const shotsRes = await call<{
+          screenshots?: Array<{ id: string; name: string; path: string; size_kb: number; time_label: string; preview_data_url: string }>;
+        }>('system.getHangingScreenshots');
+        if (active && shotsRes.result?.screenshots) {
+          setHangingScreenshots(shotsRes.result.screenshots.slice(0, 2));
+        }
+        const secRes = await call<{
+          calendar_proposals?: Array<{
+            id: string;
+            title: string;
+            date_label: string;
+            time_label: string;
+            sender: string;
+            status: string;
+          }>;
+        }>('system.getSecretaryHub');
+        if (active && secRes.result?.calendar_proposals) {
+          const firstPending = secRes.result.calendar_proposals.find((p) => p.status === 'pending') || null;
+          setPendingCalendarProposal(firstPending);
+        }
+      } catch {
+        // ignore offline polling errors
+      }
+    };
+    void pollSecretaryAndShots();
+    const iv = window.setInterval(() => void pollSecretaryAndShots(), 15000);
+    return () => {
+      active = false;
+      window.clearInterval(iv);
+    };
+  }, [isAuthenticated, isAnimationPaused, call]);
+
+  useEffect(() => {
+    if (!wakeWordEnabled) return;
+    const stop = startWakeWordListener(
+      (spokenCmd) => {
+        const low = spokenCmd.toLowerCase();
+        if (low.includes('chiamami') || low.includes('chiama il mio telefono')) {
+          void call('system.triggerPhoneCall', {
+            message: 'Eccomi Umberto! Mi hai svegliato con la voce sul Mac e ora ti sto chiamando sul telefono!',
+            reason: 'Comando Vocale Hey Jarvis',
+          });
+          return;
+        }
+        void invokeJarvis(spokenCmd, 'voice');
+      },
+      () => {
+        setIsMediaExpanded(true);
+      },
+    );
+    return () => stop();
+  }, [wakeWordEnabled, call]);
+
+  // Scorciatoia Hold-to-Talk Stile Atticus (Ctrl + Option + Spazio)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.altKey && e.code === 'Space') {
+        e.preventDefault();
+        void speakJarvis('Dimmi Umberto, ti ascolto.', { forceVip: true });
+        setIsMediaExpanded(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const weatherReport = useNotchWeather(isAnimationPaused, theme.wallpaper?.weatherCity);
+  const v2Enabled = useNightLabV2Store((s) => s.enabled);
+  const v2Notch = useNightLabV2Store((s) => s.features.notchEqWeatherTimer);
+  const binauralRoom = useNightLabV2Store((s) => s.binauralRoom);
+  const setBinauralRoom = useNightLabV2Store((s) => s.setBinauralRoom);
+  const headphoneEqPreset = useNightLabV2Store((s) => s.headphoneEqPreset);
+  const setHeadphoneEqPreset = useNightLabV2Store((s) => s.setHeadphoneEqPreset);
 
   const lang: LaunchMeLang = (theme.language as LaunchMeLang) || 'it';
   const msg = getMessages(lang);
+
+  const handleTimerModeChange = useCallback(
+    (nextMode: TimerMode) => {
+      setBentoTimerRunning(false);
+      setTimerMode(nextMode);
+      setBentoTimerSecs(nextMode === 'stopwatch' ? 0 : timerDurationMins * 60);
+    },
+    [timerDurationMins],
+  );
+
+  const handleTimerSetMinutes = useCallback((mins: number) => {
+    const clamped = Math.max(1, Math.min(60, Math.round(mins)));
+    setBentoTimerRunning(false);
+    setTimerMode('countdown');
+    setTimerDurationMins(clamped);
+    setBentoTimerSecs(clamped * 60);
+  }, []);
+
+  const handleTimerReset = useCallback(() => {
+    setBentoTimerRunning(false);
+    setBentoTimerSecs(timerMode === 'stopwatch' ? 0 : timerDurationMins * 60);
+  }, [timerMode, timerDurationMins]);
 
   useEffect(() => {
     if (!bentoTimerRunning || isAnimationPaused) return;
     const id = window.setInterval(() => {
       setBentoTimerSecs((prev) => {
+        if (timerMode === 'stopwatch') {
+          return prev + 1;
+        }
         if (prev <= 1) {
           setBentoTimerRunning(false);
+          setActiveAlert('Timer completato!');
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [bentoTimerRunning, isAnimationPaused]);
+  }, [bentoTimerRunning, timerMode, isAnimationPaused]);
 
   const alertTimerRef = useRef<number | null>(null);
   const hoverCloseTimerRef = useRef<number | null>(null);
   const openedByHoverRef = useRef<boolean>(false);
+  const jarvisCardRef = useRef<JarvisCard | null>(null);
+  jarvisCardRef.current = jarvisCard;
+
+  // Monitor globale macOS (Cocoa): apertura/chiusura Notch affidabile anche in background
+  useEffect(() => {
+    let unlistenEnter: (() => void) | undefined;
+    let unlistenLeave: (() => void) | undefined;
+    let cancelled = false;
+
+    void onNotchHoverEnter(() => {
+      if (hoverCloseTimerRef.current !== null) {
+        window.clearTimeout(hoverCloseTimerRef.current);
+        hoverCloseTimerRef.current = null;
+      }
+      if (jarvisCardRef.current) return;
+      setIsMediaExpanded((prev) => {
+        if (!prev) {
+          openedByHoverRef.current = true;
+          return true;
+        }
+        return prev;
+      });
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlistenEnter = fn;
+    });
+
+    void onNotchHoverLeave(() => {
+      if (jarvisCardRef.current) return;
+      if (openedByHoverRef.current) {
+        openedByHoverRef.current = false;
+        setIsMediaExpanded(false);
+      }
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlistenLeave = fn;
+    });
+
+    return () => {
+      cancelled = true;
+      unlistenEnter?.();
+      unlistenLeave?.();
+    };
+  }, []);
 
   const closeJarvis = useCallback((source: 'keyboard' | 'vad_mic' = 'keyboard') => {
     stopJarvisSpeech(source);
@@ -251,7 +615,7 @@ export const DynamicNotchOverlay: React.FC = () => {
     setTranscript('');
   }, [call, isAuthenticated]);
 
-  // Invocazione JARVIS (⇧J dal Launcher o voce): dispatch + esecuzione ticket sul subagente
+  // Invocazione JARVIS (⇧J dal Launcher o voce): controlla prima learned_shortcuts, poi dispatch sul subagente
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let cancelled = false;
@@ -259,6 +623,34 @@ export const DynamicNotchOverlay: React.FC = () => {
       setJarvisCard({ prompt: p.prompt, answer: '', status: 'thinking', source: p.source });
       void (async () => {
         try {
+          const shortcutRes = await call<{
+            matched?: boolean;
+            shortcut?: { trigger?: string; description?: string };
+            frontend_actions?: Array<{ type?: string; target?: string; minutes?: number }>;
+          }>('system.executeLearnedShortcut', { query: p.prompt });
+
+          if (shortcutRes.result?.matched) {
+            for (const act of shortcutRes.result.frontend_actions ?? []) {
+              if (act.type === 'start_timer') {
+                const mins = Math.max(1, Number(act.minutes) || 45);
+                setTimerMode('countdown');
+                setTimerDurationMins(mins);
+                setBentoTimerSecs(mins * 60);
+                setBentoTimerRunning(true);
+              }
+            }
+            const scDesc =
+              shortcutRes.result.shortcut?.description ||
+              shortcutRes.result.shortcut?.trigger ||
+              p.prompt;
+            const scText = `⚡ Routine eseguita: ${scDesc}`;
+            setJarvisCard((prev) => (prev ? { ...prev, answer: scText, status: 'done' } : prev));
+            if (p.source === 'voice') {
+              void speakJarvis(`Ho avviato la routine ${shortcutRes.result.shortcut?.trigger ?? ''}`);
+            }
+            return;
+          }
+
           const dispatched = await call<TicketResultPayload>('agent.dispatchTask', { prompt: p.prompt });
           const executed = await call<TicketResultPayload>('agent.executeTicket', {
             task_id: dispatched.result.task_id,
@@ -361,7 +753,9 @@ export const DynamicNotchOverlay: React.FC = () => {
   const handleToggleLedPower = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
-      const next = !ledPower;
+      const openingPanel = activeTab !== 'led';
+      const next = openingPanel ? true : !ledPower;
+      setActiveTab(openingPanel ? 'led' : 'bento');
       setLedPower(next);
       if (!isAuthenticated) return;
       void call<{ power?: boolean }>('iot.led.setPower', { power: next })
@@ -370,7 +764,7 @@ export const DynamicNotchOverlay: React.FC = () => {
         })
         .catch((err) => console.error('[DynamicNotch] iot.led.setPower fallito:', err));
     },
-    [ledPower, isAuthenticated, call],
+    [activeTab, ledPower, isAuthenticated, call],
   );
 
   const handleToggleLedAudioSync = useCallback(
@@ -378,6 +772,7 @@ export const DynamicNotchOverlay: React.FC = () => {
       e.stopPropagation();
       const next = !ledAudioSync;
       setLedAudioSync(next);
+      setActiveTab('led');
       if (!isAuthenticated) return;
       const rpcMethod = next ? 'iot.led.startAudioSync' : 'iot.led.stopAudioSync';
       const params = next ? { mode: 'bass_pulse' } : {};
@@ -428,59 +823,50 @@ export const DynamicNotchOverlay: React.FC = () => {
     }
   }, [lastNotice]);
 
-  // 2. Polling Media nativo: attivo SOLO se le animazioni non sono in pausa (0% CPU) e non siamo in simMedia
+  // 2. Sottoscrizione al poller Media centralizzato in Rust (zero setInterval nel frontend)
   useEffect(() => {
     if (isAnimationPaused || isSimMedia) return;
-
-    let isMounted = true;
-    const fetchMedia = async () => {
-      try {
-        const status = await getMediaStatus();
-        if (isMounted) {
-          setMediaInfo(status);
-        }
-      } catch (err) {
-        console.warn('[DynamicNotch] Lettura media fallita:', err);
-      }
-    };
-
-    void fetchMedia();
-    const interval = window.setInterval(fetchMedia, 2000);
-
-    return () => {
-      isMounted = false;
-      window.clearInterval(interval);
-    };
+    return retainMediaSubscription();
   }, [isAnimationPaused, isSimMedia]);
 
-  // Sincronizzazione espansione finestra Cocoa nativa
-  useEffect(() => {
-    void setNotchExpanded(isMediaExpanded || jarvisCard !== null);
-  }, [isMediaExpanded, jarvisCard]);
-  const handleTogglePlay = useCallback(async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    await mediaPlayPause();
-    const updated = await getMediaStatus();
-    setMediaInfo(updated);
-  }, []);
+  const handleTogglePlay = useCallback(
+    async (e: React.MouseEvent) => {
+      e.stopPropagation();
+      await mediaPlayPause();
+      await refreshMediaNow();
+    },
+    [refreshMediaNow],
+  );
 
-  const handleNext = useCallback(async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    await mediaNextTrack();
-    const updated = await getMediaStatus();
-    setMediaInfo(updated);
-  }, []);
+  const handleNext = useCallback(
+    async (e: React.MouseEvent) => {
+      e.stopPropagation();
+      await mediaNextTrack();
+      await refreshMediaNow();
+    },
+    [refreshMediaNow],
+  );
 
-  const handlePrev = useCallback(async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    await mediaPreviousTrack();
-    const updated = await getMediaStatus();
-    setMediaInfo(updated);
-  }, []);
+  const handlePrev = useCallback(
+    async (e: React.MouseEvent) => {
+      e.stopPropagation();
+      await mediaPreviousTrack();
+      await refreshMediaNow();
+    },
+    [refreshMediaNow],
+  );
 
   const hasNotch = notchMetrics.hasNotch;
   const isPlaying = mediaInfo?.state === 'playing';
   const hasTrack = Boolean(mediaInfo?.title);
+  const syncedAtClientMs = useSystemMediaStore((s) => s.syncedAtClientMs);
+  const notchPlayback = useInterpolatedPlayback({
+    basePositionSecs: mediaInfo?.positionSecs ?? 0,
+    durationSecs: mediaInfo?.durationSecs ?? 0,
+    isPlaying: isPlaying && !isAnimationPaused,
+    syncedAtClientMs,
+    intervalMs: 250,
+  });
 
   // Selezione icona per gli alert
   const getAlertIcon = (text: string) => {
@@ -516,7 +902,18 @@ export const DynamicNotchOverlay: React.FC = () => {
     visualState = 'idle';
   }
 
-  const dim = computeNotchDimensions(visualState, notchMetrics, activeTab);
+  const hasActiveTimer = bentoTimerRunning || (timerMode === 'stopwatch' && bentoTimerSecs > 0);
+  const dim = computeNotchDimensions(visualState, notchMetrics, activeTab, bentoWidgets, hasActiveTimer, calendarSize);
+
+  // Sincronizzazione espansione e dimensioni finestra Cocoa nativa (anti-clipping modulabile)
+  useEffect(() => {
+    const expanded = isMediaExpanded || jarvisCard !== null;
+    if (expanded) {
+      void setNotchExpanded(true, Math.ceil(dim.width + 48), Math.ceil(dim.height + 24));
+    } else {
+      void setNotchExpanded(false);
+    }
+  }, [isMediaExpanded, jarvisCard, dim.width, dim.height]);
 
   const springTransition = resolveAppleSpring(Boolean(prefersReduced), SPRING_NOTCH);
 
@@ -631,7 +1028,12 @@ export const DynamicNotchOverlay: React.FC = () => {
               className="flex flex-col w-full h-full px-4 pb-3 gap-2 text-white"
             >
               <div className="flex items-center justify-between gap-2">
-                <SubagentAvatars statuses={agentStatuses} paused={isAnimationPaused} />
+                <SubagentAvatars
+                  statuses={agentStatuses}
+                  paused={isAnimationPaused}
+                  pendingApprovals={pendingAgentApprovals}
+                  onResolveApproval={handleResolveAgentApproval}
+                />
                 <div className="flex items-center gap-2">
                   {jarvisCard.source === 'voice' && (
                     <button
@@ -707,7 +1109,7 @@ export const DynamicNotchOverlay: React.FC = () => {
                     className="w-6 h-6 rounded-md object-cover border border-white/20 shrink-0 shadow-sm"
                   />
                 ) : (
-                  <div className="w-6 h-6 rounded-md bg-gradient-to-tr from-pink-500 to-purple-600 flex items-center justify-center shrink-0 shadow-sm">
+                  <div className="w-6 h-6 rounded-md bg-gradient-to-tr from-[#0a84ff] to-sky-400 flex items-center justify-center shrink-0 shadow-sm">
                     <Music size={12} className="text-white" />
                   </div>
                 )}
@@ -735,24 +1137,24 @@ export const DynamicNotchOverlay: React.FC = () => {
               {/* Ala Destra: Artista compatto (se hasNotch) + Equalizzatore animato */}
               <div className="flex items-center justify-end gap-2 min-w-0 flex-1">
                 {hasNotch && mediaInfo.artist && (
-                  <span className="text-[10px] text-white/65 truncate max-w-[74px] text-right">
+                  <span className="text-[10px] text-white/65 truncate max-w-[110px] text-right">
                     {mediaInfo.artist}
                   </span>
                 )}
                 <div className="flex items-end gap-1 h-3.5 shrink-0 px-0.5" aria-hidden="true">
                 {[
-                  { id: 'b1', h: [4, 14, 6, 12, 4], dur: 0.65 },
-                  { id: 'b2', h: [8, 4, 14, 6, 8], dur: 0.55 },
-                  { id: 'b3', h: [6, 14, 8, 4, 6], dur: 0.75 },
-                  { id: 'b4', h: [12, 6, 4, 14, 12], dur: 0.6 },
-                  { id: 'b5', h: [5, 12, 14, 8, 5], dur: 0.7 },
+                  { id: 'b1', sy: [0.28, 1, 0.42, 0.85, 0.28], dur: 0.65 },
+                  { id: 'b2', sy: [0.57, 0.28, 1, 0.42, 0.57], dur: 0.55 },
+                  { id: 'b3', sy: [0.42, 1, 0.57, 0.28, 0.42], dur: 0.75 },
+                  { id: 'b4', sy: [0.85, 0.42, 0.28, 1, 0.85], dur: 0.6 },
+                  { id: 'b5', sy: [0.35, 0.85, 1, 0.57, 0.35], dur: 0.7 },
                 ].map((bar) => (
                   <motion.span
                     key={bar.id}
                     animate={
                       isAnimationPaused
-                        ? { height: 6 }
-                        : { height: bar.h }
+                        ? { scaleY: 0.4 }
+                        : { scaleY: bar.sy }
                     }
                     transition={
                       isAnimationPaused
@@ -765,8 +1167,9 @@ export const DynamicNotchOverlay: React.FC = () => {
                     }
                     style={{
                       background: 'linear-gradient(to top, #10b981, #06b6d4)',
+                      willChange: 'transform',
                     }}
-                    className="w-[2.5px] rounded-full shadow-[0_0_8px_rgba(16,185,129,0.5)]"
+                    className="h-3.5 w-[2.5px] origin-bottom rounded-full shadow-[0_0_8px_rgba(16,185,129,0.5)]"
                   />
                 ))}
                 </div>
@@ -783,97 +1186,159 @@ export const DynamicNotchOverlay: React.FC = () => {
               exit={{ opacity: 0, y: 4 }}
               transition={{ duration: 0.22 }}
               style={{
-                paddingTop: hasNotch ? `${Math.max(notchMetrics.notchHeight - 4, 28)}px` : '8px',
+                paddingTop: hasNotch ? `${Math.max(notchMetrics.notchHeight + 8, 36)}px` : '8px',
               }}
               className="flex flex-col justify-between w-full h-full px-3.5 pb-3 gap-1"
             >
               {/* Header Tab Bar di Navigazione Rapida */}
-              <div className="flex items-center justify-between w-full px-1 border-b border-white/10 pb-1">
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setActiveTab('bento');
-                    }}
-                    className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium transition-all ${
-                      activeTab === 'bento'
-                        ? 'bg-white/22 text-white font-bold'
-                        : 'text-white/50 hover:text-white'
-                    }`}
-                  >
-                    <LayoutGrid size={11} />
-                    <span>Bento</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setActiveTab('media');
-                    }}
-                    className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium transition-all ${
-                      activeTab === 'media'
-                        ? 'bg-white/20 text-white font-bold'
-                        : 'text-white/50 hover:text-white'
-                    }`}
-                  >
-                    <Music size={11} />
-                    <span>Musica</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setActiveTab('shelf');
-                    }}
-                    className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium transition-all ${
-                      activeTab === 'shelf'
-                        ? 'bg-[#0a84ff]/30 text-[#0a84ff] font-bold border border-[#0a84ff]/40'
-                        : 'text-white/50 hover:text-white'
-                    }`}
-                  >
-                    <FolderDown size={11} />
-                    <span>Shelf & AirDrop</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setActiveTab('timer');
-                    }}
-                    className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium transition-all ${
-                      activeTab === 'timer'
-                        ? 'bg-amber-500/30 text-amber-300 font-bold border border-amber-500/40'
-                        : 'text-white/50 hover:text-white'
-                    }`}
-                  >
-                    <Clock size={11} />
-                    <span>Timer</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setActiveTab('colors');
-                    }}
-                    className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium transition-all ${
-                      activeTab === 'colors'
-                        ? 'bg-purple-500/30 text-purple-300 font-bold border border-purple-500/40'
-                        : 'text-white/50 hover:text-white'
-                    }`}
-                  >
-                    <Pipette size={11} />
-                    <span>Colors</span>
-                  </button>
+              <div className="flex items-center justify-between w-full px-1 border-b border-white/10 pb-1 gap-2">
+                <div className="flex items-center gap-1 min-w-0">
+                  {enabledTabs.map((tabId) => {
+                    const isActive = activeTab === tabId;
+                    if (tabId === 'bento') {
+                      return (
+                        <button
+                          key={tabId}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveTab('bento');
+                          }}
+                          className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                            isActive ? 'bg-white/22 text-white font-bold' : 'text-white/50 hover:text-white'
+                          }`}
+                        >
+                          <LayoutGrid size={11} />
+                          <span>Bento</span>
+                        </button>
+                      );
+                    }
+                    if (tabId === 'media') {
+                      return (
+                        <button
+                          key={tabId}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveTab('media');
+                          }}
+                          className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                            isActive ? 'bg-white/20 text-white font-bold' : 'text-white/50 hover:text-white'
+                          }`}
+                        >
+                          <Music size={11} />
+                          <span>Musica</span>
+                        </button>
+                      );
+                    }
+                    if (tabId === 'shelf') {
+                      return (
+                        <button
+                          key={tabId}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveTab('shelf');
+                          }}
+                          title="Shelf & AirDrop"
+                          className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                            isActive
+                              ? 'bg-[#0a84ff]/30 text-[#0a84ff] font-bold border border-[#0a84ff]/40'
+                              : 'text-white/50 hover:text-white'
+                          }`}
+                        >
+                          <FolderDown size={11} />
+                          <span>Shelf</span>
+                        </button>
+                      );
+                    }
+                    if (tabId === 'timer') {
+                      return (
+                        <button
+                          key={tabId}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveTab('timer');
+                          }}
+                          className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                            isActive
+                              ? 'bg-amber-500/30 text-amber-300 font-bold border border-amber-500/40'
+                              : 'text-white/50 hover:text-white'
+                          }`}
+                        >
+                          <Clock size={11} />
+                          <span>Timer</span>
+                        </button>
+                      );
+                    }
+                    if (tabId === 'teleprompter') {
+                      return (
+                        <button
+                          key={tabId}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveTab('teleprompter');
+                          }}
+                          className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                            isActive
+                              ? 'bg-emerald-500/30 text-emerald-200 font-bold border border-emerald-400/40'
+                              : 'text-white/50 hover:text-white'
+                          }`}
+                        >
+                          <AlignLeft size={11} />
+                          <span>Prompt</span>
+                        </button>
+                      );
+                    }
+                    return (
+                      <button
+                        key={tabId}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveTab('colors');
+                        }}
+                        className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                          isActive
+                            ? 'bg-[#0a84ff]/30 text-sky-200 font-bold border border-[#0a84ff]/40'
+                            : 'text-white/50 hover:text-white'
+                        }`}
+                      >
+                        <Pipette size={11} />
+                        <span>Colors</span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const next = !wakeWordEnabled;
+                      setWakeWordEnabled(next);
+                      if (next) {
+                        void speakJarvis('Ascolto vocale Hey Jarvis attivo.', { forceVip: true });
+                      }
+                    }}
+                    title={wakeWordEnabled ? 'Wake-Word "Hey Jarvis" Attiva (clicca per disattivare)' : 'Attiva Wake-Word "Hey Jarvis"'}
+                    className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      wakeWordEnabled
+                        ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50'
+                        : 'bg-white/[0.06] text-white/55 border-white/10 hover:text-white'
+                    }`}
+                  >
+                    <span>🎙️ Hey Jarvis</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={handleToggleLedPower}
                     aria-pressed={ledPower}
                     title="Accendi/Spegni LED Stanza (Bojia BLE)"
-                    className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors ${
+                    className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       ledPower
                         ? 'bg-amber-500/25 text-amber-200 border-amber-400/40'
                         : 'bg-white/[0.06] text-white/55 border-white/10 hover:text-white'
@@ -887,7 +1352,7 @@ export const DynamicNotchOverlay: React.FC = () => {
                     onClick={handleToggleLedAudioSync}
                     aria-pressed={ledAudioSync}
                     title="Sincronia Bassi 30-140Hz (Bass Pulse)"
-                    className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors ${
+                    className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       ledAudioSync
                         ? 'bg-sky-500/25 text-sky-200 border-sky-400/40'
                         : 'bg-white/[0.06] text-white/55 border-white/10 hover:text-white'
@@ -900,9 +1365,24 @@ export const DynamicNotchOverlay: React.FC = () => {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
+                      setActiveTab((prev) => (prev === 'settings' ? 'bento' : 'settings'));
+                    }}
+                    className={`p-1 rounded-full transition-colors shrink-0 cursor-pointer ${
+                      activeTab === 'settings'
+                        ? 'bg-white/20 text-white'
+                        : 'text-white/50 hover:text-white hover:bg-white/10'
+                    }`}
+                    title="Configura Widget e App del Notch"
+                  >
+                    <Settings size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setIsMediaExpanded(false);
                     }}
-                    className="p-1 rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-colors"
+                    className="p-1 rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
                     title="Comprimi Notch"
                   >
                     <X size={12} />
@@ -917,25 +1397,62 @@ export const DynamicNotchOverlay: React.FC = () => {
                   const now = new Date();
                   const mins = Math.floor(bentoTimerSecs / 60).toString().padStart(2, '0');
                   const secs = (bentoTimerSecs % 60).toString().padStart(2, '0');
-                  const durSecs = mediaInfo?.durationSecs || 212;
-                  const posSecs = mediaInfo?.positionSecs || 64;
-                  const posPct = Math.min(100, Math.round((posSecs / durSecs) * 100));
-                  const fmtSec = (v: number) =>
-                    `${Math.floor(v / 60)}:${Math.floor(v % 60).toString().padStart(2, '0')}`;
-                  const city = theme.wallpaper?.weatherCity?.split(',')[0] || msg.defaultCity;
-                  const quickApps = (apps.length > 0 ? apps : MOCK_APPS)
-                    .filter((a) => !a.isHidden)
-                    .slice(0, 6);
+                  const posPct = Math.min(100, Math.round(notchPlayback.progress * 1000) / 10);
+                  const city =
+                    weatherReport.cityName.split(',')[0]?.trim() ||
+                    theme.wallpaper?.weatherCity?.split(',')[0] ||
+                    msg.defaultCity;
+                  const poolApps = (apps.length > 0 ? apps : MOCK_APPS).filter((a) => !a.isHidden);
+                  const appMap = new Map(poolApps.map((a) => [a.id, a]));
+                  const configuredApps = quickAppIds
+                    .map((id) => appMap.get(id))
+                    .filter((a): a is (typeof poolApps)[number] => Boolean(a));
+                  const quickApps =
+                    configuredApps.length > 0 ? configuredApps.slice(0, 6) : poolApps.slice(0, 6);
+                  const gridTemplateColumns = bentoWidgets
+                    .map((id) => {
+                      if (id === 'weather') return 'minmax(148px, 1fr)';
+                      if (id === 'music') return 'minmax(150px, 184px)';
+                      if (id === 'calendar') {
+                        return calendarSize === '2x1' ? 'minmax(140px, 156px)' : 'minmax(68px, 78px)';
+                      }
+                      return `minmax(${Math.round(BENTO_WIDGET_WIDTHS[id] * 0.85)}px, ${BENTO_WIDGET_WIDTHS[id]}px)`;
+                    })
+                    .join(' ');
 
                   return (
-                    <div className="grid grid-cols-[minmax(86px,110px)_minmax(136px,190px)_minmax(94px,110px)_minmax(56px,72px)_1fr] gap-1.5 sm:gap-2 w-full flex-1 min-h-0 items-stretch pt-0.5">
-                      {/* 1. Timer Card */}
-                      <div className="flex flex-col items-center justify-between p-2.5 rounded-2xl bg-white/[0.06] border border-amber-500/40 shadow-inner">
+                    <div
+                      className="grid gap-1.5 sm:gap-2 w-full flex-1 min-h-0 items-stretch pt-0.5"
+                      style={{ gridTemplateColumns }}
+                    >
+                      {/* 1. Timer Card (V2: Click-to-Expand Precision Timer con Progress Bar Continua) */}
+                      {bentoWidgets.includes('timer') && (
+                      <div
+                        style={{ order: bentoWidgets.indexOf('timer') }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveTab('timer');
+                        }}
+                        title="Apri controlli Timer & Cronometro"
+                        className="relative flex flex-col items-center justify-between overflow-hidden p-2.5 rounded-2xl bg-white/[0.06] border border-amber-500/40 shadow-inner hover:bg-white/[0.09] transition-colors cursor-pointer"
+                      >
+                        {v2Enabled && v2Notch && (
+                          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/15">
+                            <div
+                              className="h-full bg-gradient-to-r from-amber-400 to-sky-400 transition-all duration-300"
+                              style={{
+                                width: `${Math.min(100, Math.max(4, Math.round((bentoTimerSecs / Math.max(1, timerDurationMins * 60)) * 100)))}%`,
+                              }}
+                            />
+                          </div>
+                        )}
                         <span className="text-[10px] font-semibold text-white/60 tracking-wide">
-                          Timer
+                          {timerMode === 'stopwatch' ? 'Crono' : v2Enabled && v2Notch ? '⏱️ Timer V2' : 'Timer'}
                         </span>
-                        <span className="text-2xl font-bold text-amber-400 tabular-nums tracking-tight leading-none">
-                          {mins}:{secs}
+                        <span className="text-xl font-bold text-amber-400 tabular-nums tracking-tight leading-none">
+                          {bentoTimerSecs >= 3600
+                            ? `${Math.floor(bentoTimerSecs / 3600)}:${Math.floor((bentoTimerSecs % 3600) / 60).toString().padStart(2, '0')}:${secs}`
+                            : `${mins}:${secs}`}
                         </span>
                         <div className="flex items-center gap-2">
                           <button
@@ -945,7 +1462,7 @@ export const DynamicNotchOverlay: React.FC = () => {
                               setBentoTimerRunning((prev) => !prev);
                             }}
                             className="w-6 h-6 rounded-full bg-amber-500/25 border border-amber-400/50 text-amber-300 flex items-center justify-center hover:bg-amber-500/40 active:scale-90 transition-all cursor-pointer"
-                            title={bentoTimerRunning ? 'Pause Timer' : 'Start Timer'}
+                            title={bentoTimerRunning ? 'Pausa' : 'Avvia'}
                           >
                             {bentoTimerRunning ? <Pause size={11} fill="currentColor" /> : <Play size={11} fill="currentColor" />}
                           </button>
@@ -953,19 +1470,23 @@ export const DynamicNotchOverlay: React.FC = () => {
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setBentoTimerRunning(false);
-                              setBentoTimerSecs(19 * 60 + 26);
+                              handleTimerReset();
                             }}
                             className="w-6 h-6 rounded-full bg-white/10 text-white/65 hover:text-white flex items-center justify-center active:scale-90 transition-all cursor-pointer"
-                            title="Reset Timer"
+                            title="Azzera"
                           >
                             <RotateCcw size={10} />
                           </button>
                         </div>
                       </div>
+                      )}
 
                       {/* 2. Full-Bleed Music Card */}
-                      <div className="relative flex flex-col justify-between p-2.5 rounded-2xl overflow-hidden bg-gradient-to-br from-sky-950 via-neutral-900 to-black border border-white/15">
+                      {bentoWidgets.includes('music') && (
+                      <div
+                        style={{ order: bentoWidgets.indexOf('music') }}
+                        className="relative flex flex-col justify-between p-2.5 rounded-2xl overflow-hidden bg-gradient-to-br from-sky-950 via-neutral-900 to-black border border-white/15"
+                      >
                         {mediaInfo?.artworkUrl && (
                           <img
                             src={mediaInfo.artworkUrl}
@@ -1001,7 +1522,7 @@ export const DynamicNotchOverlay: React.FC = () => {
                             <div className="h-full bg-white rounded-full" style={{ width: `${posPct}%` }} />
                           </div>
                           <div className="flex items-center justify-between text-[9px] text-white/70 tabular-nums">
-                            <span>{fmtSec(posSecs)}</span>
+                            <span>{notchPlayback.elapsedText}</span>
                             <div className="flex items-center gap-3">
                               <button
                                 type="button"
@@ -1028,13 +1549,18 @@ export const DynamicNotchOverlay: React.FC = () => {
                                 <SkipForward size={11} fill="currentColor" />
                               </button>
                             </div>
-                            <span>{fmtSec(durSecs)}</span>
+                            <span>{notchPlayback.remainingText}</span>
                           </div>
                         </div>
                       </div>
+                      )}
 
                       {/* 3. Quick Apps Grid (3x2) */}
-                      <div className="grid grid-cols-3 grid-rows-2 gap-1 p-1.5 rounded-2xl bg-white/[0.06] border border-white/10 place-items-center">
+                      {bentoWidgets.includes('apps') && (
+                      <div
+                        style={{ order: bentoWidgets.indexOf('apps') }}
+                        className="grid grid-cols-3 grid-rows-2 gap-1 p-1.5 rounded-2xl bg-white/[0.06] border border-white/10 place-items-center"
+                      >
                         {quickApps.map((app) => (
                           <button
                             key={app.id}
@@ -1046,42 +1572,117 @@ export const DynamicNotchOverlay: React.FC = () => {
                             title={app.name}
                             className="hover:scale-110 active:scale-90 transition-transform cursor-pointer flex items-center justify-center"
                           >
-                            <MacAppSquircleIcon
+                            <AppIcon
+                              id={app.id}
                               name={app.name}
-                              category={app.category}
-                              size={26}
-                              appearance={theme.iconAppearance}
-                              tintColorHex={theme.glassTintColorHex}
+                              iconCachePath={app.iconCachePath}
+                              customIconPath={'customIconPath' in app ? app.customIconPath : undefined}
+                              removeIconBg={'removeIconBg' in app ? app.removeIconBg : undefined}
+                              sizePx={26}
+                              iconAppearance={theme.iconAppearance}
+                              glassTintColorHex={theme.glassTintColorHex}
                             />
                           </button>
                         ))}
                       </div>
+                      )}
 
-                      {/* 4. Date Stack Card */}
-                      <div className="flex flex-col items-center justify-center p-2 rounded-2xl bg-white/[0.06] border border-white/10 text-center">
-                        <div className="flex items-center gap-1 text-[10px] font-bold tracking-tight">
-                          <span className="text-rose-400">{formatShortWeekday(now, lang)}</span>
-                          <span className="text-white/90">{formatShortMonth(now, lang)}</span>
+                      {/* 4. Apple Calendar Card (1x1 compatto o 2x1 con prossimo impegno UniBa) */}
+                      {bentoWidgets.includes('calendar') && (
+                      <button
+                        type="button"
+                        style={{ order: bentoWidgets.indexOf('calendar') }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void launchApp('/System/Applications/Calendar.app');
+                        }}
+                        title="Apri Calendario Apple"
+                        className="group flex flex-col overflow-hidden rounded-2xl bg-[#1c1c1e]/90 border border-white/15 hover:border-white/30 transition-all cursor-pointer text-left h-full"
+                      >
+                        {/* Fascia superiore rossa Apple Calendar */}
+                        <div className="flex items-center justify-between px-2 py-0.5 bg-[#FF3B30] text-white w-full shrink-0">
+                          <span className="text-[9px] font-extrabold uppercase tracking-wider">
+                            {formatShortWeekday(now, lang)}
+                          </span>
+                          <span className="text-[9px] font-bold uppercase opacity-90">
+                            {formatShortMonth(now, lang)}
+                          </span>
                         </div>
-                        <span className="text-3xl font-black text-white leading-none mt-1 tabular-nums">
-                          {now.getDate()}
-                        </span>
-                      </div>
 
-                      {/* 5. Editorial Weather Card */}
-                      <div className="flex flex-col justify-between p-2.5 rounded-2xl bg-white/[0.06] border border-white/10">
-                        <div className="text-[13px] font-bold leading-snug tracking-tight">
-                          <span className="text-white tabular-nums">21°</span>{' '}
-                          <span className="text-white/45 font-semibold">{msg.nowIn}</span>{' '}
-                          <span className="text-white">{city}</span>{' '}
-                          <span className="text-white/45 font-semibold">{msg.feels}</span>{' '}
-                          <span className="text-white tabular-nums">22°</span>
+                        {calendarSize === '2x1' ? (
+                          <div className="flex items-center gap-2 px-2 py-1.5 flex-1 min-w-0">
+                            <span className="text-[26px] font-black text-white leading-none tabular-nums shrink-0">
+                              {now.getDate()}
+                            </span>
+                            <div className="flex flex-col min-w-0 border-l border-white/12 pl-2">
+                              {uniEvents[0] ? (
+                                <>
+                                  <span className="text-[9.5px] font-bold text-rose-300 truncate">
+                                    {uniEvents[0].dayLabel} · {uniEvents[0].timeSlot.split('-')[0]?.trim()}
+                                  </span>
+                                  <span className="text-[10px] font-semibold text-white/90 truncate leading-tight">
+                                    {uniEvents[0].course}
+                                  </span>
+                                  <span className="text-[8.5px] text-white/55 truncate">
+                                    {uniEvents[0].title}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="text-[10px] text-white/60 truncate">Nessun evento</span>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-center flex-1 w-full">
+                            <span className="text-3xl font-black text-white leading-none tabular-nums">
+                              {now.getDate()}
+                            </span>
+                          </div>
+                        )}
+                      </button>
+                      )}
+
+                      {/* 5. Editorial Weather Card (V2: Time-of-Day Dynamic Weather Gradients) */}
+                      {bentoWidgets.includes('weather') && (
+                      <div
+                        style={{
+                          order: bentoWidgets.indexOf('weather'),
+                          background:
+                            v2Enabled && v2Notch
+                              ? now.getHours() >= 6 && now.getHours() < 11
+                                ? 'linear-gradient(135deg, rgba(251,191,36,0.22), rgba(56,189,248,0.16))'
+                                : now.getHours() >= 11 && now.getHours() < 17
+                                  ? 'linear-gradient(135deg, rgba(56,189,248,0.24), rgba(14,165,233,0.12))'
+                                  : now.getHours() >= 17 && now.getHours() < 21
+                                    ? 'linear-gradient(135deg, rgba(249,115,22,0.25), rgba(168,85,247,0.18))'
+                                    : 'linear-gradient(135deg, rgba(30,58,138,0.32), rgba(15,23,42,0.65))'
+                              : undefined,
+                        }}
+                        className="flex flex-col justify-between p-2.5 rounded-2xl bg-white/[0.06] border border-white/15 min-w-0"
+                      >
+                        <div className="flex flex-col gap-0.5 min-w-0">
+                          <div className="flex items-center justify-between gap-1.5 min-w-0">
+                            <div className="flex items-baseline gap-1 text-[13px] font-bold leading-snug tracking-tight min-w-0 truncate">
+                              <span className="text-white tabular-nums shrink-0">
+                                {Math.round(weatherReport.current.temperature)}°
+                              </span>
+                              <span className="text-white/40 shrink-0">·</span>
+                              <span className="text-white truncate">{city}</span>
+                            </div>
+                            {renderWeatherIcon(weatherReport.current.weatherIcon)}
+                          </div>
+                          <span className="text-[10.5px] text-white/60 font-medium tabular-nums truncate">
+                            {msg.feels} {Math.round(weatherReport.current.apparentTemperature)}°
+                          </span>
                         </div>
-                        <div className="flex items-center justify-between text-[10px] text-white/65">
-                          <span>Clear</span>
-                          <span className="text-amber-300 font-semibold tabular-nums">23° / 15°</span>
+                        <div className="flex items-center justify-between text-[10px] text-white/65 gap-2">
+                          <span className="truncate">{weatherReport.current.weatherDescription}</span>
+                          <span className="text-amber-300 font-semibold tabular-nums shrink-0">
+                            {Math.round(weatherReport.current.high)}° / {Math.round(weatherReport.current.low)}°
+                          </span>
                         </div>
                       </div>
+                      )}
                     </div>
                   );
                 })()
@@ -1091,79 +1692,386 @@ export const DynamicNotchOverlay: React.FC = () => {
                 </div>
               ) : activeTab === 'timer' ? (
                 <div className="flex-1 w-full flex items-center">
-                  <PrecisionTimer className="w-full h-full" />
+                  <PrecisionTimer
+                    mode={timerMode}
+                    onModeChange={handleTimerModeChange}
+                    durationMinutes={timerDurationMins}
+                    seconds={bentoTimerSecs}
+                    isRunning={bentoTimerRunning}
+                    onToggleRun={() => setBentoTimerRunning((prev) => !prev)}
+                    onReset={handleTimerReset}
+                    onSetMinutes={handleTimerSetMinutes}
+                    className="w-full h-full"
+                  />
                 </div>
               ) : activeTab === 'colors' ? (
                 <div className="flex-1 w-full flex items-center">
                   <ColorSamplingHub className="w-full h-full" />
                 </div>
-              ) : (
-                /* Tab Media Player Standard */
-                <div className="flex flex-col justify-between flex-1 w-full gap-1 pt-1">
-                  <div className="flex items-center justify-between w-full gap-3">
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      {mediaInfo?.artworkUrl ? (
-                        <img
-                          src={mediaInfo.artworkUrl}
-                          alt={mediaInfo.title}
-                          className="w-9 h-9 rounded-lg object-cover border border-white/20 shrink-0 shadow-md"
-                        />
-                      ) : (
-                        <div className="w-9 h-9 rounded-lg bg-gradient-to-tr from-pink-500 to-purple-600 flex items-center justify-center shrink-0 shadow-md">
-                          <Music size={16} className="text-white" />
-                        </div>
-                      )}
-                      <div className="flex flex-col min-w-0">
-                        <span className="text-xs font-bold text-white truncate leading-tight">
-                          {mediaInfo?.title || 'Nessuna riproduzione'}
-                        </span>
-                        <span className="text-[11px] text-white/60 truncate leading-tight">
-                          {mediaInfo?.artist || 'LaunchMe Audio Engine'}
-                        </span>
-                      </div>
+              ) : activeTab === 'teleprompter' ? (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex-1 w-full min-h-0 flex flex-col justify-between gap-1.5 pt-0.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setTeleprompterPlaying((p) => !p)}
+                        className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/40 text-[10px] font-bold text-emerald-200 cursor-pointer"
+                      >
+                        {teleprompterPlaying ? <Pause size={10} /> : <Play size={10} />}
+                        <span>{teleprompterPlaying ? 'Pausa' : 'Scorri'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTeleprompterPlaying(false);
+                          setTeleprompterOffset(0);
+                        }}
+                        className="p-1 rounded-full bg-white/10 hover:bg-white/20 text-white/75 cursor-pointer"
+                        title="Riporta all'inizio"
+                      >
+                        <RotateCcw size={10} />
+                      </button>
+                      {([0.75, 1, 1.5, 2] as const).map((spd) => (
+                        <button
+                          key={spd}
+                          type="button"
+                          onClick={() => setTeleprompterSpeed(spd)}
+                          className={`px-1.5 py-0.5 rounded-full text-[9px] font-mono tabular-nums cursor-pointer ${
+                            teleprompterSpeed === spd
+                              ? 'bg-white text-black font-bold'
+                              : 'bg-white/10 text-white/65 hover:text-white'
+                          }`}
+                        >
+                          {spd}x
+                        </button>
+                      ))}
                     </div>
-
-                    {/* Mascot PixelPet compatto & Badge Player */}
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <PixelPet
-                        compact={true}
-                        isPlayingMusic={isPlaying}
-                        trackTitle={mediaInfo?.title}
-                      />
-                      <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-white/70 border border-white/15">
-                        {mediaInfo?.player || 'idle'}
-                      </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard
+                            ?.readText()
+                            .then((clip) => {
+                              if (clip && clip.trim()) {
+                                setTeleprompterText(clip.trim());
+                                setTeleprompterOffset(0);
+                                try {
+                                  localStorage.setItem('jlauncheros_teleprompter_text', clip.trim());
+                                } catch {
+                                  // ignore
+                                }
+                              }
+                            })
+                            .catch(() => {});
+                        }}
+                        className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[9.5px] font-semibold text-white/85 cursor-pointer"
+                        title="Incolla testo dagli appunti"
+                      >
+                        <ClipboardPaste size={10} />
+                        <span>Incolla</span>
+                      </button>
                     </div>
                   </div>
-
-                  {/* Riga Controlli Play / Next / Prev */}
-                  <div className="flex items-center justify-center gap-6 w-full pb-0.5">
-                    <button
-                      type="button"
-                      onClick={handlePrev}
-                      className="p-1 rounded-full text-white/70 hover:text-white hover:bg-white/10 transition-colors"
-                      title="Traccia precedente"
-                    >
-                      <SkipBack size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleTogglePlay}
-                      className="w-7 h-7 rounded-full bg-white text-black flex items-center justify-center hover:scale-105 active:scale-95 transition-all shadow-md shrink-0 cursor-pointer"
-                      title={isPlaying ? 'Pausa' : 'Riproduci'}
-                    >
-                      {isPlaying ? <Pause size={14} fill="black" /> : <Play size={14} fill="black" className="ml-0.5" />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleNext}
-                      className="p-1 rounded-full text-white/70 hover:text-white hover:bg-white/10 transition-colors"
-                      title="Traccia successiva"
-                    >
-                      <SkipForward size={15} />
-                    </button>
+                  <div className="relative flex-1 min-h-0 overflow-hidden rounded-xl bg-black/45 border border-white/10 px-3 py-1.5">
+                    {teleprompterPlaying ? (
+                      <div
+                        style={{
+                          transform: `translate3d(0, -${teleprompterOffset}px, 0)`,
+                          willChange: 'transform',
+                        }}
+                        className="text-[12.5px] leading-relaxed font-medium text-white/95 whitespace-pre-wrap"
+                      >
+                        {teleprompterText}
+                      </div>
+                    ) : (
+                      <textarea
+                        value={teleprompterText}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setTeleprompterText(val);
+                          try {
+                            localStorage.setItem('jlauncheros_teleprompter_text', val);
+                          } catch {
+                            // ignore
+                          }
+                        }}
+                        onKeyDown={(e) => e.stopPropagation()}
+                        placeholder="Scrivi o incolla qui il testo del teleprompter / snippet rapido..."
+                        className="w-full h-full resize-none bg-transparent text-[11.5px] leading-snug text-white/90 focus:outline-none [scrollbar-width:none]"
+                      />
+                    )}
                   </div>
                 </div>
+              ) : activeTab === 'led' ? (
+                <div className="flex-1 w-full min-h-0 flex items-stretch">
+                  <LedControlPanel
+                    ledPower={ledPower}
+                    onChangeLedPower={setLedPower}
+                    ledAudioSync={ledAudioSync}
+                    onChangeLedAudioSync={setLedAudioSync}
+                    onClose={() => setActiveTab('bento')}
+                  />
+                </div>
+              ) : activeTab === 'settings' ? (
+                <div className="flex-1 w-full min-h-0 flex items-stretch">
+                  <NotchConfigPanel
+                    allApps={apps.length > 0 ? apps : MOCK_APPS}
+                    selectedAppIds={
+                      quickAppIds.length > 0
+                        ? quickAppIds
+                        : (apps.length > 0 ? apps : MOCK_APPS)
+                            .filter((a) => !a.isHidden)
+                            .slice(0, 6)
+                            .map((a) => a.id)
+                    }
+                    onChangeSelectedApps={handleChangeQuickApps}
+                    enabledTabs={enabledTabs}
+                    onChangeEnabledTabs={handleChangeEnabledTabs}
+                    bentoWidgets={bentoWidgets}
+                    onChangeBentoWidgets={handleChangeBentoWidgets}
+                    calendarSize={calendarSize}
+                    onChangeCalendarSize={handleChangeCalendarSize}
+                    iconAppearance={theme.iconAppearance}
+                    glassTintColorHex={theme.glassTintColorHex}
+                    onClose={() => setActiveTab('bento')}
+                  />
+                </div>
+              ) : (
+                /* Tab Media Player Arricchita (Scrubber + Profili Audio + Volume + Vinyl Studio) */
+                (() => {
+                  const durSecs = Math.max(mediaInfo?.durationSecs ?? 0, 1);
+                  const posSecs = Math.min(durSecs, notchPlayback.positionSecs);
+                  const pct = Math.min(100, Math.max(0, notchPlayback.progress * 100));
+                  const fmt = (s: number) =>
+                    `${Math.floor(s / 60)}:${Math.floor(s % 60).toString().padStart(2, '0')}`;
+                  const profiles = [
+                    { id: 'studio', label: 'Studio' },
+                    { id: 'cinema', label: 'Cinema' },
+                    { id: 'club', label: 'Club' },
+                    { id: 'cuffie', label: 'Cuffie' },
+                  ] as const;
+
+                  return (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex flex-col justify-between flex-1 w-full gap-1.5 pt-1"
+                    >
+                      {/* Riga 1: Copertina, Titolo/Artista, Badge Player e Link Vinyl Studio */}
+                      <div className="flex items-center justify-between w-full gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          {mediaInfo?.artworkUrl ? (
+                            <img
+                              src={mediaInfo.artworkUrl}
+                              alt={mediaInfo.title}
+                              className="w-10 h-10 rounded-xl object-cover border border-white/20 shrink-0 shadow-md"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#0a84ff] to-sky-400 flex items-center justify-center shrink-0 shadow-md">
+                              <Music size={17} className="text-white" />
+                            </div>
+                          )}
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-xs font-bold text-white truncate leading-tight">
+                              {mediaInfo?.title || 'Nessuna riproduzione'}
+                            </span>
+                            <span className="text-[10.5px] text-white/60 truncate leading-tight">
+                              {mediaInfo?.artist || 'LaunchMe Audio Engine'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-[9.5px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-white/70 border border-white/15">
+                            {mediaInfo?.player || 'idle'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setIsMediaExpanded(false);
+                              void openVinylStudio();
+                            }}
+                            className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-200 text-[10px] font-semibold cursor-pointer transition-colors"
+                            title="Apri Vinyl Turntable Studio 3D"
+                          >
+                            <Disc3 size={11} />
+                            <span>Vinyl Studio</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Riga 2: Barra Scrubber Interattiva */}
+                      <div className="flex items-center gap-2 w-full">
+                        <span className="text-[9.5px] text-white/60 font-mono tabular-nums w-8 text-right">
+                          {fmt(posSecs)}
+                        </span>
+                        <div
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                            const targetSecs = ratio * durSecs;
+                            if (mediaInfo) {
+                              useSystemMediaStore.getState().setMediaInfo({ ...mediaInfo, positionSecs: targetSecs });
+                            }
+                            void mediaSeek(targetSecs);
+                          }}
+                          className="relative flex-1 h-2 rounded-full bg-white/15 cursor-pointer group flex items-center"
+                          title="Clicca per spostarti nel brano"
+                        >
+                          <div
+                            className="h-1.5 rounded-full bg-gradient-to-r from-sky-400 to-white transition-all duration-150"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="text-[9.5px] text-white/60 font-mono tabular-nums w-8">
+                          {fmt(durSecs)}
+                        </span>
+                      </div>
+
+                      {/* Riga 3: Profili Audio (V2: 6-Rooms Binaural + 10-Band EQ Cuffie) | Play/Prev/Next | Volume */}
+                      {v2Enabled && v2Notch && (
+                        <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-400/25 bg-sky-500/10 px-2.5 py-1 text-[9.5px]">
+                          <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
+                            <span className="font-extrabold text-sky-300 shrink-0">🎧 6-Rooms:</span>
+                            {(
+                              [
+                                { id: 'studio', label: 'Studio' },
+                                { id: 'living', label: 'Living' },
+                                { id: 'cinema', label: 'Cinema' },
+                                { id: 'club', label: 'Club' },
+                                { id: 'arena', label: 'Arena' },
+                                { id: 'car', label: 'Auto' },
+                              ] as Array<{ id: BinauralRoomId; label: string }>
+                            ).map((rm) => (
+                              <button
+                                key={rm.id}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setBinauralRoom(rm.id);
+                                }}
+                                className={`rounded-md px-1.5 py-0.5 font-bold transition cursor-pointer ${
+                                  binauralRoom === rm.id
+                                    ? 'bg-sky-400 text-black'
+                                    : 'bg-white/10 text-white/70 hover:text-white'
+                                }`}
+                              >
+                                {rm.label}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="font-extrabold text-amber-300">EQ 10-Band:</span>
+                            {(
+                              ['Studio 4K', 'Bass Boost', 'Vocal', 'Harman', 'Late Night'] as HeadphoneEqPresetId[]
+                            ).map((eq) => (
+                              <button
+                                key={eq}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setHeadphoneEqPreset(eq);
+                                }}
+                                className={`rounded-md px-1.5 py-0.5 font-bold transition cursor-pointer ${
+                                  headphoneEqPreset === eq
+                                    ? 'bg-amber-400 text-black'
+                                    : 'bg-white/10 text-white/70 hover:text-white'
+                                }`}
+                              >
+                                {eq}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-2 w-full pb-0.5">
+                        <div className="flex items-center gap-1">
+                          {profiles.map((p) => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setAudioProfile(p.id);
+                                try {
+                                  localStorage.setItem('jlauncheros_audio_profile_v1', p.id);
+                                } catch {
+                                  // ignore storage error
+                                }
+                              }}
+                              className={`px-2 py-0.5 rounded-full text-[9.5px] font-semibold transition-all cursor-pointer ${
+                                audioProfile === p.id
+                                  ? 'bg-sky-500/30 text-sky-200 border border-sky-400/40'
+                                  : 'bg-white/[0.06] text-white/55 border border-white/10 hover:text-white'
+                              }`}
+                            >
+                              {p.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="flex items-center gap-4">
+                          <button
+                            type="button"
+                            onClick={handlePrev}
+                            className="p-1 rounded-full text-white/75 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                            title="Traccia precedente"
+                          >
+                            <SkipBack size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleTogglePlay}
+                            className="w-7 h-7 rounded-full bg-white text-black flex items-center justify-center hover:scale-105 active:scale-95 transition-all shadow-md shrink-0 cursor-pointer"
+                            title={isPlaying ? 'Pausa' : 'Riproduci'}
+                          >
+                            {isPlaying ? <Pause size={13} fill="black" /> : <Play size={13} fill="black" className="ml-0.5" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleNext}
+                            className="p-1 rounded-full text-white/75 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                            title="Traccia successiva"
+                          >
+                            <SkipForward size={14} />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 min-w-[105px]">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const next = systemVolume === 0 ? 50 : 0;
+                              scheduleSystemVolume(next, true);
+                            }}
+                            className="text-white/70 hover:text-white cursor-pointer"
+                            title={systemVolume === 0 ? 'Riattiva audio' : 'Muto'}
+                          >
+                            {systemVolume === 0 ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                          </button>
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            value={systemVolume}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => scheduleSystemVolume(Number(e.target.value), false)}
+                            onPointerUp={() => scheduleSystemVolume(latestVolumeRef.current, true)}
+                            onKeyUp={() => scheduleSystemVolume(latestVolumeRef.current, true)}
+                            className="w-20 accent-sky-400 cursor-pointer h-1"
+                            title={`Volume: ${systemVolume}%`}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()
               )}
             </motion.div>
           )}
@@ -1175,20 +2083,159 @@ export const DynamicNotchOverlay: React.FC = () => {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="flex items-center justify-center w-full h-full text-white/40"
+              className="flex items-center justify-between w-full h-full px-3 text-white/40"
             >
-              {!hasNotch && (
-                <div className="flex items-center gap-2 px-3">
+              {hasActiveTimer ? (
+                hasNotch ? (
+                  <>
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                      <Clock size={12} className={bentoTimerRunning ? 'text-amber-400 animate-pulse' : 'text-sky-400'} />
+                      <span className="text-[10px] font-semibold text-white/75 truncate">
+                        {timerMode === 'stopwatch' ? 'Crono' : 'Timer'}
+                      </span>
+                    </div>
+                    <div style={{ width: Math.max(notchMetrics.notchWidth + 12, 160) }} className="shrink-0 h-full" />
+                    <div className="flex items-center justify-end flex-1">
+                      <span className="text-[11px] font-bold font-mono tabular-nums text-amber-400">
+                        {Math.floor(bentoTimerSecs / 60).toString().padStart(2, '0')}:
+                        {(bentoTimerSecs % 60).toString().padStart(2, '0')}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex items-center justify-between w-full gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <Clock size={12} className={bentoTimerRunning ? 'text-amber-400 animate-pulse' : 'text-sky-400'} />
+                      <span className="text-[10px] font-medium text-white/75">
+                        {timerMode === 'stopwatch' ? 'Crono' : 'Timer'}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-bold font-mono tabular-nums text-amber-400">
+                      {Math.floor(bentoTimerSecs / 60).toString().padStart(2, '0')}:
+                      {(bentoTimerSecs % 60).toString().padStart(2, '0')}
+                    </span>
+                  </div>
+                )
+              ) : !hasNotch ? (
+                <div className="flex items-center justify-center w-full gap-2">
                   <div className="w-1.5 h-1.5 rounded-full bg-emerald-400/80 shadow-[0_0_6px_rgba(52,211,153,0.4)]" />
                   <span className="text-[11px] font-medium tracking-wider text-white/70">
                     LaunchMe
                   </span>
                 </div>
-              )}
+              ) : null}
             </motion.div>
           )}
         </AnimatePresence>
         </div>
+
+        {/* ── FUNZIONE #2 (GLANCE HANGING SCREENSHOTS) & #4 (APPROVAZIONE CALENDARIO SOTTO IL NOTCH) ── */}
+        {(hangingScreenshots.length > 0 || pendingCalendarProposal) && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="pointer-events-auto absolute left-1/2 top-full mt-1.5 flex -translate-x-1/2 flex-col items-center gap-1.5 z-50"
+          >
+            {/* Card Proposta Calendario con Approvazione Umana Obbligatoria (#4) */}
+            {pendingCalendarProposal && (
+              <div className="flex items-center gap-2.5 rounded-2xl border border-amber-400/50 bg-neutral-950/95 px-3.5 py-2 text-[11px] text-white shadow-2xl backdrop-blur-2xl whitespace-nowrap">
+                <span className="font-extrabold text-amber-300">📅 Appuntamento da {pendingCalendarProposal.sender}:</span>
+                <span className="font-semibold text-white/90">
+                  {pendingCalendarProposal.title} ({pendingCalendarProposal.date_label} · {pendingCalendarProposal.time_label})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pid = pendingCalendarProposal.id;
+                    setPendingCalendarProposal(null);
+                    void call('system.decideCalendarProposal', { proposal_id: pid, decision: 'approve' });
+                    void speakJarvis('Appuntamento approvato e aggiunto al tuo calendario.', { forceVip: true });
+                  }}
+                  className="rounded-lg bg-emerald-400 px-2.5 py-0.5 text-[10px] font-extrabold text-black hover:bg-emerald-300 cursor-pointer"
+                >
+                  ✅ Approva
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pid = pendingCalendarProposal.id;
+                    setPendingCalendarProposal(null);
+                    void call('system.decideCalendarProposal', { proposal_id: pid, decision: 'reject' });
+                  }}
+                  className="rounded-lg bg-rose-500/25 border border-rose-400/40 px-2 py-0.5 text-[10px] font-bold text-rose-200 hover:bg-rose-500/40 cursor-pointer"
+                >
+                  ❌ Ignora
+                </button>
+              </div>
+            )}
+
+            {/* Linguette Screenshot "Appesi" sotto la Tacca (#2 Glance Hanging Screenshots) */}
+            {hangingScreenshots.length > 0 && (
+              <div className="flex items-center gap-2">
+                {hangingScreenshots.map((shot) => (
+                  <div
+                    key={shot.id}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('text/plain', shot.path);
+                    }}
+                    className="group flex items-center gap-2 rounded-2xl border border-sky-400/40 bg-neutral-950/92 px-2.5 py-1.5 text-[10.5px] text-white shadow-2xl backdrop-blur-2xl"
+                  >
+                    {shot.preview_data_url ? (
+                      <img
+                        src={shot.preview_data_url}
+                        alt={shot.name}
+                        className="h-8 w-12 rounded-md border border-white/20 object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-8 w-12 items-center justify-center rounded-md bg-sky-500/20 text-[9px] font-bold text-sky-300">
+                        PNG
+                      </div>
+                    )}
+                    <div className="flex flex-col max-w-[120px]">
+                      <span className="truncate font-bold text-white">{shot.name}</span>
+                      <span className="text-[9px] text-sky-300">📎 Appeso · {shot.time_label}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('shelf');
+                        setIsMediaExpanded(true);
+                        void call('shelf.addFile', { name: shot.name, source_path: shot.path, size_bytes: Math.round(shot.size_kb * 1024) });
+                        setHangingScreenshots((prev) => prev.filter((s) => s.id !== shot.id));
+                        void call('system.dismissHangingScreenshot', { path: shot.path });
+                      }}
+                      title="Sposta nella Pocket Shelf"
+                      className="rounded-lg bg-sky-500/25 border border-sky-400/40 px-2 py-1 text-[9.5px] font-extrabold text-sky-200 hover:bg-sky-500/40 cursor-pointer"
+                    >
+                      📥 Shelf
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void invokeJarvis(`Analizza lo screenshot ${shot.name} appena scattato sul Mac`, 'keyboard');
+                      }}
+                      title="Chiedi a JARVIS di analizzare questo screenshot"
+                      className="rounded-lg bg-emerald-500/25 border border-emerald-400/40 px-2 py-1 text-[9.5px] font-extrabold text-emerald-200 hover:bg-emerald-500/40 cursor-pointer"
+                    >
+                      🤖 Spiega
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHangingScreenshots((prev) => prev.filter((s) => s.id !== shot.id));
+                        void call('system.dismissHangingScreenshot', { path: shot.path });
+                      }}
+                      title="Sgancia dalla tacca"
+                      className="rounded-full p-1 text-white/50 hover:bg-white/15 hover:text-white cursor-pointer"
+                    >
+                      <X size={11} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </motion.div>
     </div>
   );

@@ -45,13 +45,40 @@ export function useDominantColors(imageUrl?: string): DominantPalette {
 
         const pick = (pixelIndex: number) => {
           const offset = pixelIndex * 4;
-          return rgbHex(data[offset] ?? 10, data[offset + 1] ?? 132, data[offset + 2] ?? 255);
+          return {
+            r: data[offset] ?? 10,
+            g: data[offset + 1] ?? 132,
+            b: data[offset + 2] ?? 255,
+          };
         };
 
+        // Cerca il pixel più vibrante/luminoso nella cover per l'accent (evita nero su copertine dark)
+        let bestAccent = pick(204);
+        let bestScore = -1;
+        for (let i = 0; i < 256; i++) {
+          const off = i * 4;
+          const r = data[off] ?? 0;
+          const g = data[off + 1] ?? 0;
+          const b = data[off + 2] ?? 0;
+          const max = Math.max(r, g, b);
+          const min = Math.min(r, g, b);
+          const lum = (r + g + b) / 3;
+          const sat = max - min;
+          const score = sat * 1.4 + (lum > 70 && lum < 235 ? lum * 0.5 : 0);
+          if (score > bestScore && lum > 55) {
+            bestScore = score;
+            bestAccent = { r, g, b };
+          }
+        }
+
+        const p = pick(36);
+        const s = pick(120);
+        const accentLum = (bestAccent.r + bestAccent.g + bestAccent.b) / 3;
+
         setPalette({
-          primary: pick(36),
-          secondary: pick(120),
-          accent: pick(204),
+          primary: rgbHex(p.r, p.g, p.b),
+          secondary: rgbHex(s.r, s.g, s.b),
+          accent: accentLum < 60 ? '#e2e8f0' : rgbHex(bestAccent.r, bestAccent.g, bestAccent.b),
           darkMuted: '#090b10',
         });
       } catch {

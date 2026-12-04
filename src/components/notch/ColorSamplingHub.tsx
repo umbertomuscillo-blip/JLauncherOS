@@ -29,9 +29,8 @@ export const ColorSamplingHub: FC<ColorSamplingHubProps> = memo(({ onColorCopied
   // EyeDropper API (Chromium / WebKit moderno nativo)
   const handlePickColor = useCallback(async () => {
     try {
-      if ('EyeDropper' in window) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const eyeDropper = new (window as any).EyeDropper();
+      if (window.EyeDropper) {
+        const eyeDropper = new window.EyeDropper();
         const result = await eyeDropper.open();
         if (result && result.sRGBHex) {
           const hex = result.sRGBHex.toUpperCase();
@@ -63,12 +62,12 @@ export const ColorSamplingHub: FC<ColorSamplingHubProps> = memo(({ onColorCopied
   return (
     <div className={`flex items-center justify-between gap-4 w-full h-full px-4 py-2 select-none ${className}`}>
       {/* Sinistra: Swatch Color Preview con Bottone Campionatore Pipetta */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 shrink-0">
         <button
           type="button"
           onClick={handlePickColor}
           title="Fai clic per campionare un colore da qualsiasi punto dello schermo"
-          className="relative group w-12 h-12 rounded-xl border border-white/20 shadow-md flex items-center justify-center transition-transform active:scale-95 cursor-pointer overflow-hidden"
+          className="relative group w-12 h-12 rounded-xl border border-white/20 shadow-md flex items-center justify-center transition-transform active:scale-95 cursor-pointer overflow-hidden shrink-0"
           style={{ backgroundColor: currentColor }}
         >
           <div className="absolute inset-0 bg-black/25 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
@@ -76,10 +75,10 @@ export const ColorSamplingHub: FC<ColorSamplingHubProps> = memo(({ onColorCopied
           </div>
         </button>
 
-        <div className="flex flex-col">
-          <span className="text-[10px] text-white/60 font-medium">Colore Campionato</span>
-          <span className="text-sm font-bold text-white font-mono tracking-wider">{currentColor}</span>
-          <span className="text-[10px] text-white/50 font-mono">{hexToRgb(currentColor)}</span>
+        <div className="flex flex-col shrink-0">
+          <span className="text-[10px] text-white/60 font-medium whitespace-nowrap">Colore Campionato</span>
+          <span className="text-sm font-bold text-white font-mono tracking-wider whitespace-nowrap tabular-nums">{currentColor}</span>
+          <span className="text-[10px] text-white/50 font-mono whitespace-nowrap tabular-nums">{hexToRgb(currentColor)}</span>
         </div>
       </div>
 

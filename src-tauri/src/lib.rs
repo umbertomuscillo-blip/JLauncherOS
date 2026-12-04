@@ -1,22 +1,39 @@
 #![deny(clippy::unwrap_used)]
 
+pub mod app_config;
 pub mod app_indexer;
+pub mod calendar_sync;
 pub mod clipboard_daemon;
 pub mod file_ops_uninstaller;
 pub mod gestures_hotkeys;
 pub mod hardware_monitor;
+pub mod ipc_client;
+pub mod media_observer;
+pub mod media_poller;
 pub mod media_system_bridge;
 pub mod notch_detector;
 pub mod sidecar_manager;
 pub mod window_manager;
 
 use sidecar_manager::SidecarState;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{ActivationPolicy, Manager, RunEvent, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 /// Hotkey globale di default (specchio di DEFAULT_LAUNCH_HOTKEY in launchme.ts).
 const DEFAULT_LAUNCH_HOTKEY: &str = "CommandOrControl+4";
+
+static PENDING_OPEN_VINYL: AtomicBool = AtomicBool::new(false);
+
+pub fn mark_pending_open_vinyl() {
+    PENDING_OPEN_VINYL.store(true, Ordering::Release);
+}
+
+#[tauri::command]
+fn consume_pending_open_vinyl() -> bool {
+    PENDING_OPEN_VINYL.swap(false, Ordering::AcqRel)
+}
 
 #[tauri::command]
 fn get_ipc_secret(state: tauri::State<'_, SidecarState>) -> Result<String, String> {
@@ -42,6 +59,36 @@ fn open_app(app_path: String) -> Result<(), String> {
         app_path
     };
 
+    if resolved_path.ends_with(".sh") {
+        if !std::path::Path::new(&resolved_path).is_file() {
+            let msg = format!("Script non trovato: '{resolved_path}'");
+            log::error!("[lib] {msg}");
+            return Err(msg);
+        }
+        let log_dir = std::env::var("HOME")
+            .map(|h| std::path::PathBuf::from(h).join("Library/Logs/JLauncherOS"))
+            .unwrap_or_else(|_| std::env::temp_dir().join("jlauncheros-logs"));
+        let _ = std::fs::create_dir_all(&log_dir);
+        let log_file = log_dir.join("scripts.log");
+        let log_path_str = log_file.to_string_lossy().to_string();
+
+        std::process::Command::new("/bin/zsh")
+            .args([
+                "-c",
+                "nohup \"$1\" >>\"$2\" 2>&1 &",
+                "zsh",
+                &resolved_path,
+                &log_path_str,
+            ])
+            .spawn()
+            .map_err(|e| {
+                let msg = format!("Errore durante l'avvio dello script '{resolved_path}': {e}");
+                log::error!("[lib] {msg}");
+                msg
+            })?;
+        return Ok(());
+    }
+
     std::process::Command::new("/usr/bin/open")
         .arg(&resolved_path)
         .spawn()
@@ -53,6 +100,116 @@ fn open_app(app_path: String) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn open_vinyl_studio(app: tauri::AppHandle) -> Result<(), String> {
+    mark_pending_open_vinyl();
+    window_manager::set_launcher_visibility(app.clone(), true)?;
+    tauri::Emitter::emit(&app, "launcher://open-vinyl-studio", true)
+        .map_err(|e| format!("Emissione launcher://open-vinyl-studio fallita: {e}"))
+}
+
+#[derive(serde::Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct AppleNoteReelLink {
+    pub url: String,
+    pub note_title: String,
+    pub platform: String,
+}
+
+#[tauri::command]
+async fn scan_apple_notes_reel_links() -> Result<Vec<AppleNoteReelLink>, String> {
+    #[cfg(target_os = "macos")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            use std::collections::HashSet;
+            use std::process::Command;
+
+            let script = r#"tell application "Notes"
+  set outText to ""
+  set targetNotes to (every note whose name contains "Jlauncher" or name contains "jlauncher")
+  if (count of targetNotes) is 0 then
+    set targetNotes to every note
+  end if
+  repeat with n in targetNotes
+    try
+      set nTitle to name of n
+      set nBody to plaintext of n
+      if (nBody contains "tiktok.com") or (nBody contains "instagram.com/reel") or (nBody contains "instagr.am") or (nBody contains "youtube.com/shorts") or (nBody contains "youtu.be") then
+        set outText to outText & "<<<NOTE>>>" & nTitle & "<<<BODY>>>" & nBody & linefeed
+      end if
+    end try
+  end repeat
+  return outText
+end tell"#;
+
+            let out = Command::new("/usr/bin/osascript")
+                .arg("-e")
+                .arg(script)
+                .output()
+                .map_err(|e| format!("Impossibile leggere Apple Note: {e}"))?;
+
+            if !out.status.success() {
+                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                log::error!("[notes_scanner] osascript Notes fallito: {err}");
+                let lower = err.to_lowercase();
+                if lower.contains("-1743")
+                    || lower.contains("not authorized")
+                    || lower.contains("non autorizzat")
+                    || lower.contains("not permitted")
+                {
+                    return Err("TCC_NOTES_DENIED: Permesso Automazione per Apple Note negato.".to_string());
+                }
+                return Err(format!("Errore lettura Apple Note: {err}"));
+            }
+
+            let raw = String::from_utf8_lossy(&out.stdout);
+            let mut results = Vec::new();
+            let mut seen = HashSet::new();
+
+            for chunk in raw.split("<<<NOTE>>>").skip(1) {
+                let mut parts = chunk.splitn(2, "<<<BODY>>>");
+                let note_title = parts.next().unwrap_or("Nota").trim().to_string();
+                let body = parts.next().unwrap_or("");
+
+                for token in body.split_whitespace() {
+                    let clean = token
+                        .trim_matches(|c: char| matches!(c, ',' | '.' | ')' | '(' | '"' | '\'' | '<' | '>'));
+                    let lower = clean.to_lowercase();
+                    if (lower.starts_with("http://") || lower.starts_with("https://"))
+                        && (lower.contains("tiktok.com")
+                            || lower.contains("instagram.com/reel")
+                            || lower.contains("instagr.am")
+                            || lower.contains("youtube.com/shorts")
+                            || lower.contains("youtu.be"))
+                        && seen.insert(clean.to_string())
+                    {
+                        let platform = if lower.contains("tiktok.com") {
+                            "tiktok"
+                        } else if lower.contains("youtube.com") || lower.contains("youtu.be") {
+                            "youtube_shorts"
+                        } else {
+                            "instagram"
+                        };
+                        results.push(AppleNoteReelLink {
+                            url: clean.to_string(),
+                            note_title: note_title.clone(),
+                            platform: platform.to_string(),
+                        });
+                    }
+                }
+            }
+
+            Ok(results)
+        })
+        .await
+        .map_err(|e| format!("Task scan_apple_notes_reel_links fallito: {e}"))?
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok(Vec::new())
+    }
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct FocusStatus {
     pub is_dnd_active: bool,
@@ -61,26 +218,30 @@ pub struct FocusStatus {
 }
 
 #[tauri::command]
-fn get_focus_status() -> Result<FocusStatus, String> {
+async fn get_focus_status() -> Result<FocusStatus, String> {
     #[cfg(target_os = "macos")]
     {
-        use std::process::Command;
-        let output = Command::new("defaults")
-            .args(["read", "com.apple.controlcenter", "NSStatusItem Visible DoNotDisturb"])
-            .output();
+        tauri::async_runtime::spawn_blocking(|| {
+            use std::process::Command;
+            let output = Command::new("defaults")
+                .args(["read", "com.apple.controlcenter", "NSStatusItem Visible DoNotDisturb"])
+                .output();
 
-        let is_dnd = if let Ok(out) = output {
-            let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            s == "1" || s == "true"
-        } else {
-            false
-        };
+            let is_dnd = if let Ok(out) = output {
+                let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                s == "1" || s == "true"
+            } else {
+                false
+            };
 
-        return Ok(FocusStatus {
-            is_dnd_active: is_dnd,
-            mode_name: if is_dnd { "Full Immersion".to_string() } else { "Normale".to_string() },
-            is_silenced: is_dnd,
-        });
+            Ok(FocusStatus {
+                is_dnd_active: is_dnd,
+                mode_name: if is_dnd { "Full Immersion".to_string() } else { "Normale".to_string() },
+                is_silenced: is_dnd,
+            })
+        })
+        .await
+        .map_err(|e| format!("Task get_focus_status fallito: {e}"))?
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -101,12 +262,16 @@ pub fn run() {
     clipboard_daemon::start_clipboard_daemon(clipboard_state.clone());
 
     let hardware_state = hardware_monitor::HardwareState::default();
+    let ipc_client_state = Arc::new(ipc_client::IpcClientState::default());
+    let ipc_client_setup = ipc_client_state.clone();
+    let ipc_client_exit = ipc_client_state.clone();
 
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_log::Builder::new().build())
         .manage(sidecar_state.clone())
         .manage(clipboard_state)
         .manage(hardware_state)
+        .manage(ipc_client_state)
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
@@ -125,6 +290,7 @@ pub fn run() {
             window_manager::toggle_launcher_window,
             window_manager::set_launcher_visibility,
             window_manager::set_notch_expanded,
+            window_manager::set_desktop_dock_mode,
             app_indexer::scan_apps,
             app_indexer::get_app_icon,
             app_indexer::prefetch_app_icons,
@@ -145,9 +311,24 @@ pub fn run() {
             media_system_bridge::media_next_track,
             media_system_bridge::media_previous_track,
             media_system_bridge::media_seek,
+            media_system_bridge::get_system_volume,
+            media_system_bridge::set_system_volume,
+            open_vinyl_studio,
+            consume_pending_open_vinyl,
             hardware_monitor::get_hardware_stats,
             notch_detector::get_notch_metrics,
             get_focus_status,
+            calendar_sync::get_unihub_upcoming_events,
+            calendar_sync::get_unihub_study_tasks,
+            calendar_sync::save_unihub_study_tasks,
+            calendar_sync::sync_unihub_to_apple_calendar,
+            scan_apple_notes_reel_links,
+            media_poller::get_cached_media_status,
+            app_config::get_preferences,
+            app_config::patch_preferences,
+            ipc_client::daemon_rpc_call,
+            ipc_client::daemon_ipc_status,
+            ipc_client::daemon_ipc_reconnect,
         ])
         .setup(move |app| {
             println!("[JLauncherOS Host] Inizializzazione applicazione Tauri v2...");
@@ -175,6 +356,9 @@ pub fn run() {
             if let Err(e) = gestures_hotkeys::start(&handle) {
                 log::error!("[setup] avvio gestures_hotkeys fallito: {e}");
             }
+            media_observer::start();
+            media_poller::start(&handle);
+            ipc_client::start(&handle, ipc_client_setup.clone(), sidecar_state_clone.clone());
 
             // Tray Icon nella Menu Bar di macOS per controllo rapido e stato
             let toggle_i = tauri::menu::MenuItem::with_id(app, "toggle", "Apri / Chiudi JLauncherOS (⌘4)", true, None::<&str>)
@@ -253,6 +437,9 @@ pub fn run() {
         Ok(app) => app.run(move |handle, event| match event {
             // Shutdown pulito: rimuove monitor NSEvent, osservatori e device Multitouch.
             RunEvent::Exit => {
+                media_observer::stop();
+                media_poller::stop();
+                ipc_client::stop(&ipc_client_exit);
                 gestures_hotkeys::stop();
                 if let Err(err) = sidecar_state_run.graceful_shutdown() {
                     eprintln!("[JLauncherOS Host] Errore graceful shutdown: {err}");

@@ -138,5 +138,59 @@ class VoiceEngine:
         # Idle
         await self._emit_state("idle", amplitude=0.0)
 
+    async def speak_proactive(
+        self,
+        text: str,
+        force_vip: bool = False,
+        trigger_facetime_call: bool = False,
+        phone_target: str = "",
+    ) -> Dict[str, Any]:
+        """Parla ad alta voce sul Mac M4 con `/usr/bin/say -v Alice` e opzionalmente fa squillare FaceTime Audio."""
+        import os
+
+        if "PYTEST_CURRENT_TEST" in os.environ:
+            return {"spoken": True, "mock": True, "text": text}
+
+        if not force_vip and focus_manager.is_silenced():
+            logger.info("VoiceEngine: Avviso vocale soppresso per Focus attivo (%s)", focus_manager.active_mode)
+            return {"spoken": False, "reason": "FOCUS_SILENCED"}
+
+        clean_text = (text or "").strip()
+        if not clean_text:
+            return {"spoken": False, "reason": "EMPTY"}
+
+        if trigger_facetime_call and phone_target.strip():
+            try:
+                ft_proc = await asyncio.create_subprocess_exec(
+                    "open",
+                    f"facetime-audio://{phone_target.strip()}",
+                    stdout=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.DEVNULL,
+                )
+                await ft_proc.wait()
+            except Exception as exc:
+                logger.error("Errore apertura FaceTime Audio: %s", exc, exc_info=True)
+
+        await self._emit_state("speaking", amplitude=0.88)
+        try:
+            self._active_tts_proc = await asyncio.create_subprocess_exec(
+                "/usr/bin/say",
+                "-v",
+                "Alice",
+                "-r",
+                "188",
+                clean_text,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            await asyncio.wait_for(self._active_tts_proc.wait(), timeout=35.0)
+        except Exception as exc:
+            logger.error("Errore esecuzione say -v Alice: %s", exc, exc_info=True)
+        finally:
+            self._active_tts_proc = None
+            await self._emit_state("idle", amplitude=0.0)
+
+        return {"spoken": True, "text": clean_text, "force_vip": force_vip}
+
 
 voice_engine = VoiceEngine()
