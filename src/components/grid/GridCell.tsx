@@ -178,6 +178,8 @@ export const GridCell: React.FC<GridCellProps> = memo(
         } else if (currentStyle === 'vinyl' && currentSkin === 'white') {
           nextPatch = { style: 'full_cover' };
         } else if (currentStyle === 'full_cover') {
+          nextPatch = { style: 'cd_slot' };
+        } else if (currentStyle === 'cd_slot') {
           nextPatch = { style: 'minimal' };
         }
         dispatch({
@@ -309,7 +311,7 @@ export const GridCell: React.FC<GridCellProps> = memo(
             gridRowEnd: `span ${placement?.rowSpan ?? 1}`,
           } as React.CSSProperties
         }
-        className={`lm-reveal relative flex flex-col items-center justify-center p-2 rounded-2xl transition-colors duration-150 ${
+        className={`lm-reveal relative min-h-0 flex flex-col items-center justify-center p-1.5 rounded-2xl transition-colors duration-150 ${
           isMergeTarget
             ? 'bg-blue-500/25 ring-4 ring-blue-400 shadow-xl shadow-blue-500/40 scale-110 z-20'
             : isHovered
@@ -324,8 +326,8 @@ export const GridCell: React.FC<GridCellProps> = memo(
             onPointerDown={handlePointerDown}
             onPointerUp={handlePointerUpOrCancel}
             onPointerCancel={handlePointerUpOrCancel}
-            className={`relative w-full h-full flex flex-col justify-center items-center select-none pendulum-cell ${
-              editMode ? 'edit-wiggle cursor-grab active:cursor-grabbing rubber-stretch' : ''
+            className={`relative w-full h-full flex flex-col justify-center items-center select-none ${
+              editMode ? 'edit-wiggle cursor-grab active:cursor-grabbing' : ''
             }`}
           >
             {editMode && (
@@ -391,7 +393,7 @@ export const GridCell: React.FC<GridCellProps> = memo(
               WebkitUserSelect: 'none',
               opacity: isDraggingThis ? 0.3 : 1,
             }}
-            className={`group relative flex flex-col items-center justify-center gap-2 cursor-pointer focus-visible:ring-2 focus-visible:ring-[#007aff] focus-visible:outline-none rounded-2xl p-2 select-none pendulum-cell ${
+            className={`group relative flex flex-col items-center justify-center gap-2 cursor-pointer focus-visible:ring-2 focus-visible:ring-[#007aff] focus-visible:outline-none rounded-2xl p-2 select-none ${
               editMode ? 'edit-wiggle cursor-grab active:cursor-grabbing' : 'lm-grid-tile'
             }`}
           >
@@ -405,7 +407,7 @@ export const GridCell: React.FC<GridCellProps> = memo(
                     setIsMenuOpen(false);
                   }}
                 />
-                <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1 z-50 w-48 p-1.5 rounded-2xl bg-neutral-900/95 border border-white/20 shadow-2xl backdrop-blur-2xl text-white text-xs flex flex-col gap-0.5 animate-in fade-in zoom-in-95 cursor-default">
+                <div className="lg-popover absolute top-full left-1/2 -translate-x-1/2 mt-1.5 z-50 w-48 p-1.5 text-[var(--ink-primary)] text-xs flex flex-col gap-0.5 cursor-default">
                   <button
                     type="button"
                     onClick={(e) => {
@@ -553,13 +555,19 @@ export const GridCell: React.FC<GridCellProps> = memo(
             </div>
 
             {!hideAppTitles && (
-              <span className="text-xs text-white/90 font-medium text-center truncate w-full max-w-[100px] h-4 leading-4 drop-shadow-md">
+              <span
+                style={{
+                  textShadow:
+                    'var(--label-shadow, 0 1px 2px rgba(0, 0, 0, 0.35))',
+                }}
+                className="t-caption text-white text-center w-full max-w-full px-1 line-clamp-1 overflow-hidden text-ellipsis whitespace-nowrap"
+              >
                 {itemTitle}
               </span>
             )}
           </div>
         ) : (
-          <div className="w-full h-full min-h-[90px]" />
+          <div className="w-full h-full min-h-0" />
         )}
       </div>
     );

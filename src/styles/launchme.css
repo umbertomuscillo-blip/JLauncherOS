@@ -1,63 +1,67 @@
 :root {
-  --canvas-void: #07080a;
-  --surface-notch: #08090d;
-  --surface-glass: rgba(20, 21, 27, 0.56);
-  --surface-glass-elevated: rgba(32, 34, 42, 0.68);
-  --surface-clock: #111216;
-  --hairline-glass: rgba(255, 255, 255, 0.12);
-  --hairline-subtle: rgba(255, 255, 255, 0.07);
-  --ink-primary: #ffffff;
-  --ink-secondary: rgba(255, 255, 255, 0.72);
-  --ink-muted: rgba(255, 255, 255, 0.48);
-  --accent-red-hand: #ff3b30;
-  --accent-orange-timer: #ff9500;
+  /* ── Apple macOS 27 & visionOS 26 Official Design Tokens ─────────────── */
+  --apple-font-display: 'SF Pro Display', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --apple-font-text: 'SF Pro Text', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+
+  /* Liquid Glass Unified Scale (macOS 27 · iOS 27 · visionOS) */
+  --lg-ultrathin: rgba(255, 255, 255, 0.06);
+  --lg-regular: rgba(255, 255, 255, 0.10);
+  --lg-thick: rgba(255, 255, 255, 0.14);
+  --lg-blur: 30px;
+  --lg-sat: 180%;
+  --lg-rim: rgba(255, 255, 255, 0.14);
+  --lg-specular: inset 0 0.5px 0 rgba(255, 255, 255, 0.38);
+  --lg-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.45);
+
+  --apple-glass-frost-lg: 30px;
+  --apple-glass-frost-md: 24px;
+  --apple-glass-frost-sm: 16px;
+  --apple-glass-saturate: 180%;
+
+  /* Dark Mode (Default) */
+  --apple-glass-bg: var(--lg-regular);
+  --apple-glass-bg-elevated: rgba(28, 28, 32, 0.78);
+  --apple-glass-rim: var(--lg-rim);
+  --apple-glass-shadow: var(--lg-shadow);
+  --apple-glass-inner: var(--lg-specular);
+
+  /* Vibrant Labels (macOS 27) */
+  --ink-primary: rgba(255, 255, 255, 0.96);
+  --ink-secondary: rgba(255, 255, 255, 0.68);
+  --ink-tertiary: rgba(255, 255, 255, 0.44);
+  --ink-muted: rgba(255, 255, 255, 0.44);
+  --label-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.42);
+
+  /* System Semantic Colors */
+  --accent-blue: #0a84ff;
   --accent-blue-airdrop: #0a84ff;
-  --accent-cyan-folder: #38bdf8;
-  --accent-emerald: #30d158;
+  --accent-green: #30d158;
+  --accent-orange: #ff9f0a;
+  --accent-red: #ff453a;
 
-  /* ── Materiale ambientale ─────────────────────────────────────────────
-     Aggiornate a runtime da useAmbientTint() in base al wallpaper che sta
-     dietro la finestra. I default sono tarati su un desktop scuro: se il
-     campionamento non è disponibile (wallpaper live, canvas opaco) il
-     materiale resta credibile lo stesso. */
-  --ambient-lum: 0.24; /* luminanza relativa del fondo, 0..1 */
-  --ambient-hue: 216; /* hue del fondo, in gradi */
-
-  --glass-blur: 28px;
-  --glass-saturate: 185%;
-
-  /* Il pannello si fa più denso quanto più è chiaro ciò che copre:
-     il testo bianco deve restare leggibile su qualsiasi wallpaper. */
-  --glass-fill-alpha: calc(52% + var(--ambient-lum) * 20%);
-  --glass-edge-alpha: calc(9% + var(--ambient-lum) * 16%);
-  --glass-spec-alpha: calc(20% + var(--ambient-lum) * 18%);
-
-  --pill-fill-alpha: calc(9% + var(--ambient-lum) * 6%);
-  --pill-border-alpha: calc(11% + var(--ambient-lum) * 8%);
-
-  /* Apple Liquid Glass Specifications (fallback statico, usato dai
-     componenti legacy che non passano da .lm-material) */
-  --liquid-glass-fill: linear-gradient(
-    to bottom,
-    color-mix(in oklab, white calc(6% + var(--ambient-lum) * 8%), transparent) 0%,
-    transparent 40%,
-    color-mix(in oklab, black calc((1 - var(--ambient-lum)) * 24%), transparent) 100%
-  );
-  --liquid-glass-border: 1px solid color-mix(in oklab, white var(--glass-edge-alpha), transparent);
-  --liquid-glass-shadow:
-    inset 0 0.5px 0 color-mix(in oklab, white var(--glass-spec-alpha), transparent),
-    0 1px 2px rgba(0, 0, 0, 0.3),
-    0 18px 44px -12px rgba(0, 0, 0, 0.55);
-  /* Il glow ciano è stato rimosso: era decorazione, non materiale. */
-  --liquid-glass-cyan-glow: 0 18px 44px -12px rgba(0, 0, 0, 0.55);
-
-  /* Apple Spring & Motion Curves */
+  /* Apple Spring Curves */
   --ease-apple-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-apple-fluid: cubic-bezier(0.16, 1, 0.3, 1);
+}
 
-  /* Grana: 4% di rumore. È il dettaglio che distingue un vetro ottico
-     da una sfocatura di blur() generica. */
-  --grain-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+[data-apple-theme='light'] {
+  --lg-ultrathin: rgba(255, 255, 255, 0.46);
+  --lg-regular: rgba(255, 255, 255, 0.62);
+  --lg-thick: rgba(255, 255, 255, 0.76);
+  --lg-rim: rgba(0, 0, 0, 0.08);
+  --lg-specular: inset 0 0.5px 0 rgba(255, 255, 255, 0.88);
+  --lg-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.16);
+
+  --apple-glass-bg: var(--lg-regular);
+  --apple-glass-bg-elevated: rgba(248, 248, 250, 0.88);
+  --apple-glass-rim: var(--lg-rim);
+  --apple-glass-shadow: var(--lg-shadow);
+  --apple-glass-inner: var(--lg-specular);
+  --ink-primary: rgba(0, 0, 0, 0.88);
+  --ink-secondary: rgba(0, 0, 0, 0.58);
+  --ink-tertiary: rgba(0, 0, 0, 0.36);
+  --ink-muted: rgba(0, 0, 0, 0.36);
+  --label-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
 }
 
 *,
@@ -70,11 +74,11 @@
 
 body {
   margin: 0;
-  background: var(--canvas-void);
+  background: transparent;
   color: var(--ink-primary);
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', system-ui, sans-serif;
+  font-family: var(--apple-font-text);
   overflow: hidden;
-  caret-color: var(--accent-blue-airdrop);
+  caret-color: var(--accent-blue);
 }
 
 ::selection {
@@ -82,53 +86,31 @@ body {
   color: #ffffff;
 }
 
-/* ── Il materiale ────────────────────────────────────────────────────────
-   Un solo materiale per tutta la UI funzionale: reagisce al wallpaper,
-   ha la luce dall'alto, un filo speculare di mezzo pixel e due ombre
-   (contatto + ambiente). Non va mai applicato al livello contenuto. */
+/* ── Official Apple Liquid Glass Surfaces (macOS 27 + visionOS 26) ─────── */
+.apple-glass-large,
+.ios27-sheet,
 .lm-material {
   position: relative;
   isolation: isolate;
-  background-color: rgba(16, 18, 24, 0.62);
-  background-color: color-mix(
-    in oklab,
-    hsl(var(--ambient-hue) 34% 13%) var(--glass-fill-alpha),
-    transparent
-  );
-  background-image: linear-gradient(
-    to bottom,
-    color-mix(in oklab, white calc(6% + var(--ambient-lum) * 8%), transparent) 0%,
-    transparent 40%,
-    color-mix(in oklab, black calc((1 - var(--ambient-lum)) * 24%), transparent) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-color: color-mix(in oklab, white var(--glass-edge-alpha), transparent);
-  box-shadow:
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.24),
-    inset 0 0.5px 0 color-mix(in oklab, white var(--glass-spec-alpha), transparent),
-    0 1px 2px rgba(0, 0, 0, 0.3),
-    0 18px 44px -12px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border-radius: 34px;
+  background: var(--apple-glass-bg);
+  border: 0.5px solid var(--lg-rim);
+  box-shadow: var(--lg-specular), var(--lg-shadow);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
 }
 
-/* Grana, sopra il materiale e sotto il contenuto. */
-.lm-material::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0.045;
-  mix-blend-mode: overlay;
-  background-image: var(--grain-tile);
-  background-size: 140px 140px;
-}
-
-.lm-material > * {
+.apple-glass-medium,
+.ios27-card,
+.lm-material--raised {
   position: relative;
-  z-index: 1;
+  isolation: isolate;
+  border-radius: 20px;
+  background: var(--apple-glass-bg);
+  border: 0.5px solid var(--lg-rim);
+  box-shadow: var(--lg-specular), var(--lg-shadow);
+  backdrop-filter: blur(var(--apple-glass-frost-md)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--apple-glass-frost-md)) saturate(var(--lg-sat));
 }
 
 .lm-material--pill {
@@ -157,87 +139,43 @@ body {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75), 0 0 8px rgba(0, 0, 0, 0.45);
 }
 
-.lm-material--raised {
-  --glass-fill-alpha: calc(62% + var(--ambient-lum) * 18%);
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) + 8px)) saturate(calc(var(--glass-saturate) + 12%));
-  backdrop-filter: blur(calc(var(--glass-blur) + 8px)) saturate(calc(var(--glass-saturate) + 12%));
-}
-
-/* Controllo compatto: nessun blur proprio, lo prende dal contenitore.
-   Nove backdrop-filter annidati appesantiscono la GPU. */
+.apple-glass-pill,
+.ios27-pill,
 .lm-pill {
-  background-color: rgba(255, 255, 255, 0.06);
-  background-color: color-mix(in oklab, white var(--pill-fill-alpha), transparent);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-color: color-mix(in oklab, white var(--pill-border-alpha), transparent);
-  color: rgba(255, 255, 255, 0.72);
+  position: relative;
+  border-radius: 999px;
+  background-color: var(--lg-regular);
+  border: 0.5px solid var(--lg-rim);
+  box-shadow: var(--lg-specular);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  color: var(--ink-primary);
   transition:
     background-color 0.18s var(--ease-apple-spring),
     border-color 0.18s var(--ease-apple-spring),
     color 0.18s linear,
-    transform 0.18s var(--ease-apple-spring);
+    transform 0.16s var(--ease-apple-spring);
 }
 
+.apple-glass-pill:hover,
+.ios27-pill:hover,
 .lm-pill:hover {
-  background-color: color-mix(in oklab, white calc(var(--pill-fill-alpha) + 7%), transparent);
-  border-color: color-mix(in oklab, white calc(var(--pill-border-alpha) + 8%), transparent);
-  color: #ffffff;
+  background-color: var(--lg-thick);
+  color: var(--ink-primary);
 }
 
+.apple-glass-pill:active,
+.ios27-pill:active,
 .lm-pill:active {
   transform: scale(0.97);
-  transition-duration: 0.09s;
+  transition-duration: 90ms;
 }
 
+.ios27-pill--active,
 .lm-pill[aria-pressed='true'] {
-  background-color: color-mix(in oklab, white calc(var(--pill-fill-alpha) + 14%), transparent);
-  border-color: color-mix(in oklab, white calc(var(--pill-border-alpha) + 16%), transparent);
+  background-color: rgba(10, 132, 255, 0.24);
+  border-color: rgba(10, 132, 255, 0.6);
   color: #ffffff;
-}
-
-/* ── Componenti Liquid Glass legacy (mantengono l'API pubblica) ───────── */
-.apple-liquid-glass {
-  position: relative;
-  isolation: isolate;
-  background-color: color-mix(
-    in oklab,
-    hsl(var(--ambient-hue) 34% 13%) var(--glass-fill-alpha),
-    transparent
-  );
-  background-image: var(--liquid-glass-fill);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  border: var(--liquid-glass-border);
-  box-shadow: var(--liquid-glass-shadow);
-}
-
-.apple-liquid-glass-card {
-  position: relative;
-  isolation: isolate;
-  background-color: color-mix(
-    in oklab,
-    hsl(var(--ambient-hue) 34% 16%) calc(var(--glass-fill-alpha) + 6%),
-    transparent
-  );
-  backdrop-filter: blur(calc(var(--glass-blur) + 10px)) saturate(calc(var(--glass-saturate) + 12%));
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur) + 10px)) saturate(calc(var(--glass-saturate) + 12%));
-  border: 1px solid color-mix(in oklab, white calc(var(--glass-edge-alpha) + 6%), transparent);
-  box-shadow: var(--liquid-glass-cyan-glow);
-}
-
-.apple-glass-pill {
-  background: color-mix(in oklab, white var(--pill-fill-alpha), transparent);
-  border: 1px solid color-mix(in oklab, white var(--pill-border-alpha), transparent);
-  transition: background-color 0.22s var(--ease-apple-spring), transform 0.22s var(--ease-apple-spring);
-}
-
-.apple-glass-pill:hover {
-  background: color-mix(in oklab, white calc(var(--pill-fill-alpha) + 8%), transparent);
-  transform: translateY(-1px);
-}
-
-.apple-glass-pill:active {
-  transform: translateY(0.5px) scale(0.98);
 }
 
 /* Custom Subtle macOS Scrollbars */
@@ -361,45 +299,6 @@ input[type='range'].lm-scrubber:hover::-webkit-slider-thumb {
   animation: lm-radar-pulse 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-/* ── Fisica Pendolo a Perno Superiore & Effetto Gommoso (Rubber-Banding) ──── */
-.pendulum-cell {
-  position: relative;
-  transform-origin: 50% 0%;
-  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform;
-}
-
-.pendulum-cell::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.65), 0 0 25px rgba(255, 255, 255, 0.12);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.25s ease;
-  will-change: opacity;
-}
-
-.pendulum-cell:hover {
-  transform: rotateZ(0deg) scale(1.02);
-}
-
-.pendulum-cell.active-drag {
-  transform-origin: 50% 0%;
-  transition: none !important;
-  filter: brightness(1.08);
-}
-
-.pendulum-cell.active-drag::after {
-  opacity: 1;
-}
-
-/* Rubber-banding squash & stretch per il ridimensionamento */
-.rubber-stretch {
-  transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
 /* Reduced Motion & Reduced Transparency Compliance (Apple HIG) */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -416,165 +315,41 @@ input[type='range'].lm-scrubber:hover::-webkit-slider-thumb {
 }
 
 @media (prefers-reduced-transparency: reduce) {
+  .apple-glass-large,
+  .apple-glass-medium,
   .lm-material,
-  .apple-liquid-glass,
-  .apple-liquid-glass-card,
   .ios27-sheet,
   .ios27-card {
-    background-color: rgba(18, 20, 26, 0.96);
+    background-color: var(--apple-glass-bg-elevated);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-  }
-
-  .lm-material::after,
-  .ios27-sheet::after {
-    display: none;
   }
 }
 
 @media (prefers-contrast: more) {
+  .apple-glass-large,
+  .apple-glass-medium,
   .lm-material,
-  .apple-liquid-glass,
-  .apple-liquid-glass-card,
   .ios27-sheet,
   .ios27-card {
-    background-color: #0b0d12;
-    border-color: rgba(255, 255, 255, 0.42);
+    border: 1px solid var(--apple-glass-rim);
   }
 }
 
-/* ── Apple Design iOS 27 — Spatial Liquid Glass System ───────────────────────
-   Gerarchia a 4 livelli con geometria concentrica (R_inner = R_outer - pad):
-   L0 Void (#07080a) -> L1 .ios27-sheet (32px, pad 16px)
-                     -> L2 .ios27-card  (20px, pad 12px)
-                     -> L3 .ios27-pill  (999px / 12px, zero nested blur) */
+/* ── Apple 27 & visionOS 26 — Window, Sheet & Control Classes ─────────── */
 .ios27-sheet {
-  position: relative;
-  isolation: isolate;
-  border-radius: 32px;
   padding: 16px;
-  background-color: color-mix(
-    in oklab,
-    hsl(var(--ambient-hue) 34% 12%) calc(var(--glass-fill-alpha) + 4%),
-    transparent
-  );
-  background-image: linear-gradient(
-    165deg,
-    color-mix(in oklab, white calc(7% + var(--ambient-lum) * 8%), transparent) 0%,
-    transparent 42%,
-    color-mix(in oklab, black calc((1 - var(--ambient-lum)) * 22%), transparent) 100%
-  );
-  box-shadow:
-    0 24px 64px -16px rgba(0, 0, 0, 0.65),
-    0 2px 6px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(32px) saturate(195%) brightness(1.04);
-  -webkit-backdrop-filter: blur(32px) saturate(195%) brightness(1.04);
-}
-
-.ios27-sheet::before,
-.ios27-card::before,
-.ios27-specular-rim::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 0.75px;
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.52) 0%,
-    rgba(255, 255, 255, 0.06) 46%,
-    rgba(255, 255, 255, 0.22) 100%
-  );
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.ios27-sheet::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0.035;
-  mix-blend-mode: overlay;
-  background-image: var(--grain-tile);
-  background-size: 140px 140px;
-}
-
-.ios27-sheet > *,
-.ios27-card > * {
-  position: relative;
-  z-index: 1;
 }
 
 .ios27-card {
-  position: relative;
-  border-radius: 20px;
   padding: 12px;
-  background-color: rgba(255, 255, 255, 0.045);
-  background-image: linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.04) 0%,
-    transparent 60%
-  );
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
-}
-
-.ios27-card::before {
-  padding: 0.75px;
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.28) 0%,
-    rgba(255, 255, 255, 0.04) 50%,
-    rgba(255, 255, 255, 0.12) 100%
-  );
-}
-
-.ios27-pill {
-  position: relative;
-  border-radius: 999px;
-  background-color: rgba(255, 255, 255, 0.065);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: rgba(255, 255, 255, 0.78);
-  transition:
-    background-color 0.18s var(--ease-apple-spring),
-    border-color 0.18s var(--ease-apple-spring),
-    color 0.16s linear,
-    transform 0.16s var(--ease-apple-spring),
-    box-shadow 0.22s var(--ease-apple-spring);
-}
-
-.ios27-pill:hover {
-  background-color: rgba(255, 255, 255, 0.13);
-  border-color: rgba(255, 255, 255, 0.22);
-  color: #ffffff;
-}
-
-.ios27-pill:active {
-  transform: scale(0.97);
-  transition-duration: 90ms;
-}
-
-.ios27-pill--active {
-  --ios27-accent: var(--accent-blue-airdrop);
-  background-color: color-mix(in oklab, var(--ios27-accent) 28%, rgba(255, 255, 255, 0.14));
-  border-color: color-mix(in oklab, var(--ios27-accent) 55%, rgba(255, 255, 255, 0.32));
-  color: #ffffff;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.42),
-    0 8px 22px -6px color-mix(in oklab, var(--ios27-accent) 45%, transparent);
 }
 
 .ios27-control {
   position: relative;
   border-radius: 12px;
-  background-color: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background-color: rgba(128, 128, 128, 0.12);
+  border: 0.5px solid var(--apple-glass-rim);
   transition:
     background-color 0.18s var(--ease-apple-spring),
     border-color 0.18s var(--ease-apple-spring),
@@ -582,8 +357,7 @@ input[type='range'].lm-scrubber:hover::-webkit-slider-thumb {
 }
 
 .ios27-control:hover {
-  background-color: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.2);
+  background-color: rgba(128, 128, 128, 0.22);
 }
 
 .ios27-control:active {
@@ -591,16 +365,111 @@ input[type='range'].lm-scrubber:hover::-webkit-slider-thumb {
   transition-duration: 90ms;
 }
 
+.apple-window-visionos {
+  border-radius: 34px;
+  box-shadow: var(--apple-glass-shadow), 0 28px 80px rgba(0, 0, 0, 0.55);
+}
+
+.apple-window-macos {
+  border-radius: 18px;
+  box-shadow: var(--apple-glass-shadow), 0 22px 60px rgba(0, 0, 0, 0.48);
+}
+
+.apple-app-clip {
+  border-radius: 34px;
+  max-width: 440px;
+}
+
+.apple-sheet-macos {
+  border-radius: 20px;
+  max-width: 680px;
+}
+
 .ios27-ink-secondary {
-  color: rgba(255, 255, 255, 0.64);
-  mix-blend-mode: plus-lighter;
+  color: var(--ink-secondary);
 }
 
 .ios27-tabular {
   font-variant-numeric: tabular-nums;
 }
 
-.ios27-refraction-edge {
-  backdrop-filter: blur(28px) saturate(190%) url(#ios27-liquid-refraction);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
+/* ── Apple Typography Scale (macOS 27 · iOS 27 · visionOS) ─────────────── */
+.t-headline {
+  font-family: var(--apple-font-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.t-callout {
+  font-family: var(--apple-font-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.008em;
+}
+
+.t-footnote {
+  font-family: var(--apple-font-text);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.004em;
+}
+
+.t-caption {
+  font-family: var(--apple-font-text);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.003em;
+}
+
+/* ── Apple iOS 26 / macOS 27 Liquid Glass Optical Surfaces ─────────────── */
+.lg-surface {
+  position: relative;
+  background: var(--lg-regular);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  border: 0.5px solid var(--lg-rim);
+  box-shadow: var(--lg-specular), var(--lg-shadow);
+}
+
+.lg-sidebar {
+  border-radius: 28px;
+  background: var(--lg-regular);
+}
+
+.lg-widget {
+  border-radius: 26px;
+}
+
+.lg-dock {
+  border-radius: 24px;
+  background: var(--lg-thick);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  border: 0.5px solid var(--lg-rim);
+  box-shadow: var(--lg-specular), var(--lg-shadow);
+}
+
+.lg-popover {
+  border-radius: 18px;
+  background: var(--apple-glass-bg-elevated);
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  border: 0.5px solid var(--lg-rim);
+  box-shadow: var(--lg-specular), 0 22px 48px -12px rgba(0, 0, 0, 0.52);
+}
+
+body.launcher-paused .apple-glass-large,
+body.launcher-paused .apple-glass-medium,
+body.launcher-paused .lm-material,
+body.launcher-paused .lm-pill,
+body.launcher-paused .lg-surface,
+body.launcher-paused .lg-dock,
+body.launcher-paused .lg-popover {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }

@@ -554,6 +554,36 @@ export async function mediaSeek(positionSecs: number): Promise<boolean> {
   return ok;
 }
 
+export interface AnimatedArtworkResult {
+  animatedUrl: string | null;
+  source: string | null;
+  cached: boolean;
+}
+
+/**
+ * Risolve in modo asincrono e cachato l'URL della copertina animata (Apple Music Motion .m3u8)
+ * tramite il modulo Rust `media_animated_artwork`.
+ */
+export async function resolveAnimatedArtwork(
+  artist: string,
+  album: string,
+  title: string,
+): Promise<AnimatedArtworkResult | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  try {
+    return await safeInvoke<AnimatedArtworkResult>('resolve_animated_artwork', {
+      artist,
+      album,
+      title,
+    });
+  } catch (err) {
+    console.warn('[tauriBridge] resolveAnimatedArtwork fallito:', err);
+    return null;
+  }
+}
+
 // ───────────────── Hardware & System Monitor (Step 5B) ─────────────────
 
 let mockCpu = 18;

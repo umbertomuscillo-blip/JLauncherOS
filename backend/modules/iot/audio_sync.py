@@ -41,6 +41,10 @@ class AudioReactiveEngine:
             device_list = sd.query_devices()
             for idx, dev in enumerate(device_list):
                 name = str(dev.get("name", "")).lower()
+                if dev.get("max_input_channels", 0) > 0 and "blackhole 2ch" in name:
+                    return idx
+            for idx, dev in enumerate(device_list):
+                name = str(dev.get("name", "")).lower()
                 if dev.get("max_input_channels", 0) > 0 and any(
                     k in name for k in ("macbook", "built-in", "interno", "microfono", "blackhole")
                 ):
@@ -104,7 +108,7 @@ class AudioReactiveEngine:
 
         self._bass_ema = 0.94 * self._bass_ema + 0.06 * bass_energy
         threshold = self._bass_ema * self.sensitivity
-        is_bass_hit = bool(bass_energy > threshold and bass_energy > 0.015)
+        is_bass_hit = bool(bass_energy > threshold and bass_energy > 0.002)
         norm_level = float(min(1.0, bass_energy / (threshold * 1.5 + 1e-5)))
 
         decay = 0.68 if self.mode in ("white_flash", "bass_strobe") else self._decay_factor
@@ -128,7 +132,10 @@ class AudioReactiveEngine:
                 max(10, min(255, int(mid_energy * 3500))),
                 max(20, min(255, int(high_energy * 6000))),
             )
-        elif self.mode in ("white_flash", "bass_strobe"):
+        elif self.mode == "bass_strobe":
+            r, g, b = self.base_color
+            rgb = (int(r * self._current_bri), int(g * self._current_bri), int(b * self._current_bri))
+        elif self.mode == "white_flash":
             val = int(255 * self._current_bri)
             rgb = (val, val, val)
         else:
@@ -191,7 +198,7 @@ class AudioReactiveEngine:
         if base_color is not None:
             self.base_color = base_color
         if sensitivity is not None:
-            self.sensitivity = max(0.6, min(2.5, float(sensitivity)))
+            self.sensitivity = max(0.4, min(2.5, float(sensitivity)))
 
         self.service.audio_sync_active = True
         self.service.audio_mode = self.mode

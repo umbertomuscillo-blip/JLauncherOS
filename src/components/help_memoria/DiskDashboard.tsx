@@ -5,6 +5,7 @@ import { useVisibilityPause } from "@/context/VisibilityPauseContext";
 import { useLauncherDispatch } from "@/context/LauncherStateContext";
 import { resolveAppleSpring, SPRING_SHEET } from "@/lib/appleSprings";
 import { launchApp } from "@/services/tauriBridge";
+import { useAppleStyleSwitchStore } from "@/stores/useAppleStyleSwitchStore";
 import {
   HardDrive,
   Flame,
@@ -40,6 +41,7 @@ export const DiskDashboard: React.FC<{ onClose?: () => void }> = ({ onClose }) =
   const { status, call, subscribe } = useIPCBridge();
   const { isAnimationPaused } = useVisibilityPause();
   const prefersReduced = useReducedMotion();
+  const windowMode = useAppleStyleSwitchStore((s) => s.windowMode);
   const [activeTab, setActiveTab] = useState<"storage" | "thermal" | "showcase">("storage");
 
   const [telemetry, setTelemetry] = useState<any>(null);
@@ -170,11 +172,25 @@ export const DiskDashboard: React.FC<{ onClose?: () => void }> = ({ onClose }) =
         exit={{ opacity: 0, scale: 0.97, y: 10 }}
         transition={resolveAppleSpring(Boolean(prefersReduced), SPRING_SHEET)}
         onClick={(e) => e.stopPropagation()}
-        className="ios27-sheet flex w-full max-w-[820px] max-h-[86vh] flex-col gap-4 overflow-y-auto text-white"
+        className={`ios27-sheet ${
+          windowMode === "visionos26" ? "apple-window-visionos" : "apple-window-macos"
+        } flex w-full max-w-[820px] max-h-[86vh] flex-col gap-4 overflow-y-auto text-[var(--ink-primary)]`}
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 pb-3 px-1">
           <div className="flex items-center gap-3">
+            {windowMode === "macos27" && (
+              <div className="flex items-center gap-2 mr-1">
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  aria-label="Chiudi"
+                  className="h-3 w-3 rounded-full bg-[#ff5f57] hover:brightness-110 cursor-pointer"
+                />
+                <span className="h-3 w-3 rounded-full bg-[#febc2e]" />
+                <span className="h-3 w-3 rounded-full bg-[#28c840]" />
+              </div>
+            )}
             <div className="ios27-control flex h-9 w-9 items-center justify-center text-sky-300">
               <Sparkles size={17} strokeWidth={1.75} />
             </div>

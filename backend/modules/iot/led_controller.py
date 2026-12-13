@@ -16,6 +16,87 @@ from .bojia_protocol import BojiaProtocol
 logger = logging.getLogger("jlauncheros.iot.led")
 
 CONFIG_FILE = Path(__file__).resolve().parent / ".bojia_config.json"
+CALIBRATION_FILE = Path(__file__).resolve().parent / ".bojia_calibration.json"
+
+DEFAULT_CALIBRATION: Dict[str, Any] = {
+    "gains": [1.0, 0.72, 0.80],
+    "gamma": [1.0, 1.0, 1.0],
+    "samples": [],
+}
+
+
+def load_color_calibration() -> Dict[str, Any]:
+    """Carica i parametri di calibrazione RGB da `.bojia_calibration.json`."""
+    data = DEFAULT_CALIBRATION.copy()
+    if not CALIBRATION_FILE.exists():
+        return data
+    try:
+        parsed = json.loads(CALIBRATION_FILE.read_text(encoding="utf-8"))
+        if isinstance(parsed, dict):
+            data.update(parsed)
+    except Exception as exc:
+        logger.error("Errore lettura calibrazione Bojia %s: %s", CALIBRATION_FILE, exc, exc_info=True)
+    return data
+
+
+def save_color_calibration(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Salva i parametri di calibrazione RGB su disco."""
+    current = load_color_calibration()
+    current.update(payload)
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        try:
+            CALIBRATION_FILE.write_text(json.dumps(current, indent=2), encoding="utf-8")
+        except Exception as exc:
+            logger.error("Errore salvataggio calibrazione Bojia: %s", exc, exc_info=True)
+    return current
+
+
+def apply_color_calibration(r: int, g: int, b: int, cal: Dict[str, Any]) -> Tuple[int, int, int]:
+    """Applica calibrazione RGB: interpolazione IDW sui campioni se presenti, altrimenti gains+gamma."""
+    samples = cal.get("samples") or []
+    if samples and (r > 0 or g > 0 or b > 0):
+        # Separa luminosità (max) dalla cromaticità normalizzata così il Bass Pulse mantiene la tinta esatta
+        peak = max(r, g, b)
+        nr, ng, nb = (r / peak) * 255.0, (g / peak) * 255.0, (b / peak) * 255.0
+
+        num_r = num_g = num_b = w_sum = 0.0
+        for s in samples:
+            tgt = s.get("target")
+            led = s.get("led")
+            if not (isinstance(tgt, list) and isinstance(led, list) and len(tgt) == 3 and len(led) == 3):
+                continue
+            t_peak = max(tgt[0], tgt[1], tgt[2], 1)
+            tr, tg, tb = (tgt[0] / t_peak) * 255.0, (tgt[1] / t_peak) * 255.0, (tgt[2] / t_peak) * 255.0
+            dist_sq = (nr - tr) ** 2 + (ng - tg) ** 2 + (nb - tb) ** 2
+            if dist_sq < 4.0:
+                scale = peak / 255.0
+                return (
+                    BojiaProtocol.clamp_byte(int(led[0] * scale)),
+                    BojiaProtocol.clamp_byte(int(led[1] * scale)),
+                    BojiaProtocol.clamp_byte(int(led[2] * scale)),
+                )
+            w = 1.0 / (dist_sq ** 1.5 + 1e-6)
+            num_r += w * led[0]
+            num_g += w * led[1]
+            num_b += w * led[2]
+            w_sum += w
+
+        if w_sum > 0.0:
+            scale = peak / 255.0
+            return (
+                BojiaProtocol.clamp_byte(int((num_r / w_sum) * scale)),
+                BojiaProtocol.clamp_byte(int((num_g / w_sum) * scale)),
+                BojiaProtocol.clamp_byte(int((num_b / w_sum) * scale)),
+            )
+
+    gains = cal.get("gains", [1.0, 0.72, 0.80])
+    gamma = cal.get("gamma", [1.0, 1.0, 1.0])
+    out = []
+    for val, gn, gm in zip((r, g, b), gains, gamma):
+        norm = max(0.0, min(1.0, val / 255.0))
+        mapped = (norm ** float(gm)) * float(gn) * 255.0
+        out.append(BojiaProtocol.clamp_byte(int(round(mapped))))
+    return out[0], out[1], out[2]
 
 # Clamp minimo di sicurezza in millisecondi per non saturare bluetoothd su macOS
 MIN_SAFE_DELAY_MS: int = 40
@@ -205,18 +286,22 @@ class BojiaLedStrip:
         self._power = False
         return True
 
-    async def set_color(self, r: int, g: int, b: int) -> bool:
-        """Imposta il colore RGB (scalando sulla luminosità per BJ_LED_M)."""
+    async def set_color(self, r: int, g: int, b: int, raw: bool = False) -> bool:
+        """Imposta il colore RGB (scalando sulla luminosità e applicando la calibrazione)."""
         r_c = BojiaProtocol.clamp_byte(r)
         g_c = BojiaProtocol.clamp_byte(g)
         b_c = BojiaProtocol.clamp_byte(b)
         self._current_rgb = (r_c, g_c, b_c)
 
         r_out, g_out, b_out = r_c, g_c, b_c
-        if self.protocol_variant == "bj_led_m" and self._brightness < 100:
-            r_out = int(r_c * self._brightness / 100)
-            g_out = int(g_c * self._brightness / 100)
-            b_out = int(b_c * self._brightness / 100)
+        if not raw:
+            if self.protocol_variant == "bj_led_m" and self._brightness < 100:
+                r_out = int(r_c * self._brightness / 100)
+                g_out = int(g_c * self._brightness / 100)
+                b_out = int(b_c * self._brightness / 100)
+            cal = getattr(self, "_calibration", None) or load_color_calibration()
+            self._calibration = cal
+            r_out, g_out, b_out = apply_color_calibration(r_out, g_out, b_out, cal)
 
         frame = BojiaProtocol.rgb_frame(r_out, g_out, b_out, variant=self.protocol_variant)
         res = await self.send_raw_frame(frame)
@@ -279,17 +364,29 @@ class BojiaLedService:
             logger.error("Errore BojiaLedService.set_power(%s): %s", on, exc, exc_info=True)
             return self.get_status()
 
-    async def set_color(self, r: int, g: int, b: int, brightness: Optional[int] = None) -> Dict[str, Any]:
+    async def set_color(
+        self,
+        r: int,
+        g: int,
+        b: int,
+        brightness: Optional[int] = None,
+        raw: bool = False,
+    ) -> Dict[str, Any]:
         try:
             if brightness is not None:
                 self.strip._brightness = max(1, min(100, int(brightness)))
-            await self.strip.set_color(r, g, b)
+            await self.strip.set_color(r, g, b, raw=raw)
             self.last_error = None
             return self.get_status()
         except Exception as exc:
             self.last_error = str(exc)
             logger.error("Errore BojiaLedService.set_color(%s,%s,%s): %s", r, g, b, exc, exc_info=True)
             return self.get_status()
+
+    def reload_calibration(self) -> Dict[str, Any]:
+        cal = load_color_calibration()
+        self.strip._calibration = cal
+        return cal
 
     async def set_brightness(self, level: int) -> Dict[str, Any]:
         try:

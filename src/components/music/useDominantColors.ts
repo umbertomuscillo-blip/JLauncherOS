@@ -5,6 +5,7 @@ export interface DominantPalette {
   secondary: string;
   accent: string;
   darkMuted: string;
+  sourceUrl?: string;
 }
 
 const DEFAULT_PALETTE: DominantPalette = {
@@ -52,9 +53,8 @@ export function useDominantColors(imageUrl?: string): DominantPalette {
           };
         };
 
-        // Cerca il pixel più vibrante/luminoso nella cover per l'accent (evita nero su copertine dark)
-        let bestAccent = pick(204);
-        let bestScore = -1;
+        // Estrae i colori più vividi/saturi evitando bianco, nero e grigi neutri
+        const scored: Array<{ r: number; g: number; b: number; score: number; sat: number; lum: number }> = [];
         for (let i = 0; i < 256; i++) {
           const off = i * 4;
           const r = data[off] ?? 0;
@@ -64,30 +64,47 @@ export function useDominantColors(imageUrl?: string): DominantPalette {
           const min = Math.min(r, g, b);
           const lum = (r + g + b) / 3;
           const sat = max - min;
-          const score = sat * 1.4 + (lum > 70 && lum < 235 ? lum * 0.5 : 0);
-          if (score > bestScore && lum > 55) {
-            bestScore = score;
-            bestAccent = { r, g, b };
+
+          const isNearWhite = lum > 225 && sat < 30;
+          const isNearBlack = lum < 35;
+          const isGray = sat < 22;
+
+          let score = sat * 2.2;
+          if (!isNearWhite && !isNearBlack && !isGray) {
+            score += 80 + (lum >= 55 && lum <= 210 ? 40 : 0);
+          } else if (isNearWhite) {
+            score -= 100;
+          } else if (isNearBlack) {
+            score -= 150;
           }
+          scored.push({ r, g, b, score, sat, lum });
         }
 
-        const p = pick(36);
-        const s = pick(120);
+        scored.sort((a, b) => b.score - a.score);
+        const best = scored[0] ?? pick(36);
+        const second =
+          scored.find(
+            (c) =>
+              Math.abs(c.r - best.r) + Math.abs(c.g - best.g) + Math.abs(c.b - best.b) > 65,
+          ) ?? scored[1] ?? best;
+
+        const bestAccent = scored.find((c) => c.lum > 55 && c.sat > 25) ?? best;
         const accentLum = (bestAccent.r + bestAccent.g + bestAccent.b) / 3;
 
         setPalette({
-          primary: rgbHex(p.r, p.g, p.b),
-          secondary: rgbHex(s.r, s.g, s.b),
+          primary: rgbHex(best.r, best.g, best.b),
+          secondary: rgbHex(second.r, second.g, second.b),
           accent: accentLum < 60 ? '#e2e8f0' : rgbHex(bestAccent.r, bestAccent.g, bestAccent.b),
           darkMuted: '#090b10',
+          sourceUrl: imageUrl,
         });
       } catch {
-        setPalette(DEFAULT_PALETTE);
+        setPalette({ ...DEFAULT_PALETTE, sourceUrl: imageUrl });
       }
     };
 
     img.onerror = () => {
-      if (!cancelled) setPalette(DEFAULT_PALETTE);
+      if (!cancelled) setPalette({ ...DEFAULT_PALETTE, sourceUrl: imageUrl });
     };
 
     img.src = imageUrl;

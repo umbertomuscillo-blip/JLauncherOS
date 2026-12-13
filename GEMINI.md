@@ -11,8 +11,9 @@
 
 ## 1. Skill & Linee Guida Operative
 1. **Attivazione Skill:** Quando operi in questo repository, applica automaticamente la skill `@~/.gemini/config/skills/jlauncher-engineer/SKILL.md` assieme a `frontend-expert` e `python-expert`.
-2. **Roadmap di Riferimento:** Ogni richiesta di fase fa riferimento al documento `@master_roadmap_ingegneristica.md`. Prima di implementare, analizza i colli di bottiglia e previeni memory leak e cali di frame rate.
-3. **Diff Chirurgiche:** Usa esclusivamente `read_file` (con `StartLine`/`EndLine`) ed `edit_file`. È severamente vietato sovrascrivere file interi con `write_file`.
+2. **Catena Ufficiale Design Skill (Aggiornata vNext):** Per qualsiasi attività UI/UX, grafica o widget usa esclusivamente `taste-skill`, `ui-ux-pro-max-skill`, `impeccable`, `liquid-glass-ios27`, `apple-design`, `mobbin` e `figma-implement-motion`. La vecchia skill generica `uiux-designer` è archiviata e non va più usata.
+3. **Roadmap di Riferimento:** Ogni richiesta di fase fa riferimento al documento `@master_roadmap_ingegneristica.md`. Prima di implementare, analizza i colli di bottiglia e previeni memory leak e cali di frame rate.
+4. **Diff Chirurgiche:** Usa esclusivamente `read_file` (con `StartLine`/`EndLine`) ed `edit_file`. È severamente vietato sovrascrivere file interi con `write_file`.
 
 ---
 

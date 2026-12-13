@@ -6,6 +6,8 @@ import { useVisibilityPause } from '@/context/VisibilityPauseContext';
 import { getMessages, type LaunchMeLang } from '@/i18n/launchmeLocale';
 import { useSystemMediaStore } from '@/stores/useSystemMediaStore';
 import { useInterpolatedPlayback } from '@/hooks/useInterpolatedPlayback';
+import { useAnimatedArtwork } from '@/hooks/useAnimatedArtwork';
+import { AnimatedCover } from '@/components/music/AnimatedCover';
 
 interface FullCoverMusicWidgetProps {
   track: MediaTrackInfo | null;
@@ -40,6 +42,12 @@ export const FullCoverMusicWidget: FC<FullCoverMusicWidgetProps> = ({
 
   const progressPercent = Math.round(playback.progress * 1000) / 10;
   const is1x1 = size === '1x1';
+  const { animatedUrl } = useAnimatedArtwork({
+    artist: track?.artist,
+    album: track?.album,
+    title: track?.title,
+    enabled: Boolean(track?.artworkUrl) && !isAnimationPaused,
+  });
 
   return (
     <div
@@ -47,12 +55,16 @@ export const FullCoverMusicWidget: FC<FullCoverMusicWidgetProps> = ({
         is1x1 ? 'p-2.5' : 'p-4'
       } rounded-3xl overflow-hidden text-white select-none shadow-2xl border border-white/15 group`}
     >
-      {/* Full-bleed Album Artwork */}
+      {/* Full-bleed Album Artwork (Static + Apple Music Motion .m3u8) */}
       {track?.artworkUrl ? (
-        <img
-          src={track.artworkUrl}
+        <AnimatedCover
+          staticUrl={track.artworkUrl}
+          animatedUrl={animatedUrl}
           alt={track.album}
-          className={`absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 ${
+          active={!isAnimationPaused}
+          isPlaying={isPlaying}
+          className="absolute inset-0 w-full h-full overflow-hidden"
+          imgClassName={`w-full h-full object-cover object-center transition-transform duration-700 ${
             isPlaying ? 'scale-105' : 'scale-100 group-hover:scale-105'
           }`}
         />

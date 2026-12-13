@@ -10,6 +10,7 @@ import { retainMediaSubscription, useSystemMediaStore } from '@/stores/useSystem
 import { MinimalMusicWidget } from './music/MinimalMusicWidget';
 import { FullCoverMusicWidget } from './music/FullCoverMusicWidget';
 import { VinylMusicWidget } from './music/VinylMusicWidget';
+import { CdSlotMusicWidget } from './music/CdSlotMusicWidget';
 
 interface MusicWidgetProps {
   widget: WidgetConfig;
@@ -72,6 +73,19 @@ export const MusicWidget: FC<MusicWidgetProps> = memo(({ widget, size = widget.s
         isPlaying={isPlaying}
         size={size}
         defaultSkin={defaultSkin}
+        onPlayPause={handlePlayPause}
+        onNext={handleNext}
+        onPrevious={handlePrevious}
+      />
+    );
+  }
+
+  if (style === 'cd_slot') {
+    return (
+      <CdSlotMusicWidget
+        track={track}
+        isPlaying={isPlaying}
+        size={size}
         onPlayPause={handlePlayPause}
         onNext={handleNext}
         onPrevious={handlePrevious}

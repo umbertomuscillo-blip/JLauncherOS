@@ -1,10 +1,10 @@
 # 🏛️ 01_JLAUNCHEROS_ARCHITECTURE.md
 ## Architettura di Sistema, Topologia del Monorepo e Regole Ferree di Ingegneria
 
-**Target OS:** macOS Sonoma / Sequoia (Apple Silicon M4 Architecture)  
-**Progetto:** JLauncherOS — Unified Ambient OS  
-**Componenti Unificati:** JARVIS (Backend), LaunchMe (HUD/Dynamic Notch), Help Memoria (Disk Engine), Prompterrr (LLM Pipeline)  
-**Versione:** 1.0.0-alpha (Foundational Architecture Specification)
+**Target OS:** macOS Sequoia / Tahoe (Apple Silicon M4 Architecture)  
+**Progetto:** JLauncherOS — Unified Ambient OS & Distributed Edge Ecosystem  
+**Componenti Unificati:** JARVIS (Python 3.14 Asyncio Daemon), LaunchMe (Tauri v2 Dual/Tri-Window + React 18), Help Memoria (APFS & Academic Hub), Prompterrr (AST & Architect-Critic LLM), Bojia IoT (BLE `0x69 0x96` + FFT), ASUS GTX 1650 Node (`100.91.222.62:8765`)  
+**Versione:** 2.6.0 (Production Architecture Specification — Dicembre 2026)
 
 ---
 
@@ -35,54 +35,51 @@ JLauncherOS/
 │   ├── 01_JLAUNCHEROS_ARCHITECTURE.md
 │   ├── 02_IPC_SCHEMA_WEBSOCKET.md
 │   └── 03_MASTER_ROADMAP.md
-├── src-tauri/                   # RUST CRATE (Tauri v2 Host, Windowing, Sidecar Lifecycle)
+├── src-tauri/                   # RUST CRATE (Tauri v2 Host, AppKit Dual/Tri-Window, Sidecar)
 │   ├── Cargo.toml
-│   ├── tauri.conf.json          # Configurazione bundle, permessi, finestre e sidecar
+│   ├── tauri.conf.json          # Configurazione bundle, permessi, finestre (launcher, notch, dock)
 │   └── src/
-│       ├── main.rs              # Tauri entrypoint, setup hook e signal trap
-│       ├── sidecar_manager.rs   # Spawner e supervisor del processo demone Python
-│       ├── window_controller.rs # Gestione finestre trasparenti, Notch e floating HUD
-│       └── tray_manager.rs      # Gestione menu icona di stato (Menubar macOS)
-├── src/                         # FRONTEND (React 18 + TypeScript + Tailwind CSS)
-│   ├── package.json
-│   ├── vite.config.ts
-│   ├── tsconfig.json
-│   ├── tailwind.config.js
-│   └── src/
-│       ├── App.tsx              # Root view router
-│       ├── main.tsx
-│       ├── components/
-│       │   ├── notch/           # Dynamic Notch UI (morphing pill, audio visualizer)
-│       │   ├── hud/             # Modalità HUD espansa / Launcher rapido
-│       │   ├── help_memoria/    # Widget diagnostica storage, breakdown cache
-│       │   └── prompterrr/      # Interfaccia Architetto-Critico & cache stats
-│       ├── hooks/
-│       │   ├── useWebSocket.ts  # Client WebSocket locale (JSON-RPC 2.0 type-safe)
-│       │   └── useVoiceState.ts # Hook per reattività animazioni vocali Notch
-│       └── types/
-│           └── ipc_schema.ts    # Interfacce TypeScript generate dallo schema JSON-RPC
-└── backend/                     # PYTHON BACKEND (Demone JARVIS + Moduli Fusi)
-    ├── pyproject.toml           # Dipendenze gestite con Poetry / uv
-    ├── main.py                  # Entrypoint del demone, bootstrap asyncio
-    ├── core/
-    │   ├── server.py            # Asyncio WebSocket Server (porta 8765)
-    │   ├── router.py            # Dispatcher comandi e notifiche JSON-RPC 2.0
-    │   ├── voice_engine.py      # openWakeWord, Whisper MLX, Apple Speech locale
-    │   ├── focus_manager.py     # Gestore stati DEEP_WORK, STUDY, NORMAL
-    │   └── thread_pool.py       # Global ThreadPoolExecutor per blocking I/O
-    ├── modules/
-    │   ├── help_memoria/        # Modulo Help Memoria migrato
-    │   │   ├── __init__.py
-    │   │   ├── disk_scanner.py  # Scansione ricorsiva storage (multi-threaded)
-    │   │   ├── apfs_monitor.py  # Telemetria spazio APFS in tempo reale
-    │   │   └── cleaner.py       # Esecutore purge cache sicure
-    │   └── prompterrr/          # Modulo Prompterrr migrato
-    │       ├── __init__.py
-    │       ├── architect.py     # Generatore iniziale bozza prompt
-    │       ├── critic.py        # Validatore, refiner e safety check
-    │       └── context_cache.py # Cache semantica locale e calcolo token
-    └── config/
-        └── settings.py          # Configurazioni, costanti e path assoluti
+│       ├── lib.rs               # Tauri entrypoint, setup hook, IPC commands & state
+│       ├── main.rs              # Binary wrapper
+│       ├── window_manager.rs    # Gestione finestre trasparenti AppKit (launcher, notch, dock)
+│       ├── notch_detector.rs    # Rilevamento geometrico notch hardware macOS
+│       ├── sidecar_manager.rs   # Spawner e supervisor del processo demone Python 3.14
+│       ├── ipc_client.rs        # Client IPC Rust <-> Python WebSocket (127.0.0.1:8765)
+│       ├── gestures_hotkeys.rs  # Global hotkeys (Option+P, etc.) & trackpad gestures
+│       ├── media_system_bridge.rs & media_animated_artwork.rs # NowPlaying + Animated Artwork
+│       ├── hardware_monitor.rs  # Telemetria CPU/RAM/Thermal Apple Silicon M4
+│       ├── app_indexer.rs       # Indicizzazione nativa .app e estrazione icone .icns -> PNG
+│       ├── calendar_sync.rs     # Bridge EventKit / Calendario macOS
+│       ├── clipboard_daemon.rs  # Monitoraggio clipboard di sistema
+│       └── file_ops_uninstaller.rs # Rimozione sicura app e residui APFS
+├── src/                         # FRONTEND (React 18 + TypeScript + Tailwind CSS v4 + R3F v8)
+│   ├── AppLauncher.tsx          # Finestra principale Launcher & Dashboard (120 FPS ProMotion)
+│   ├── AppNotch.tsx             # Finestra overlay Dynamic Notch (Top Bar)
+│   ├── AppDock.tsx              # Finestra Dock flottante
+│   ├── main.tsx                 # Window label router (?window=notch|dock|launcher)
+│   ├── components/
+│   │   ├── notch/               # Dynamic Notch UI (morphing pill, audio visualizer, lyrics)
+│   │   ├── grid/                # Griglia app nativa, widget e launcher search
+│   │   ├── help_memoria/        # Mac Health Studio, Disk Dashboard, JarvisControlModal
+│   │   ├── music/               # VinylStage3D (Three.js/R3F lazy-loaded) & LRCLIB Karaoke
+│   │   ├── prompterrr/          # Interfaccia Architetto-Critico AST & token cache stats
+│   │   ├── ideas/               # IdeaVaultModal (Sync bidirezionale ASUS R&D / Telegram)
+│   │   ├── shelf/ & spaces/     # Shelf drag-and-drop & Workspaces
+│   │   └── settings/            # Preferenze, temi Liquid Glass iOS 27
+│   ├── stores/                  # Zustand stores + useShellSharedStore (sync cross-window)
+│   └── context/                 # IPCBridgeContext, LauncherStateContext, VisibilityPauseContext
+└── backend/                     # PYTHON 3.14 BACKEND (Demone JARVIS + Moduli Fusi)
+    ├── main.py                  # Entrypoint del demone, bootstrap asyncio & graceful shutdown
+    ├── core/                    # WebSocket Server (8765), memory_engine.py (SQLite WAL+FTS5), agent_org.py, handlers/
+    ├── connectors/              # esse3_client.py (UniBa ITPS), connettori esterni
+    └── modules/
+        ├── help_memoria/        # system_academic_hub.py, disk_scanner.py, apfs_monitor.py, cleaner.py
+        ├── prompterrr/          # pipeline.py (Architect-Critic), AST analyzer, context_cache.py
+        ├── iot/                 # Bojia BLE 0x69 0x96 + FFT 30-140 Hz audio-reactive
+        ├── social_ingest/       # reel_harvester.py (yt-dlp + bridge ASUS R&D)
+        ├── system_telemetry/    # jarvis_node_monitor.py (ASUS, Xiaomi R4AC LuCI, CampusX Shield)
+        ├── whatsapp_wz/         # Bridge WhatsApp Business
+        └── shelf/, spaces/, treemap_viewer/
 ```
 
 ### 2.2 Architettura del Bundle Nativo `.app` macOS

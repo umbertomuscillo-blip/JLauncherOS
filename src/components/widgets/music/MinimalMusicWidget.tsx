@@ -1,6 +1,9 @@
 import { type FC } from 'react';
 import { Play, Pause, SkipBack, SkipForward, Music2 } from 'lucide-react';
 import type { MediaTrackInfo, WidgetSize } from '~types';
+import { useVisibilityPause } from '@/context/VisibilityPauseContext';
+import { useAnimatedArtwork } from '@/hooks/useAnimatedArtwork';
+import { AnimatedCover } from '@/components/music/AnimatedCover';
 
 interface MinimalMusicWidgetProps {
   track: MediaTrackInfo | null;
@@ -25,7 +28,14 @@ export const MinimalMusicWidget: FC<MinimalMusicWidgetProps> = ({
   onNext,
   onPrevious,
 }) => {
+  const { isAnimationPaused } = useVisibilityPause();
   const is1x1 = size === '1x1';
+  const { animatedUrl } = useAnimatedArtwork({
+    artist: track?.artist,
+    album: track?.album,
+    title: track?.title,
+    enabled: Boolean(track?.artworkUrl) && !isAnimationPaused,
+  });
   const progressPercent =
     track && track.durationSecs > 0
       ? Math.min(100, (track.positionSecs / track.durationSecs) * 100)
@@ -46,7 +56,15 @@ export const MinimalMusicWidget: FC<MinimalMusicWidgetProps> = ({
         <div className="relative z-10 w-full flex items-center justify-between gap-1.5">
           <div className="w-7 h-7 rounded-lg overflow-hidden bg-white/10 border border-white/20 shrink-0 flex items-center justify-center">
             {track?.artworkUrl ? (
-              <img src={track.artworkUrl} alt={track.album} className="w-full h-full object-cover" />
+              <AnimatedCover
+                staticUrl={track.artworkUrl}
+                animatedUrl={animatedUrl}
+                alt={track.album}
+                active={!isAnimationPaused}
+                isPlaying={isPlaying}
+                className="relative w-full h-full overflow-hidden"
+                imgClassName="w-full h-full object-cover"
+              />
             ) : (
               <Music2 size={12} className={isPlaying ? 'text-green-400' : 'text-white/50'} />
             )}
@@ -89,7 +107,15 @@ export const MinimalMusicWidget: FC<MinimalMusicWidgetProps> = ({
         {/* Cover thumbnail */}
         <div className={`relative ${isSquareLarge ? 'w-28 h-28 rounded-2xl' : 'w-11 h-11 rounded-xl'} overflow-hidden bg-neutral-800/80 border border-white/20 shrink-0 shadow-xl`}>
           {track?.artworkUrl ? (
-            <img src={track.artworkUrl} alt={track.album} className="w-full h-full object-cover" />
+            <AnimatedCover
+              staticUrl={track.artworkUrl}
+              animatedUrl={animatedUrl}
+              alt={track.album}
+              active={!isAnimationPaused}
+              isPlaying={isPlaying}
+              className="relative w-full h-full overflow-hidden"
+              imgClassName="w-full h-full object-cover"
+            />
           ) : (
             <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-indigo-600 to-purple-800 text-white/80">
               <Music2 size={isSquareLarge ? 32 : 18} />

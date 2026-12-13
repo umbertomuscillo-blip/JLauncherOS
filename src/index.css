@@ -9,7 +9,8 @@ body,
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  font-family: 'SF Pro Text', 'SF Pro Display', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-feature-settings: 'kern' 1, 'liga' 1;
 }
 
 /* Zero-Resource Pause Engine: congela ogni animazione CSS quando il launcher è nascosto. */

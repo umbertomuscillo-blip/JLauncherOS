@@ -8,6 +8,7 @@ pub mod file_ops_uninstaller;
 pub mod gestures_hotkeys;
 pub mod hardware_monitor;
 pub mod ipc_client;
+pub mod media_animated_artwork;
 pub mod media_observer;
 pub mod media_poller;
 pub mod media_system_bridge;
@@ -324,6 +325,7 @@ pub fn run() {
             calendar_sync::sync_unihub_to_apple_calendar,
             scan_apple_notes_reel_links,
             media_poller::get_cached_media_status,
+            media_animated_artwork::resolve_animated_artwork,
             app_config::get_preferences,
             app_config::patch_preferences,
             ipc_client::daemon_rpc_call,

@@ -5,6 +5,7 @@ e dispatch estensibile verso handler registrati per dominio in `core/handlers/`.
 """
 
 import asyncio
+import hmac
 import inspect
 import json
 import logging
@@ -49,8 +50,15 @@ class HandshakeParams(BaseModel):
 class IPCRouter:
     """Router centrale modulare per il dispatch e l'autenticazione JSON-RPC 2.0."""
 
-    def __init__(self, expected_auth_token: str = "") -> None:
+    def __init__(
+        self,
+        expected_auth_token: str = "",
+        allow_empty_token: bool = False,
+    ) -> None:
         self.expected_auth_token: str = expected_auth_token
+        self.allow_empty_token: bool = allow_empty_token
+        # Istanza JarvisBridge collegata dal lifecycle; None = bridge spento.
+        self.jarvis_bridge: Any = None
         self.start_time: float = time.time()
         self.active_focus_mode: str = "NORMAL"
         self._broadcaster: Optional[Callable[[str, Dict[str, Any]], Any]] = None
@@ -178,7 +186,10 @@ class IPCRouter:
                 return err_resp.model_dump_json(), False
 
             # Verifica corrispondenza token di sessione
-            if self.expected_auth_token and params.auth_token != self.expected_auth_token:
+            token_ok = bool(self.expected_auth_token) and hmac.compare_digest(
+                params.auth_token, self.expected_auth_token
+            )
+            if not token_ok and not (self.allow_empty_token and not self.expected_auth_token):
                 logger.warning("Tentativo di handshake fallito con auth_token non corrispondente.")
                 err_resp = JsonRpcErrorResponse(
                     id=request.id,

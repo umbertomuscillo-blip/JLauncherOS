@@ -90,7 +90,7 @@ export type WidgetType =
   | 'pixelpet'
   | 'daemon_telemetry';
 
-export type MusicWidgetStyle = 'minimal' | 'full_cover' | 'vinyl';
+export type MusicWidgetStyle = 'minimal' | 'full_cover' | 'vinyl' | 'cd_slot';
 
 export type WeatherWidgetStyle =
   | 'minimal'
@@ -281,6 +281,7 @@ export interface ThemeAndWallpaperConfig {
   showCategoriesPageOnLaunch: boolean;
   centerSearchBar: boolean;
   hideCloseXButton: boolean;
+  dockShowUtilities?: boolean;
   wallpaper: WallpaperConfig;
   wallpaperPreset?: WallpaperPreset;
   dockStyle?: DockStyle;
@@ -542,6 +543,7 @@ export const DEFAULT_THEME_WALLPAPER: ThemeAndWallpaperConfig = {
   showCategoriesPageOnLaunch: false,
   centerSearchBar: true,
   hideCloseXButton: false,
+  dockShowUtilities: false,
   wallpaper: { type: 'static', blurIntensity: 18 },
   wallpaperPreset: 'tahoe_cobalt',
   dockStyle: 'frosted',

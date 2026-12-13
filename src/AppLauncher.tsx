@@ -7,6 +7,7 @@ import { useAppScan } from '@/hooks/useAppScan';
 import { useAmbientTint } from '@/hooks/useAmbientTint';
 import { useTrackpadSwipe } from '@/hooks/useTrackpadSwipe';
 import { LauncherTopBar } from '@/components/grid/LauncherTopBar';
+import { LauncherSidebar } from '@/components/grid/LauncherSidebar';
 import { FreeLayoutGrid } from '@/components/grid/FreeLayoutGrid';
 import { CategoriesView } from '@/components/grid/CategoriesView';
 import { PageSwitcher } from '@/components/grid/PageSwitcher';
@@ -28,6 +29,9 @@ import VinylTurntableStudio from '@/components/music/VinylTurntableStudio';
 import PromptPipelineView from '@/components/prompterrr/PromptPipelineView';
 import NightLabV2Controller from '@/components/settings/NightLabV2Controller';
 import { useNightLabV2Store } from '@/stores/useNightLabV2Store';
+import { useAppleStyleSwitchStore } from '@/stores/useAppleStyleSwitchStore';
+import { AppleStyleSwitchOrnament } from '@/components/settings/AppleStyleSwitchOrnament';
+import { ParkedFeaturesModal } from '@/components/settings/ParkedFeaturesModal';
 import { pageCountOf } from '@/lib/gridLayout';
 
 const AppLauncher: FC = () => {
@@ -59,6 +63,15 @@ const AppLauncher: FC = () => {
   // Direzione dello slide per animazione Framer Motion: 1 = avanti (verso sinistra), -1 = indietro (verso destra)
   const [pageDirection, setPageDirection] = useState<1 | -1>(1);
   const [isVinylStudioOpen, setIsVinylStudioOpen] = useState(false);
+  const [isSwitchOrnamentOpen, setIsSwitchOrnamentOpen] = useState(false);
+  const [isParkedModalOpen, setIsParkedModalOpen] = useState(false);
+  const colorMode = useAppleStyleSwitchStore((s) => s.colorMode);
+  const resolvedTheme =
+    colorMode === 'system'
+      ? typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches
+        ? 'light'
+        : 'dark'
+      : colorMode;
 
   // Hot Corner (Rust) -> apertura Vinyl Turntable Studio (con consumo flag pending anti-race)
   useEffect(() => {
@@ -394,18 +407,23 @@ const AppLauncher: FC = () => {
 
   return (
     <div
+      data-apple-theme={resolvedTheme}
       onClick={(e) => {
         // Cliccando sullo sfondo vuoto (non su bottoni, icone, modali o widget), chiude il Launcher
         if (e.target === e.currentTarget && !isModalOpen && !editMode) {
           void setLauncherVisibility(false);
         }
       }}
-      className={`fixed inset-0 flex flex-col text-white select-none overflow-hidden transition-colors duration-300 ${
-        isFlat ? 'bg-neutral-950/85' : 'bg-black/10'
+      className={`fixed inset-0 flex flex-col text-[var(--ink-primary)] select-none overflow-hidden transition-colors duration-300 ${
+        isFlat
+          ? 'bg-neutral-950/60 backdrop-blur-[var(--lg-blur)]'
+          : resolvedTheme === 'light'
+            ? 'bg-white/6'
+            : 'bg-black/10'
       } ${v2Enabled && v2Optical ? 'v2-optical-active' : ''}`}
     >
-      {/* Motore Globale Versione 2.0 (Filtro Ottico SVG + VoxelWall 60fps + Pannello Approva/Scarta) */}
-      <NightLabV2Controller />
+      {/* Motore Globale Versione 2.0 (solo se abilitato esplicitamente) */}
+      {v2Enabled && <NightLabV2Controller />}
       {/* Motore Wallpaper (Statico, Dinamico HEIC, Live Video, Sole, Meteo) */}
       <WallpaperRenderer />
 
@@ -423,20 +441,38 @@ const AppLauncher: FC = () => {
       {/* Barra superiore: controlli Edit Mode, Categorie, Chiudi, + Cartella, Tema */}
       <LauncherTopBar />
 
-      {/* Contenuto principale: Categorie o Griglia Free-Layout (il Drawer Tema fluttua sopra a destra senza schiacciare la griglia) */}
-      <main className="min-h-0 flex-1 flex flex-col items-center justify-center relative w-full overflow-hidden px-6">
-        {isCategoriesView ? (
-          <CategoriesView />
-        ) : (
-          <FreeLayoutGrid currentGridPage={currentGridPage} pageDirection={pageDirection} />
-        )}
-      </main>
+      {/* Contenuto principale: Sidebar Hybrid Control Center + Griglia Free-Layout con fade verticale */}
+      <div className="min-h-0 flex-1 flex w-full items-stretch">
+        <LauncherSidebar onOpenVinylStudio={() => setIsVinylStudioOpen(true)} />
+        <main
+          className={`min-h-0 flex-1 flex flex-col items-center relative w-full px-6 py-1.5 ${
+            isCategoriesView
+              ? 'justify-start overflow-y-auto overflow-x-hidden [mask-image:linear-gradient(to_bottom,transparent_0%,black_20px,black_calc(100%-20px),transparent_100%)]'
+              : 'justify-center overflow-hidden'
+          }`}
+        >
+          {isCategoriesView ? (
+            <CategoriesView />
+          ) : (
+            <FreeLayoutGrid currentGridPage={currentGridPage} pageDirection={pageDirection} />
+          )}
+        </main>
+      </div>
 
       {/* Barra inferiore: Switcher paginato + LaunchMe Custom Dock */}
-      <footer className="shrink-0 flex flex-col items-center gap-2 pb-3 pt-1 z-20">
+      <footer className="relative shrink-0 flex flex-col items-center gap-2 pb-3 pt-1 z-20">
         <PageSwitcher totalPages={totalGridPages} />
         <LaunchMeDock onOpenVinylStudio={() => setIsVinylStudioOpen(true)} />
       </footer>
+
+      <AppleStyleSwitchOrnament
+        open={isSwitchOrnamentOpen}
+        onClose={() => setIsSwitchOrnamentOpen(false)}
+      />
+      <ParkedFeaturesModal
+        open={isParkedModalOpen}
+        onClose={() => setIsParkedModalOpen(false)}
+      />
 
       {/* Modale Spazi di Lavoro (Spaces) */}
       <AnimatePresence>

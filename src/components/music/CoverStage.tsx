@@ -1,10 +1,13 @@
 import React from 'react';
 import { Disc3 } from 'lucide-react';
+import { useAnimatedArtwork } from '@/hooks/useAnimatedArtwork';
+import { AnimatedCover } from './AnimatedCover';
 import type { DominantPalette } from './useDominantColors';
 
 export interface CoverStageProps {
   title: string;
   artist: string;
+  album?: string;
   artworkUrl?: string;
   isPlaying: boolean;
   palette: DominantPalette;
@@ -13,10 +16,18 @@ export interface CoverStageProps {
 export const CoverStage: React.FC<CoverStageProps> = ({
   title,
   artist,
+  album,
   artworkUrl,
   isPlaying,
   palette,
 }) => {
+  const { animatedUrl } = useAnimatedArtwork({
+    artist,
+    album,
+    title,
+    enabled: Boolean(artworkUrl),
+  });
+
   return (
     <div
       className="relative flex h-full w-full items-center justify-center overflow-hidden select-none"
@@ -25,12 +36,15 @@ export const CoverStage: React.FC<CoverStageProps> = ({
       }}
     >
       {artworkUrl ? (
-        <img
-          src={artworkUrl}
+        <AnimatedCover
+          staticUrl={artworkUrl}
+          animatedUrl={animatedUrl}
           alt={title}
-          draggable={false}
-          className="h-full w-full object-cover transition-transform duration-[4000ms] ease-out"
-          style={{
+          active
+          isPlaying={isPlaying}
+          className="relative h-full w-full overflow-hidden"
+          imgClassName="h-full w-full object-cover transition-transform duration-[4000ms] ease-out"
+          imgStyle={{
             transform: isPlaying ? 'scale(1.045)' : 'scale(1)',
           }}
         />

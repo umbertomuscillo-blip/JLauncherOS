@@ -47,6 +47,7 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
   { code: '#3.1', category: 'music', type: 'music', title: 'Musica', styleId: 'vinyl', styleLabel: 'Vinile', defaultSize: '2x2', extraSettings: { vinylSkin: 'classic' } },
   { code: '#3.2', category: 'music', type: 'music', title: 'Musica', styleId: 'full_cover', styleLabel: 'Copertina', defaultSize: '2x2' },
   { code: '#3.3', category: 'music', type: 'music', title: 'Musica', styleId: 'minimal', styleLabel: 'Minimale', defaultSize: '2x1' },
+  { code: '#3.4', category: 'music', type: 'music', title: 'Musica', styleId: 'cd_slot', styleLabel: 'CD Slot', defaultSize: '2x2' },
 
   // #4 Meteo Live
   { code: '#4.1', category: 'weather', type: 'weather', title: 'Meteo', styleId: 'minimal', styleLabel: 'Minimale', defaultSize: '1x1' },

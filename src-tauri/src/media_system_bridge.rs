@@ -519,6 +519,11 @@ pub async fn get_system_volume() -> Result<u8, String> {
     }
 
     tauri::async_runtime::spawn_blocking(move || {
+        if let Some(vol) = coreaudio_volume::get_multi_output_physical_volume() {
+            LAST_VOLUME_CACHE.store(vol, Ordering::Release);
+            LAST_VOLUME_TS_MS.store(current_epoch_ms(), Ordering::Release);
+            return Ok(vol);
+        }
         let script = "set v to get volume settings\nif output muted of v then\nreturn \"0\"\nelse\nreturn (output volume of v) as string\nend if";
         let out = run_applescript(script)?;
         let vol = out.trim().parse::<u8>().unwrap_or(50).min(100);
@@ -548,9 +553,11 @@ pub async fn set_system_volume(volume: u8) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(|| loop {
         let next = PENDING_VOLUME.swap(u8::MAX, Ordering::SeqCst);
         if next != u8::MAX {
-            let script = build_set_volume_script(next);
-            if let Err(err) = run_applescript(&script) {
-                log::error!("[media_system_bridge] set_system_volume({next}) fallito: {err}");
+            if !coreaudio_volume::set_multi_output_physical_volume(next) {
+                let script = build_set_volume_script(next);
+                if let Err(err) = run_applescript(&script) {
+                    log::error!("[media_system_bridge] set_system_volume({next}) fallito: {err}");
+                }
             }
             continue;
         }
@@ -570,6 +577,253 @@ pub async fn set_system_volume(volume: u8) -> Result<(), String> {
     .map_err(|e| format!("Task set_system_volume fallito: {e}"))?;
 
     Ok(())
+}
+
+mod coreaudio_volume {
+    use std::ffi::{c_char, c_void};
+    use std::ptr;
+
+    type AudioObjectID = u32;
+    type OSStatus = i32;
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct AudioObjectPropertyAddress {
+        m_selector: u32,
+        m_scope: u32,
+        m_element: u32,
+    }
+
+    const K_SYSTEM_OBJECT: AudioObjectID = 1;
+    const K_PROP_DEFAULT_OUTPUT: u32 = u32::from_be_bytes(*b"dOut");
+    const K_PROP_ACTIVE_SUB_DEVICES: u32 = u32::from_be_bytes(*b"agrp");
+    const K_PROP_DEVICE_NAME_CF: u32 = u32::from_be_bytes(*b"lnam");
+    const K_PROP_VIRTUAL_MAIN_VOL: u32 = u32::from_be_bytes(*b"vmvc");
+    const K_SCOPE_GLOBAL: u32 = u32::from_be_bytes(*b"glob");
+    const K_SCOPE_OUTPUT: u32 = u32::from_be_bytes(*b"outp");
+    const K_ELEMENT_MAIN: u32 = 0;
+    const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+
+    #[link(name = "CoreAudio", kind = "framework")]
+    extern "C" {
+        fn AudioObjectHasProperty(in_id: AudioObjectID, in_addr: *const AudioObjectPropertyAddress) -> u8;
+        fn AudioObjectGetPropertyDataSize(
+            in_id: AudioObjectID,
+            in_addr: *const AudioObjectPropertyAddress,
+            in_qual_size: u32,
+            in_qual: *const c_void,
+            out_size: *mut u32,
+        ) -> OSStatus;
+        fn AudioObjectGetPropertyData(
+            in_id: AudioObjectID,
+            in_addr: *const AudioObjectPropertyAddress,
+            in_qual_size: u32,
+            in_qual: *const c_void,
+            io_size: *mut u32,
+            out_data: *mut c_void,
+        ) -> OSStatus;
+        fn AudioObjectSetPropertyData(
+            in_id: AudioObjectID,
+            in_addr: *const AudioObjectPropertyAddress,
+            in_qual_size: u32,
+            in_qual: *const c_void,
+            in_size: u32,
+            in_data: *const c_void,
+        ) -> OSStatus;
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFStringGetCString(
+            the_string: *const c_void,
+            buffer: *mut c_char,
+            buffer_size: isize,
+            encoding: u32,
+        ) -> u8;
+        fn CFRelease(cf: *const c_void);
+    }
+
+    fn get_default_output_device() -> Option<AudioObjectID> {
+        let addr = AudioObjectPropertyAddress {
+            m_selector: K_PROP_DEFAULT_OUTPUT,
+            m_scope: K_SCOPE_GLOBAL,
+            m_element: K_ELEMENT_MAIN,
+        };
+        let mut dev_id: AudioObjectID = 0;
+        let mut size = std::mem::size_of::<AudioObjectID>() as u32;
+        let st = unsafe {
+            AudioObjectGetPropertyData(
+                K_SYSTEM_OBJECT,
+                &addr,
+                0,
+                ptr::null(),
+                &mut size,
+                (&mut dev_id as *mut AudioObjectID).cast(),
+            )
+        };
+        if st == 0 && dev_id != 0 {
+            Some(dev_id)
+        } else {
+            None
+        }
+    }
+
+    fn get_active_sub_devices(dev_id: AudioObjectID) -> Option<Vec<AudioObjectID>> {
+        let addr = AudioObjectPropertyAddress {
+            m_selector: K_PROP_ACTIVE_SUB_DEVICES,
+            m_scope: K_SCOPE_GLOBAL,
+            m_element: K_ELEMENT_MAIN,
+        };
+        if unsafe { AudioObjectHasProperty(dev_id, &addr) } == 0 {
+            return None;
+        }
+        let mut size: u32 = 0;
+        let st = unsafe { AudioObjectGetPropertyDataSize(dev_id, &addr, 0, ptr::null(), &mut size) };
+        if st != 0 || size == 0 {
+            return None;
+        }
+        let count = size as usize / std::mem::size_of::<AudioObjectID>();
+        let mut subs = vec![0u32; count];
+        let st2 = unsafe {
+            AudioObjectGetPropertyData(
+                dev_id,
+                &addr,
+                0,
+                ptr::null(),
+                &mut size,
+                subs.as_mut_ptr().cast(),
+            )
+        };
+        if st2 == 0 && !subs.is_empty() {
+            Some(subs)
+        } else {
+            None
+        }
+    }
+
+    fn get_device_name(dev_id: AudioObjectID) -> String {
+        let addr = AudioObjectPropertyAddress {
+            m_selector: K_PROP_DEVICE_NAME_CF,
+            m_scope: K_SCOPE_GLOBAL,
+            m_element: K_ELEMENT_MAIN,
+        };
+        let mut cf_str: *const c_void = ptr::null();
+        let mut size = std::mem::size_of::<*const c_void>() as u32;
+        let st = unsafe {
+            AudioObjectGetPropertyData(
+                dev_id,
+                &addr,
+                0,
+                ptr::null(),
+                &mut size,
+                (&mut cf_str as *mut *const c_void).cast(),
+            )
+        };
+        if st != 0 || cf_str.is_null() {
+            return String::new();
+        }
+        let mut buf = [0i8; 256];
+        let ok = unsafe {
+            CFStringGetCString(cf_str, buf.as_mut_ptr(), buf.len() as isize, K_CF_STRING_ENCODING_UTF8)
+        };
+        unsafe { CFRelease(cf_str) };
+        if ok == 0 {
+            return String::new();
+        }
+        unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) }
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    fn is_virtual_loopback(name: &str) -> bool {
+        let lower = name.to_lowercase();
+        lower.contains("blackhole") || lower.contains("teams audio") || lower.contains("loopback")
+    }
+
+    fn get_virtual_volume(dev_id: AudioObjectID) -> Option<f32> {
+        let addr = AudioObjectPropertyAddress {
+            m_selector: K_PROP_VIRTUAL_MAIN_VOL,
+            m_scope: K_SCOPE_OUTPUT,
+            m_element: K_ELEMENT_MAIN,
+        };
+        if unsafe { AudioObjectHasProperty(dev_id, &addr) } == 0 {
+            return None;
+        }
+        let mut vol: f32 = 0.0;
+        let mut size = std::mem::size_of::<f32>() as u32;
+        let st = unsafe {
+            AudioObjectGetPropertyData(
+                dev_id,
+                &addr,
+                0,
+                ptr::null(),
+                &mut size,
+                (&mut vol as *mut f32).cast(),
+            )
+        };
+        if st == 0 { Some(vol) } else { None }
+    }
+
+    fn set_virtual_volume(dev_id: AudioObjectID, vol: f32) -> bool {
+        let addr = AudioObjectPropertyAddress {
+            m_selector: K_PROP_VIRTUAL_MAIN_VOL,
+            m_scope: K_SCOPE_OUTPUT,
+            m_element: K_ELEMENT_MAIN,
+        };
+        if unsafe { AudioObjectHasProperty(dev_id, &addr) } == 0 {
+            return false;
+        }
+        let clamped = vol.clamp(0.0, 1.0);
+        let st = unsafe {
+            AudioObjectSetPropertyData(
+                dev_id,
+                &addr,
+                0,
+                ptr::null(),
+                std::mem::size_of::<f32>() as u32,
+                (&clamped as *const f32).cast(),
+            )
+        };
+        st == 0
+    }
+
+    /// Se il dispositivo predefinito è Multi-Output, legge il volume del primo sub-dispositivo fisico.
+    pub fn get_multi_output_physical_volume() -> Option<u8> {
+        let def = get_default_output_device()?;
+        let subs = get_active_sub_devices(def)?;
+        for sub in subs {
+            let name = get_device_name(sub);
+            if is_virtual_loopback(&name) {
+                continue;
+            }
+            if let Some(vol) = get_virtual_volume(sub) {
+                return Some((vol * 100.0).round().clamp(0.0, 100.0) as u8);
+            }
+        }
+        None
+    }
+
+    /// Se il dispositivo predefinito è Multi-Output, imposta il volume dei sub-dispositivi fisici
+    /// mantenendo i loopback virtuali (BlackHole) al 100% per il sync LED.
+    pub fn set_multi_output_physical_volume(volume: u8) -> bool {
+        let Some(def) = get_default_output_device() else {
+            return false;
+        };
+        let Some(subs) = get_active_sub_devices(def) else {
+            return false;
+        };
+        let target = (f32::from(volume.min(100))) / 100.0;
+        let mut updated_physical = false;
+        for sub in subs {
+            let name = get_device_name(sub);
+            if is_virtual_loopback(&name) {
+                let _ = set_virtual_volume(sub, 1.0);
+            } else if set_virtual_volume(sub, target) {
+                updated_physical = true;
+            }
+        }
+        updated_physical
+    }
 }
 
 #[cfg(test)]

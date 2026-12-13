@@ -864,7 +864,9 @@ class JarvisNodeMonitor:
         reason: str = "Chiamata Diretta JARVIS",
         phone_number: str = "",
     ) -> Dict[str, Any]:
-        """Ordina all'ASUS di chiamare il telefono di Umberto (Telegram VoIP + Twilio GSM) e parla anche sul Mac M4."""
+        """Effettua una chiamata vocale Telegram via CallMeBot e parla anche sul Mac M4."""
+        import urllib.parse
+        import urllib.request
         from core.voice_engine import voice_engine
 
         if "PYTEST_CURRENT_TEST" not in os.environ:
@@ -872,21 +874,33 @@ class JarvisNodeMonitor:
                 voice_engine.speak_proactive(
                     text=message,
                     force_vip=True,
-                    trigger_facetime_call=bool(phone_number.strip()),
-                    phone_target=phone_number.strip(),
+                    trigger_facetime_call=False,
+                    phone_target="",
                 )
             )
+
+        callmebot_user = os.getenv("JARVIS_CALLMEBOT_USER", "@Abcdf2303").strip()
+        if not callmebot_user.startswith("@"):
+            callmebot_user = f"@{callmebot_user}"
+
+        params = urllib.parse.urlencode({
+            "user": callmebot_user,
+            "text": f"{reason}. {message}" if reason else message,
+            "lang": "it-IT-Standard-A",
+        })
+        url = f"https://api.callmebot.com/start.php?{params}"
+
+        def _do_callmebot() -> Dict[str, Any]:
+            req = urllib.request.Request(url, method="GET")
+            with urllib.request.urlopen(req, timeout=12.0) as resp:
+                body = resp.read().decode("utf-8", errors="replace")
+                return {"status": "ok", "provider": "callmebot", "http_status": resp.status, "response": body[:300]}
+
         try:
-            return await run_in_thread_pool(
-                self._http_json_sync,
-                f"{JARVIS_ASUS_AI_URL}/call-phone",
-                "POST",
-                {"message": message, "reason": reason, "phone_number": phone_number},
-                8.0,
-            )
+            return await run_in_thread_pool(_do_callmebot)
         except Exception as exc:
-            logger.error("Errore trigger_phone_call verso ASUS: %s", exc, exc_info=True)
-            return {"status": "local_only", "error": str(exc)}
+            logger.error("Errore chiamata CallMeBot Telegram: %s", exc, exc_info=True)
+            return {"status": "error", "provider": "callmebot", "error": str(exc)}
 
     def _sync_proposal_to_unihub(
         self,

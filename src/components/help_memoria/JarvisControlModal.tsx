@@ -33,6 +33,7 @@ import { useIPCBridge } from "@/context/IPCBridgeContext";
 import { useLauncherDispatch } from "@/context/LauncherStateContext";
 import { useVisibilityPause } from "@/context/VisibilityPauseContext";
 import { resolveAppleSpring, SPRING_SHEET } from "@/lib/appleSprings";
+import { useAppleStyleSwitchStore } from "@/stores/useAppleStyleSwitchStore";
 
 interface AsusGpuTelemetry {
   name?: string;
@@ -601,35 +602,92 @@ export const JarvisControlModal: React.FC<{ onClose?: () => void }> = ({ onClose
   const vramPct = vramTotal > 0 ? Math.min(100, Math.round((vramUsed / vramTotal) * 100)) : 0;
   const worker = telemetry?.asus?.worker;
   const net = telemetry?.network;
+  const windowMode = useAppleStyleSwitchStore((s) => s.windowMode);
+
+  const navItems: Array<{ id: typeof activeTab; label: string; icon: React.ReactNode }> = [
+    { id: "office", label: "Ufficio AI", icon: <Briefcase size={15} /> },
+    { id: "secretary", label: "Telefono & CRM", icon: <PhoneCall size={15} /> },
+    { id: "hardware", label: "CPU & VRAM", icon: <Cpu size={15} /> },
+    { id: "network", label: "Xiaomi & LAN", icon: <Router size={15} /> },
+    { id: "night", label: "Night Office", icon: <Sparkles size={15} /> },
+    { id: "chat", label: "Chat PC", icon: <MessageSquare size={15} /> },
+  ];
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-md p-4 gap-3"
       onClick={handleClose}
     >
+      {windowMode === "visionos26" && (
+        <nav
+          aria-label="Navigazione Spaziale JARVIS"
+          onClick={(e) => e.stopPropagation()}
+          className="apple-glass-large flex w-[64px] shrink-0 flex-col items-center gap-2 rounded-full py-3"
+        >
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveTab(item.id)}
+              title={item.label}
+              aria-label={item.label}
+              className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors cursor-pointer ${
+                activeTab === item.id
+                  ? "bg-[#0a84ff] text-white"
+                  : "text-[var(--ink-secondary)] hover:bg-white/10 hover:text-[var(--ink-primary)]"
+              }`}
+            >
+              {item.icon}
+            </button>
+          ))}
+        </nav>
+      )}
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 12 }}
         transition={resolveAppleSpring(Boolean(prefersReduced), SPRING_SHEET)}
         onClick={(e) => e.stopPropagation()}
-        className="ios27-glass ios27-specular relative flex h-[84vh] w-full max-w-4xl flex-col overflow-hidden rounded-[26px] border border-white/20 bg-[#0a0f1c]/92 backdrop-blur-2xl text-white shadow-2xl"
+        className={`apple-glass-large ${
+          windowMode === "visionos26" ? "apple-window-visionos" : "apple-window-macos"
+        } relative flex h-[84vh] w-full max-w-4xl flex-col overflow-hidden text-[var(--ink-primary)]`}
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-sky-500/20 ring-1 ring-sky-400/40">
-              <Server size={20} className="text-sky-300" />
+            {windowMode === "macos27" && (
+              <div className="flex items-center gap-2 mr-1">
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  aria-label="Chiudi"
+                  className="h-3 w-3 rounded-full bg-[#ff5f57] hover:brightness-110 cursor-pointer"
+                />
+                <span className="h-3 w-3 rounded-full bg-[#febc2e]" />
+                <span className="h-3 w-3 rounded-full bg-[#28c840]" />
+              </div>
+            )}
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#0a84ff]/20 ring-1 ring-[#0a84ff]/40">
+              <Server size={20} className="text-[#0a84ff]" />
             </div>
             <div>
               <h2 className="text-base font-semibold tracking-tight">JARVIS Control Center</h2>
-              <p className="text-xs text-white/60 tabular-nums">
+              <p className="text-xs text-[var(--ink-secondary)] tabular-nums">
                 Mac M4 + ASUS GTX 1650 ({asusOnline ? `Online · ${telemetry?.asus_latency_ms ?? "?"} ms` : "Offline"})
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.open("http://100.91.222.62:8765/ui", "_blank")}
+              className="ios27-pill flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-[#0a84ff] cursor-pointer"
+              title="Apri Pannello di Controllo della Vita (15 Aree)"
+            >
+              <ExternalLink size={13} />
+              Pannello 15 Aree (:8765/ui)
+            </button>
             <button
               type="button"
               onClick={() => window.open(`${telemetry?.asus_url || "http://192.168.31.239:8765"}/lab`, "_blank")}
@@ -679,7 +737,7 @@ export const JarvisControlModal: React.FC<{ onClose?: () => void }> = ({ onClose
             }`}
           >
             <Briefcase size={13} />
-            🏢 Ufficio Virtuale 2D
+            Ufficio Virtuale 2D
           </button>
           <button
             type="button"
@@ -689,7 +747,7 @@ export const JarvisControlModal: React.FC<{ onClose?: () => void }> = ({ onClose
             }`}
           >
             <PhoneCall size={13} />
-            📞 Telefono, Calendario &amp; CRM
+            Telefono, Calendario &amp; CRM
             {(secretaryHub?.pending_proposals_count ?? 0) > 0 && (
               <span className="ml-1 rounded-full bg-amber-400 px-1.5 py-0.2 text-[10px] font-black text-black">
                 {secretaryHub?.pending_proposals_count}
@@ -746,7 +804,7 @@ export const JarvisControlModal: React.FC<{ onClose?: () => void }> = ({ onClose
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-400/35 bg-gradient-to-r from-sky-500/15 via-indigo-500/10 to-emerald-500/10 p-4">
                 <div>
                   <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-sky-300">
-                    🏢 Munder Difflin Virtual AI Office · Mac M4 × ASUS GTX 1650
+                    Munder Difflin Virtual AI Office · Mac M4 × ASUS GTX 1650
                   </span>
                   <h3 className="text-base font-bold text-white mt-0.5">
                     La Stanza del tuo Ufficio AI — 6 Agenti Specializzati al Lavoro
@@ -761,7 +819,7 @@ export const JarvisControlModal: React.FC<{ onClose?: () => void }> = ({ onClose
                   className="flex items-center gap-1.5 rounded-xl bg-emerald-400 px-3.5 py-2 text-xs font-extrabold text-neutral-950 shadow-lg hover:bg-emerald-300 cursor-pointer"
                 >
                   <PhoneCall size={14} />
-                  <span>📞 Chiama il mio Telefono</span>
+                  <span>Chiama il mio Telefono</span>
                 </button>
               </div>
 

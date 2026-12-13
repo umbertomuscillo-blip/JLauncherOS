@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useIPCBridge } from '@/context/IPCBridgeContext';
 import { useLauncherDispatch } from '@/context/LauncherStateContext';
+import { useAppleStyleSwitchStore } from '@/stores/useAppleStyleSwitchStore';
 import {
   getUniHubStudyTasks,
   getUniHubUpcomingEvents,
@@ -274,6 +275,7 @@ export const UniHubModal: React.FC = () => {
   };
 
   const pendingCount = studyTasks.filter((t) => !t.done).length;
+  const windowMode = useAppleStyleSwitchStore((s) => s.windowMode);
 
   const handleClose = () => {
     dispatch({ type: 'SET_UNIHUB_MODAL_OPEN', open: false });
@@ -306,11 +308,25 @@ export const UniHubModal: React.FC = () => {
         exit={{ scale: 0.96, opacity: 0 }}
         transition={{ type: 'spring', stiffness: 340, damping: 28 }}
         onClick={(e) => e.stopPropagation()}
-        className="ios27-sheet w-full max-w-[1040px] h-[82vh] flex flex-col gap-4 p-6 text-white select-none overflow-hidden"
+        className={`ios27-sheet ${
+          windowMode === 'visionos26' ? 'apple-window-visionos' : 'apple-window-macos'
+        } w-full max-w-[1040px] h-[82vh] flex flex-col gap-4 p-6 text-[var(--ink-primary)] select-none overflow-hidden`}
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-3 shrink-0">
           <div className="flex items-center gap-3">
+            {windowMode === 'macos27' && (
+              <div className="flex items-center gap-2 mr-1">
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  aria-label="Chiudi"
+                  className="h-3 w-3 rounded-full bg-[#ff5f57] hover:brightness-110 cursor-pointer"
+                />
+                <span className="h-3 w-3 rounded-full bg-[#febc2e]" />
+                <span className="h-3 w-3 rounded-full bg-[#28c840]" />
+              </div>
+            )}
             <div className="w-10 h-10 rounded-2xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center">
               <GraduationCap size={20} className="text-sky-300" />
             </div>

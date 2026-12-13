@@ -294,7 +294,7 @@ export const FreeLayoutGrid: FC<FreeLayoutGridProps> = ({
   return (
     <div
       style={{ perspective: v2Enabled && v2Transitions ? '1250px' : undefined }}
-      className="relative flex-1 flex items-center justify-center w-full max-w-[1260px] mx-auto px-6 py-2 overflow-visible"
+      className="relative min-h-0 flex-1 flex items-center justify-center w-full max-w-[1260px] mx-auto px-6 py-1 overflow-visible"
     >
       <AnimatePresence mode="popLayout" custom={pageDirection} initial={false}>
         <motion.div
@@ -322,7 +322,7 @@ export const FreeLayoutGrid: FC<FreeLayoutGridProps> = ({
             gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))`,
             gridTemplateRows: `repeat(${grid.rows}, minmax(0, 1fr))`,
           }}
-          className="mx-auto w-full max-w-[1240px] h-full max-h-full gap-3 py-1 select-none touch-none pendulum-container"
+          className="mx-auto w-full max-w-[1240px] h-full max-h-full min-h-0 gap-2.5 py-0.5 select-none touch-none pendulum-container"
         >
           {cells}
         </motion.div>
@@ -337,11 +337,11 @@ export const FreeLayoutGrid: FC<FreeLayoutGridProps> = ({
             top: 0,
             transform: `translate3d(${dragState.pointerX - dragState.offsetX}px, ${
               dragState.pointerY - dragState.offsetY
-            }px, 0)`,
+            }px, 0) scale(1.08) rotate(2deg)`,
             pointerEvents: 'none',
             zIndex: 1000,
           }}
-          className="flex flex-col items-center justify-center p-2 rounded-2xl bg-white/10 backdrop-blur-xl border border-white/30 shadow-2xl scale-110 rotate-3"
+          className="lg-surface flex flex-col items-center justify-center p-2.5 rounded-2xl"
         >
           <AppIcon
             id={draggedApp.id}
@@ -351,7 +351,10 @@ export const FreeLayoutGrid: FC<FreeLayoutGridProps> = ({
             iconRevision={iconRevision}
           />
           {!theme.hideAppTitles && (
-            <span className="text-xs text-white font-semibold text-center truncate max-w-[90px] mt-2 drop-shadow-lg">
+            <span
+              style={{ textShadow: '0 1px 2px rgba(0, 0, 0, 0.35)' }}
+              className="t-caption text-[var(--ink-primary)] text-center truncate max-w-[104px] mt-1.5"
+            >
               {draggedApp.name}
             </span>
           )}

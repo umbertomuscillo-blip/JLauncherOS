@@ -60,6 +60,7 @@ const CATALOG: CatalogEntry[] = [
     sizes: ['1x1', '2x1', '2x2', '4x2'],
     styles: [
       { id: 'vinyl', label: 'Vinile' },
+      { id: 'cd_slot', label: 'CD Slot' },
       { id: 'full_cover', label: 'Copertina' },
       { id: 'minimal', label: 'Minimale' },
     ],

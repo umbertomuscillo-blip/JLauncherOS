@@ -278,13 +278,13 @@ export const UniversalSearchBar: React.FC = () => {
     <div data-search-bar="true" className="relative flex items-center justify-center w-full max-w-xl mx-auto z-30">
       {/* Search Input Bar Liquid Glass con contrasto WCAG AA rinforzato */}
       <div
-        className={`relative flex items-center w-full h-10 px-3.5 rounded-full backdrop-blur-2xl border transition-all select-none ${
+        className={`apple-glass-medium relative flex items-center w-full h-10 px-3.5 rounded-full transition-all select-none ${
           isFocused
-            ? 'bg-black/65 border-white/40 ring-2 ring-[#007aff]/60 shadow-2xl scale-[1.01]'
-            : 'bg-black/35 border-white/25 hover:bg-black/45'
+            ? 'ring-2 ring-[#0a84ff]/65 shadow-2xl scale-[1.01]'
+            : ''
         }`}
       >
-        <Search size={15} className="text-white/70 mr-2.5 shrink-0" />
+        <Search size={15} className="text-[var(--ink-secondary)] mr-2.5 shrink-0" />
         <input
           ref={inputRef}
           type="text"
@@ -308,21 +308,21 @@ export const UniversalSearchBar: React.FC = () => {
               ? 'JARVIS › chiedi qualcosa e premi Invio (Esc per annullare)...'
               : `${msg.searchPlaceholder} (⌘K, ⇧J JARVIS)...`
           }
-          className="w-full bg-transparent text-xs text-white placeholder-white/70 focus:outline-none"
+          className="t-callout w-full bg-transparent text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] focus:outline-none"
         />
 
         {query && (
           <button
             type="button"
             onClick={() => setQuery('')}
-            className="p-1 rounded-full text-white/40 hover:text-white mr-1 cursor-pointer"
+            className="p-1 rounded-full text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] mr-1 cursor-pointer"
           >
             <X size={13} />
           </button>
         )}
 
         {/* Pulsanti Rapidi Clipboard & Emoji */}
-        <div className="flex items-center gap-1 pl-2 border-l border-white/15 shrink-0">
+        <div className="flex items-center gap-1 pl-2 border-l border-[var(--lg-rim)] shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -330,7 +330,9 @@ export const UniversalSearchBar: React.FC = () => {
               setIsClipboardOpen(!isClipboardOpen);
             }}
             className={`p-1.5 rounded-full transition-colors cursor-pointer ${
-              isClipboardOpen ? 'bg-white/20 text-blue-400' : 'text-white/40 hover:text-white hover:bg-white/10'
+              isClipboardOpen
+                ? 'bg-[var(--lg-thick)] text-[#0a84ff]'
+                : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--lg-ultrathin)]'
             }`}
             title="Cronologia Appunti"
           >
@@ -344,7 +346,9 @@ export const UniversalSearchBar: React.FC = () => {
               setIsEmojiPickerOpen(!isEmojiPickerOpen);
             }}
             className={`p-1.5 rounded-full transition-colors cursor-pointer ${
-              isEmojiPickerOpen ? 'bg-white/20 text-amber-400' : 'text-white/40 hover:text-white hover:bg-white/10'
+              isEmojiPickerOpen
+                ? 'bg-[var(--lg-thick)] text-amber-500'
+                : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--lg-ultrathin)]'
             }`}
             title="Emoji & Simboli"
           >
@@ -355,26 +359,26 @@ export const UniversalSearchBar: React.FC = () => {
 
       {/* Toast Feedback Ingestione Social */}
       {ingestNotice && (
-        <div className="absolute top-12 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-pink-600/90 border border-pink-400 text-white text-xs font-semibold shadow-lg backdrop-blur-md animate-in fade-in slide-in-from-top-2 duration-150 z-40">
+        <div className="apple-glass-medium absolute top-12 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-[#0a84ff]/25 border border-[#0a84ff]/50 text-white text-xs font-semibold shadow-lg animate-in fade-in slide-in-from-top-2 duration-150 z-40">
           {ingestNotice}
         </div>
       )}
 
       {/* Dropdown Risultati Polimorfici (Calcolo / App / File) */}
       {hasDropdownContent && (
-        <div className="absolute top-12 left-0 right-0 max-h-[460px] overflow-y-auto flex flex-col gap-3 p-3 rounded-3xl bg-neutral-900/95 border border-white/20 shadow-2xl backdrop-blur-2xl text-white select-none animate-in fade-in zoom-in-95 duration-150">
+        <div className="apple-glass-large absolute top-12 left-0 right-0 max-h-[460px] overflow-y-auto flex flex-col gap-3 p-3 rounded-[24px] text-[var(--ink-primary)] select-none animate-in fade-in zoom-in-95 duration-150">
           {/* Sezione 0: Social Idea Scout (TikTok / Reel Ingest) */}
           {socialUrlMatch && (
             <div
               onClick={handleExecuteSelected}
               className={`flex items-center justify-between p-3 rounded-2xl border transition-all cursor-pointer ${
                 selectedIndex === 0
-                  ? 'bg-pink-600/30 border-pink-400/50 shadow-md ring-1 ring-pink-400/30'
+                  ? 'bg-[#0a84ff]/20 border-[#0a84ff]/50 shadow-md ring-1 ring-[#0a84ff]/35'
                   : 'bg-white/5 border-white/10 hover:bg-white/10'
               }`}
             >
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-gradient-to-tr from-pink-500/20 to-purple-500/20 border border-pink-500/30 text-pink-300">
+                <div className="p-2 rounded-xl bg-[#0a84ff]/20 border border-[#0a84ff]/40 text-[#0a84ff]">
                   <Sparkles size={18} />
                 </div>
                 <div className="flex flex-col">

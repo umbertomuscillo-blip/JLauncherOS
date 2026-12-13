@@ -12,6 +12,8 @@ import signal
 import sys
 from typing import Optional, Set
 
+from bridge.http_adapter import BridgeHttpAdapter
+from bridge.jarvis_bridge import IntentLedger, JarvisBridge, default_bridge_db_path
 from config.settings import settings
 from core.audio_listener import audio_listener
 from core.memory_engine import memory_engine
@@ -111,7 +113,43 @@ async def daemon_lifecycle(shutdown_event: asyncio.Event) -> None:
 
     await memory_engine.initialize()
 
-    router = IPCRouter(expected_auth_token=settings.JLAUNCHER_IPC_SECRET)
+    router = IPCRouter(
+        expected_auth_token=settings.JLAUNCHER_IPC_SECRET,
+        allow_empty_token=settings.JLAUNCHER_DEV_MODE,
+    )
+    bridge_adapter = None
+    if settings.JLAUNCHER_BRIDGE_ENABLED:
+        router.jarvis_bridge = JarvisBridge(
+            router,
+            ledger=IntentLedger(default_bridge_db_path(settings.APP_SUPPORT_DIR)),
+        )
+        # Fail closed: host non-Tailscale/loopback o secret corto = errore
+        # di avvio esplicito, mai un bridge esposto per sbaglio.
+        bridge_adapter = BridgeHttpAdapter(
+            router.jarvis_bridge,
+            host=settings.JLAUNCHER_BRIDGE_HOST,
+            port=settings.JLAUNCHER_BRIDGE_PORT,
+            secret=settings.JLAUNCHER_BRIDGE_SECRET,
+            allowed_source_ips=[
+                ip.strip()
+                for ip in settings.JLAUNCHER_BRIDGE_ALLOWED_SOURCE_IPS.split(",")
+                if ip.strip()
+            ],
+        )
+        try:
+            await bridge_adapter.start()
+            logger.info("Jarvis Bridge HTTP attivo su interfaccia privata.")
+        except OSError as exc:
+            logger.error(
+                "Jarvis Bridge HTTP non avviabile su %s:%s (%s) — continuo con IPC locale su %s:%s",
+                settings.JLAUNCHER_BRIDGE_HOST,
+                settings.JLAUNCHER_BRIDGE_PORT,
+                exc,
+                settings.WS_HOST,
+                settings.WS_PORT,
+                exc_info=True,
+            )
+            bridge_adapter = None
     server = IPCWebSocketServer(
         host=settings.WS_HOST,
         port=settings.WS_PORT,
@@ -135,6 +173,8 @@ async def daemon_lifecycle(shutdown_event: asyncio.Event) -> None:
                 await notes_sync_task
             except asyncio.CancelledError:
                 pass
+        if bridge_adapter is not None:
+            await bridge_adapter.stop()
         await ordered_teardown(server)
 
 

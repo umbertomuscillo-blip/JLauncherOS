@@ -1,6 +1,4 @@
 import React from 'react';
-import { motion } from 'framer-motion';
-import { LayoutGrid } from 'lucide-react';
 import { useLauncherDispatch, useLauncherState } from '@/context/LauncherStateContext';
 
 interface PageSwitcherProps {
@@ -20,41 +18,41 @@ export const PageSwitcher: React.FC<PageSwitcherProps> = ({ totalPages }) => {
     <nav
       role="tablist"
       aria-label="Pagine del Launcher"
-      className="lm-material lm-material--pill flex select-none items-center justify-center gap-3 px-5 py-2"
+      style={{
+        background: 'var(--lg-ultrathin)',
+        border: '0.5px solid var(--lg-rim)',
+        boxShadow: 'var(--lg-specular)',
+        backdropFilter: 'blur(var(--lg-blur)) saturate(var(--lg-sat))',
+        WebkitBackdropFilter: 'blur(var(--lg-blur)) saturate(var(--lg-sat))',
+      }}
+      className="flex select-none items-center justify-center gap-1.5 rounded-full px-3 py-1.5"
     >
       {Array.from({ length: totalItems }, (_, index) => {
         const isCategoriesTab = hasCategories && index === 0;
         const isSelected = viewIndex === index;
+        const label = isCategoriesTab
+          ? 'Pagina Categorie'
+          : `Pagina ${hasCategories ? index : index + 1} di ${gridPagesCount}`;
 
         return (
           <button
             key={index}
+            type="button"
             role="tab"
+            title={label}
             aria-selected={isSelected}
-            aria-label={
-              isCategoriesTab
-                ? 'Pagina Categorie'
-                : `Pagina ${hasCategories ? index : index + 1} di ${gridPagesCount}`
-            }
+            aria-label={label}
             onClick={() => dispatch({ type: 'SET_VIEW', viewIndex: index })}
-            className="relative flex min-h-[28px] min-w-[28px] cursor-pointer items-center justify-center rounded-full transition-transform focus-visible:outline-2 focus-visible:outline-white hover:scale-105"
+            className="group relative flex h-5 min-w-[16px] cursor-pointer items-center justify-center rounded-full px-1 focus-visible:outline-2 focus-visible:outline-white"
           >
-            {isCategoriesTab ? (
-              <LayoutGrid
-                size={16}
-                className={`transition-colors ${isSelected ? 'text-white' : 'text-white/40'}`}
-              />
-            ) : (
-              <motion.div
-                layout
-                animate={{
-                  width: isSelected ? 24 : 8,
-                  backgroundColor: isSelected ? 'rgba(255, 255, 255, 0.95)' : 'rgba(255, 255, 255, 0.3)',
-                }}
-                transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                className="h-2 rounded-full"
-              />
-            )}
+            <span
+              style={{
+                transitionTimingFunction: 'var(--ease-apple-spring)',
+                transform: isSelected ? 'scaleX(1.35)' : 'scaleX(1)',
+                backgroundColor: isSelected ? 'var(--ink-primary)' : 'var(--ink-tertiary)',
+              }}
+              className="h-[6px] w-[6px] rounded-full transition-[transform,background-color,opacity] duration-200 group-hover:opacity-90"
+            />
           </button>
         );
       })}

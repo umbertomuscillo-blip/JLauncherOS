@@ -466,6 +466,7 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
             <CoverStage
               title={activeTitle}
               artist={activeArtist}
+              album={activeAlbum}
               artworkUrl={activeArtwork}
               isPlaying={activeIsPlaying}
               palette={palette}
@@ -509,6 +510,7 @@ export const VinylTurntableStudio: React.FC<VinylTurntableStudioProps> = ({ onCl
               <CoverStage
                 title={activeTitle}
                 artist={activeArtist}
+                album={activeAlbum}
                 artworkUrl={activeArtwork}
                 isPlaying={activeIsPlaying}
                 palette={palette}

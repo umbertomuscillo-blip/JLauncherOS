@@ -5,6 +5,8 @@ import { isTauriRuntime } from '@/services/tauriBridge';
 
 export type PreferencesMap = Record<string, unknown>;
 
+export const ANIMATED_COVERS_PREF_KEY = 'jlauncheros_animated_covers_v1';
+
 const LEGACY_LOCALSTORAGE_KEYS = [
   'jlauncheros_notch_quick_apps_v1',
   'jlauncheros_notch_tabs_v1',
@@ -16,6 +18,7 @@ const LEGACY_LOCALSTORAGE_KEYS = [
   'jlauncheros_voxel_style_v1',
   'jlauncheros_voxel_harmony_v1',
   'jlauncheros_reviewed_reel_urls_v1',
+  ANIMATED_COVERS_PREF_KEY,
 ] as const;
 
 interface PreferencesStoreState {

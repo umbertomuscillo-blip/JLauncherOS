@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Check, Clock, Copy, Cpu, FolderGit2, Mic, MicOff, Sparkles, X, Zap } from "lucide-react";
 import { useIPCBridge } from "@/context/IPCBridgeContext";
 import { resolveAppleSpring, SPRING_SHEET } from "@/lib/appleSprings";
+import { useAppleStyleSwitchStore } from "@/stores/useAppleStyleSwitchStore";
 import type {
   TokenStreamEvent,
   PipelineCompleteEvent,
@@ -16,6 +17,7 @@ export interface PromptPipelineViewProps {
 export const PromptPipelineView: React.FC<PromptPipelineViewProps> = ({ onClose }) => {
   const { status, call, subscribe } = useIPCBridge();
   const prefersReduced = useReducedMotion();
+  const overlayMode = useAppleStyleSwitchStore((s) => s.overlayMode);
   const [promptInput, setPromptInput] = useState<string>(
     "Genera un modulo Rust/AppKit per il rendering a 60 FPS su display Mac."
   );
@@ -149,7 +151,9 @@ export const PromptPipelineView: React.FC<PromptPipelineViewProps> = ({ onClose 
       exit={{ opacity: 0, scale: 0.97, y: 8 }}
       transition={resolveAppleSpring(Boolean(prefersReduced), SPRING_SHEET)}
       onClick={(e) => e.stopPropagation()}
-      className="ios27-sheet flex w-full max-w-[680px] flex-col gap-4 text-white select-none"
+      className={`ios27-sheet ${
+        overlayMode === "app_clips" ? "apple-app-clip" : "apple-sheet-macos"
+      } flex w-full flex-col gap-4 text-[var(--ink-primary)] select-none`}
     >
       {/* Header Concentrico */}
       <div className="flex items-center justify-between px-1 pt-0.5">

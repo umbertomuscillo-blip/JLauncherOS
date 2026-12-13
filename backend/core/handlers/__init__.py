@@ -3,6 +3,7 @@
 from typing import Dict
 
 from .agent_social_wz_handlers import AGENT_SOCIAL_WZ_HANDLERS
+from .bridge_handlers import BRIDGE_HANDLERS
 from .common import HandlerFn
 from .iot_handlers import IOT_HANDLERS
 from .memory_handlers import MEMORY_HANDLERS
@@ -17,4 +18,5 @@ DEFAULT_NAMESPACES: Dict[str, Dict[str, HandlerFn]] = {
     "voice_shelf_spaces": VOICE_SHELF_SPACES_HANDLERS,
     "agent_social_wz": AGENT_SOCIAL_WZ_HANDLERS,
     "iot": IOT_HANDLERS,
+    "bridge": BRIDGE_HANDLERS,
 }

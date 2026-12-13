@@ -1,7 +1,15 @@
 import { type FC } from 'react';
 import DynamicNotchOverlay from '@/components/notch/DynamicNotchOverlay';
+import { useAppleStyleSwitchStore } from '@/stores/useAppleStyleSwitchStore';
 
 const AppNotch: FC = () => {
+  const colorMode = useAppleStyleSwitchStore((s) => s.colorMode);
+  const resolvedTheme =
+    colorMode === 'system'
+      ? typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches
+        ? 'light'
+        : 'dark'
+      : colorMode;
   const isSimNotch =
     typeof window !== 'undefined' &&
     !('__TAURI_INTERNALS__' in window) &&
@@ -9,6 +17,7 @@ const AppNotch: FC = () => {
 
   return (
     <div
+      data-apple-theme={resolvedTheme}
       className={`relative flex h-screen w-screen items-start justify-center overflow-hidden select-none ${
         isSimNotch
           ? 'bg-gradient-to-br from-slate-200 via-sky-100 to-slate-300'

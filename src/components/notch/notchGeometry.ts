@@ -48,7 +48,7 @@ export function computeNotchDimensions(
     case 'alert':
       return {
         width: Math.max(notchMetrics.notchWidth + 130, 340),
-        height: hasNotch ? Math.max(barHeight, notchMetrics.notchHeight) : 34,
+        height: hasNotch ? Math.max(barHeight, notchMetrics.notchHeight) + 42 : 34,
         borderRadius: 20,
       };
     case 'media-expanded': {

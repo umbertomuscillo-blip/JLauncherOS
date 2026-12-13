@@ -91,6 +91,7 @@ class LedColorParams(BaseModel):
     g: int = Field(ge=0, le=255)
     b: int = Field(ge=0, le=255)
     brightness: Optional[int] = Field(default=None, ge=1, le=100)
+    raw: bool = False
 
 
 class LedModeParams(BaseModel):
@@ -102,7 +103,7 @@ class LedModeParams(BaseModel):
 class StartAudioSyncParams(BaseModel):
     model_config = ConfigDict(extra="ignore")
     mode: Literal["white_flash", "bass_pulse", "neon_jump", "rgb_spectrum", "bass_strobe"] = "bass_pulse"
-    sensitivity: float = Field(default=1.3, ge=0.6, le=2.5)
+    sensitivity: float = Field(default=1.1, ge=0.4, le=2.5)
     base_color: Optional[List[int]] = None
 
 
@@ -156,9 +157,21 @@ async def handle_led_set_power(router: Any, raw_params: Dict[str, Any]) -> Dict[
 
 async def handle_led_set_color(router: Any, raw_params: Dict[str, Any]) -> Dict[str, Any]:
     p = parse_params(LedColorParams, raw_params)
-    status = await led_service.set_color(p.r, p.g, p.b, brightness=p.brightness)
+    if audio_sync_service.running and not p.raw:
+        audio_sync_service.base_color = (p.r, p.g, p.b)
+        if p.brightness is not None:
+            led_service.strip._brightness = max(1, min(100, int(p.brightness)))
+        led_service.strip._current_rgb = (p.r, p.g, p.b)
+        status = led_service.get_status()
+    else:
+        status = await led_service.set_color(p.r, p.g, p.b, brightness=p.brightness, raw=p.raw)
     router.schedule_event("event.iot.ledUpdated", status)
-    return status
+    return {**status, "audio_sync": audio_sync_service.get_status()}
+
+
+async def handle_led_reload_calibration(_router: Any, _raw_params: Dict[str, Any]) -> Dict[str, Any]:
+    cal = led_service.reload_calibration()
+    return {"calibration": cal, "status": led_service.get_status()}
 
 
 async def handle_led_set_mode(router: Any, raw_params: Dict[str, Any]) -> Dict[str, Any]:
@@ -285,6 +298,7 @@ IOT_HANDLERS: Dict[str, HandlerFn] = {
     "iot.led.setMode": handle_led_set_mode,
     "iot.led.startAudioSync": handle_led_start_audio_sync,
     "iot.led.stopAudioSync": handle_led_stop_audio_sync,
+    "iot.led.reloadCalibration": handle_led_reload_calibration,
     "memory.remember": handle_memory_remember,
     "memory.recall": handle_memory_recall,
     "unihub.getState": handle_unihub_get_state,

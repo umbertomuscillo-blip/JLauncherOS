@@ -200,14 +200,19 @@ export const AppIcon: React.FC<AppIconProps> = memo(
     const imageElement =
       iconAppearance === 'chrome' ? (
         <div
-          style={{ width: baseSize, height: baseSize }}
-          className="relative flex items-center justify-center overflow-hidden rounded-[22.5%] bg-black ring-1 ring-white/25 shadow-[inset_0_1px_1px_rgba(255,255,255,0.34),0_10px_22px_rgba(0,0,0,0.58)]"
+          style={{
+            width: baseSize,
+            height: baseSize,
+            background: 'var(--lg-regular)',
+            boxShadow: 'var(--lg-specular), 0 10px 22px -6px rgba(0,0,0,0.46)',
+          }}
+          className="relative flex items-center justify-center overflow-hidden rounded-[22.5%] ring-[0.5px] ring-white/14"
         >
           {rawImageElement}
           {isProceduralChrome && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 rounded-[22.5%] bg-[linear-gradient(135deg,rgba(255,255,255,0.28)_0%,rgba(148,163,184,0.06)_38%,rgba(0,0,0,0.42)_68%,rgba(226,232,240,0.22)_100%)] mix-blend-overlay"
+              className="pointer-events-none absolute inset-0 rounded-[22.5%] bg-[linear-gradient(135deg,rgba(255,255,255,0.22)_0%,rgba(148,163,184,0.06)_38%,rgba(0,0,0,0.34)_68%,rgba(226,232,240,0.18)_100%)] mix-blend-overlay"
             />
           )}
         </div>

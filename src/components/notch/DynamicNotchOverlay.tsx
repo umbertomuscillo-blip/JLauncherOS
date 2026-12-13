@@ -41,7 +41,11 @@ import { useVisibilityPause } from '@/context/VisibilityPauseContext';
 import { useShellSharedStore } from '@/stores/useShellSharedStore';
 import { retainMediaSubscription, useSystemMediaStore } from '@/stores/useSystemMediaStore';
 import { useInterpolatedPlayback } from '@/hooks/useInterpolatedPlayback';
+import { useAnimatedArtwork } from '@/hooks/useAnimatedArtwork';
+import { AnimatedCover } from '@/components/music/AnimatedCover';
+import { useDominantColors } from '@/components/music/useDominantColors';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
+import { useAppleStyleSwitchStore } from '@/stores/useAppleStyleSwitchStore';
 import { useNotchWeather } from './hooks/useNotchWeather';
 import {
   BENTO_WIDGET_WIDTHS,
@@ -80,11 +84,11 @@ import { useIPCBridge } from '@/context/IPCBridgeContext';
 import { invokeJarvis, onJarvisInvoke, type JarvisInvokeSource } from '@/services/jarvisBridge';
 import { speakJarvis, startWakeWordListener, stopJarvisSpeech } from '@/services/jarvisVoiceEngine';
 import { SubagentAvatars, type PendingAgentApproval, type SubagentRole, type SubagentStatus } from './SubagentAvatars';
-import { PixelPet } from './PixelPet';
+import { JarvisPet, type JarvisPetMood } from './JarvisPet';
 import { PocketShelf } from './PocketShelf';
 import { PrecisionTimer, type TimerMode } from './PrecisionTimer';
 import { ColorSamplingHub } from './ColorSamplingHub';
-import { LedControlPanel } from './LedControlPanel';
+import { LedControlPanel, hexToRgb, pickBestVinylColor } from './LedControlPanel';
 import {
   NotchConfigPanel,
   type CalendarWidgetSize,
@@ -156,6 +160,8 @@ function summarizeTicket(t: TicketResultPayload): string {
 }
 
 export const DynamicNotchOverlay: React.FC = () => {
+  const notchMode = useAppleStyleSwitchStore((s) => s.notchMode);
+  const toggleNotchMode = useAppleStyleSwitchStore((s) => s.toggleNotchMode);
   const rawNotchMetrics = useShellSharedStore((s) => s.notchMetrics);
   const lastNotice = useShellSharedStore((s) => s.lastNotice);
   const apps = useShellSharedStore((s) => s.apps);
@@ -213,7 +219,14 @@ export const DynamicNotchOverlay: React.FC = () => {
       }
     : storeMediaInfo;
   const [activeAlert, setActiveAlert] = useState<string | null>(null);
+  const [bridgePetMood, setBridgePetMood] = useState<JarvisPetMood>('happy');
   const [isMediaExpanded, setIsMediaExpanded] = useState(false);
+  const { animatedUrl: notchAnimatedArtworkUrl } = useAnimatedArtwork({
+    artist: mediaInfo?.artist,
+    album: mediaInfo?.album,
+    title: mediaInfo?.title,
+    enabled: isMediaExpanded && Boolean(mediaInfo?.artworkUrl),
+  });
   const [activeTab, setActiveTab] = useState<NotchTab>('bento');
   const [timerMode, setTimerMode] = useState<TimerMode>('countdown');
   const [timerDurationMins, setTimerDurationMins] = useState<number>(5);
@@ -221,6 +234,26 @@ export const DynamicNotchOverlay: React.FC = () => {
   const [bentoTimerRunning, setBentoTimerRunning] = useState<boolean>(false);
   const [ledPower, setLedPower] = useState<boolean>(false);
   const [ledAudioSync, setLedAudioSync] = useState<boolean>(false);
+  const [autoVinylSync, setAutoVinylSync] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('jlauncheros_led_auto_vinyl_v1');
+      if (saved === 'false') return false;
+      if (saved === 'true') return true;
+    } catch {
+      // ignore storage error
+    }
+    return true;
+  });
+  const handleChangeAutoVinylSync = useCallback((next: boolean) => {
+    setAutoVinylSync(next);
+    try {
+      localStorage.setItem('jlauncheros_led_auto_vinyl_v1', String(next));
+    } catch {
+      // ignore storage error
+    }
+  }, []);
+  const vinylPalette = useDominantColors(mediaInfo?.artworkUrl ?? undefined);
+  const effectiveVinylHex = pickBestVinylColor(vinylPalette);
   const [enabledTabs, setEnabledTabs] = useState<NotchConfigurableTab[]>(() => {
     try {
       const raw = localStorage.getItem('jlauncheros_notch_tabs_v1');
@@ -346,6 +379,7 @@ export const DynamicNotchOverlay: React.FC = () => {
   const [teleprompterSpeed, setTeleprompterSpeed] = useState<number>(1);
   const [teleprompterOffset, setTeleprompterOffset] = useState<number>(0);
   const [pendingAgentApprovals, setPendingAgentApprovals] = useState<PendingAgentApproval[]>([]);
+  const bridgeApprovalIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const unsubApproval = subscribe(
@@ -362,13 +396,34 @@ export const DynamicNotchOverlay: React.FC = () => {
         ]);
       },
     );
-    return () => unsubApproval();
+    const unsubBridge = subscribe(
+      'event.bridge.confirmationRequested',
+      (params: { id?: string; type?: string }) => {
+        if (!params?.id) return;
+        bridgeApprovalIdsRef.current.add(params.id);
+        setPendingAgentApprovals((prev) => [
+          {
+            id: params.id!,
+            role: 'CodeDevAgent',
+            label: `Jarvis: ${params.type ?? 'azione'}`,
+          },
+          ...prev.filter((a) => a.id !== params.id),
+        ]);
+      },
+    );
+    return () => {
+      unsubApproval();
+      unsubBridge();
+    };
   }, [subscribe]);
 
   const handleResolveAgentApproval = useCallback(
     (id: string, decision: 'approve' | 'reject') => {
       setPendingAgentApprovals((prev) => prev.filter((a) => a.id !== id));
-      if (isAuthenticated) {
+      if (!isAuthenticated) return;
+      if (bridgeApprovalIdsRef.current.delete(id)) {
+        void call('bridge.resolveConfirmation', { intent_id: id, decision }).catch(() => {});
+      } else {
         void call('agent.resolveApproval', { task_id: id, decision }).catch(() => {});
       }
     },
@@ -717,6 +772,40 @@ export const DynamicNotchOverlay: React.FC = () => {
         }, 4500);
       },
     );
+    const showBridgeAlert = (message: string) => {
+      setActiveAlert(message);
+      if (alertTimerRef.current !== null) {
+        window.clearTimeout(alertTimerRef.current);
+      }
+      alertTimerRef.current = window.setTimeout(() => {
+        setActiveAlert(null);
+        alertTimerRef.current = null;
+      }, 6000);
+    };
+    const offBridgeNotification = subscribe(
+      'event.bridge.notification',
+      (p: { title?: string; body?: string; mood?: JarvisPetMood }) => {
+        if (p.mood) setBridgePetMood(p.mood);
+        const message = [p.title, p.body].filter(Boolean).join(': ');
+        if (message) showBridgeAlert(message);
+      },
+    );
+    const offBridgeFocusPlan = subscribe(
+      'event.bridge.focusPlanReady',
+      (p: { date?: string; summary?: string; blocks?: unknown[] }) => {
+        const blocks = Array.isArray(p.blocks) ? p.blocks.length : 0;
+        showBridgeAlert(
+          p.summary ||
+            `Piano Focus pronto${p.date ? ` per ${p.date}` : ''}${blocks ? ` (${blocks} blocchi)` : ''}`,
+        );
+      },
+    );
+    const offBridgeCleanup = subscribe(
+      'event.bridge.cleanupProposal',
+      (p: { summary?: string }) => {
+        showBridgeAlert(p.summary ? `Pulizia proposta: ${p.summary}` : 'Proposta di pulizia disco da Jarvis');
+      },
+    );
     return () => {
       offRun();
       offDone();
@@ -724,6 +813,9 @@ export const DynamicNotchOverlay: React.FC = () => {
       offBarge();
       offLed();
       offDiskAlarm();
+      offBridgeNotification();
+      offBridgeFocusPlan();
+      offBridgeCleanup();
       if (alertTimerRef.current !== null) {
         window.clearTimeout(alertTimerRef.current);
         alertTimerRef.current = null;
@@ -775,17 +867,52 @@ export const DynamicNotchOverlay: React.FC = () => {
       setActiveTab('led');
       if (!isAuthenticated) return;
       const rpcMethod = next ? 'iot.led.startAudioSync' : 'iot.led.stopAudioSync';
-      const params = next ? { mode: 'bass_pulse' } : {};
-      void call<{ audio_sync_active?: boolean }>(rpcMethod, params)
-        .then((res) => {
-          if (typeof res.result?.audio_sync_active === 'boolean') {
-            setLedAudioSync(res.result.audio_sync_active);
-          }
-        })
-        .catch((err) => console.error(`[DynamicNotch] ${rpcMethod} fallito:`, err));
-    },
-    [ledAudioSync, isAuthenticated, call],
-  );
+    const params = next
+      ? autoVinylSync
+        ? (() => {
+            const c = hexToRgb(effectiveVinylHex);
+            return { mode: 'bass_pulse', base_color: [c.r, c.g, c.b] };
+          })()
+        : { mode: 'bass_pulse' }
+      : {};
+    void call<{ audio_sync_active?: boolean }>(rpcMethod, params)
+      .then((res) => {
+        if (typeof res.result?.audio_sync_active === 'boolean') {
+          setLedAudioSync(res.result.audio_sync_active);
+        }
+      })
+      .catch((err) => console.error(`[DynamicNotch] ${rpcMethod} fallito:`, err));
+  }, [ledAudioSync, isAuthenticated, call, autoVinylSync, effectiveVinylHex]);
+
+  // Auto Vinile: aggiorna automaticamente il colore LED a ogni cambio traccia/copertina anche a Notch chiuso
+  const lastSyncedVinylKeyRef = useRef<string>('');
+  useEffect(() => {
+    if (!autoVinylSync || !isAuthenticated) {
+      lastSyncedVinylKeyRef.current = '';
+      return;
+    }
+    if (!ledPower && !ledAudioSync) return;
+    if (!mediaInfo?.artworkUrl) return;
+    if (vinylPalette.sourceUrl !== mediaInfo.artworkUrl) return;
+
+    const syncKey = `${mediaInfo.artworkUrl}::${effectiveVinylHex}::${ledAudioSync ? 'sync' : 'static'}`;
+    if (lastSyncedVinylKeyRef.current === syncKey) return;
+    lastSyncedVinylKeyRef.current = syncKey;
+
+    const { r, g, b } = hexToRgb(effectiveVinylHex);
+    void call('iot.led.setColor', { r, g, b }).catch((err) =>
+      console.error('[DynamicNotch] Auto Vinile iot.led.setColor fallito:', err),
+    );
+  }, [
+    autoVinylSync,
+    isAuthenticated,
+    ledPower,
+    ledAudioSync,
+    mediaInfo?.artworkUrl,
+    vinylPalette.sourceUrl,
+    effectiveVinylHex,
+    call,
+  ]);
 
   // Gestione tastiera: Esc/Spazio = barge-in su JARVIS; Esc chiude espansione
   useEffect(() => {
@@ -823,11 +950,11 @@ export const DynamicNotchOverlay: React.FC = () => {
     }
   }, [lastNotice]);
 
-  // 2. Sottoscrizione al poller Media centralizzato in Rust (zero setInterval nel frontend)
+  // 2. Sottoscrizione permanente al poller Media centralizzato in Rust (attiva anche in background per Auto Vinile LED)
   useEffect(() => {
-    if (isAnimationPaused || isSimMedia) return;
+    if (isSimMedia) return;
     return retainMediaSubscription();
-  }, [isAnimationPaused, isSimMedia]);
+  }, [isSimMedia]);
 
   const handleTogglePlay = useCallback(
     async (e: React.MouseEvent) => {
@@ -1082,9 +1209,10 @@ export const DynamicNotchOverlay: React.FC = () => {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -6, scale: 0.95 }}
               transition={{ duration: 0.2 }}
-              className="flex items-center gap-2.5 px-4 w-full h-full text-xs font-medium text-white/95"
+              style={{ paddingTop: notchMetrics.hasNotch ? notchMetrics.notchHeight : 0 }}
+              className="flex items-center gap-2.5 px-4 pb-1.5 w-full h-full text-xs font-medium text-white/95"
             >
-              <PixelPet compact={true} isAlert={true} className="shrink-0 -ml-1" />
+              <JarvisPet compact={true} mood={bridgePetMood} className="-ml-1" />
               {getAlertIcon(activeAlert)}
               <span className="truncate flex-1 tracking-tight">{activeAlert}</span>
             </motion.div>
@@ -1331,7 +1459,7 @@ export const DynamicNotchOverlay: React.FC = () => {
                         : 'bg-white/[0.06] text-white/55 border-white/10 hover:text-white'
                     }`}
                   >
-                    <span>🎙️ Hey Jarvis</span>
+                    <span>Hey Jarvis</span>
                   </button>
                   <button
                     type="button"
@@ -1365,6 +1493,17 @@ export const DynamicNotchOverlay: React.FC = () => {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
+                      toggleNotchMode();
+                    }}
+                    className="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[9.5px] font-semibold text-white/80 hover:text-white transition-colors shrink-0 cursor-pointer"
+                    title="Cambia stile Notch: Live Activities ⇄ Bento iOS 27"
+                  >
+                    {notchMode === 'live_activity' ? 'Live Activity' : 'Bento'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setActiveTab((prev) => (prev === 'settings' ? 'bento' : 'settings'));
                     }}
                     className={`p-1 rounded-full transition-colors shrink-0 cursor-pointer ${
@@ -1391,7 +1530,76 @@ export const DynamicNotchOverlay: React.FC = () => {
               </div>
 
               {/* Contenuto Tab */}
-              {activeTab === 'bento' ? (
+              {activeTab === 'bento' && notchMode === 'live_activity' ? (
+                <div className="grid grid-cols-2 gap-3 w-full flex-1 min-h-0 items-stretch pt-1">
+                  <div className="apple-glass-medium flex items-center justify-between gap-3 p-3 overflow-hidden">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-11 h-11 rounded-[12px] overflow-hidden bg-white/10 shrink-0 flex items-center justify-center">
+                        {mediaInfo?.artworkUrl ? (
+                          <img src={mediaInfo.artworkUrl} alt={mediaInfo.title} className="w-full h-full object-cover" />
+                        ) : (
+                          <Music size={16} className="text-white/75" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[12.5px] font-semibold text-[var(--ink-primary)] truncate">
+                          {mediaInfo?.title || msg.noTrack}
+                        </p>
+                        <p className="text-[10.5px] text-[var(--ink-secondary)] truncate">
+                          {mediaInfo?.artist || msg.noPlayer}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button type="button" onClick={handlePrev} className="apple-glass-pill p-1.5 cursor-pointer" title="Previous">
+                        <SkipBack size={12} fill="currentColor" />
+                      </button>
+                      <button type="button" onClick={handleTogglePlay} className="apple-glass-pill p-2 cursor-pointer" title={isPlaying ? 'Pause' : 'Play'}>
+                        {isPlaying ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
+                      </button>
+                      <button type="button" onClick={handleNext} className="apple-glass-pill p-1.5 cursor-pointer" title="Next">
+                        <SkipForward size={12} fill="currentColor" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="apple-glass-medium flex items-center justify-between gap-3 p-3">
+                    <div
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveTab('timer');
+                      }}
+                      className="flex flex-col cursor-pointer"
+                      title="Apri Timer"
+                    >
+                      <span className="text-[10px] font-medium text-[var(--ink-secondary)]">
+                        {timerMode === 'stopwatch' ? 'Crono' : 'Timer Focus'}
+                      </span>
+                      <span className="text-[20px] font-bold text-[#ff9f0a] ios27-tabular leading-tight">
+                        {`${Math.floor(bentoTimerSecs / 60).toString().padStart(2, '0')}:${(bentoTimerSecs % 60).toString().padStart(2, '0')}`}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5 text-[11.5px] text-[var(--ink-secondary)]">
+                        {renderWeatherIcon(weatherReport.current.weatherIcon)}
+                        <span className="ios27-tabular font-semibold text-[var(--ink-primary)]">
+                          {Math.round(weatherReport.current.temperature)}°
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setBentoTimerRunning((prev) => !prev);
+                        }}
+                        className="apple-glass-pill px-3 py-1 text-[11px] font-semibold cursor-pointer"
+                      >
+                        {bentoTimerRunning ? 'Pausa' : 'Studio'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : activeTab === 'bento' ? (
                 /* 5-Card LaunchMe Horizontal Bento Notch Strip */
                 (() => {
                   const now = new Date();
@@ -1434,20 +1642,10 @@ export const DynamicNotchOverlay: React.FC = () => {
                           setActiveTab('timer');
                         }}
                         title="Apri controlli Timer & Cronometro"
-                        className="relative flex flex-col items-center justify-between overflow-hidden p-2.5 rounded-2xl bg-white/[0.06] border border-amber-500/40 shadow-inner hover:bg-white/[0.09] transition-colors cursor-pointer"
+                        className="apple-glass-medium relative flex flex-col items-center justify-between overflow-hidden p-2.5 transition-colors cursor-pointer"
                       >
-                        {v2Enabled && v2Notch && (
-                          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/15">
-                            <div
-                              className="h-full bg-gradient-to-r from-amber-400 to-sky-400 transition-all duration-300"
-                              style={{
-                                width: `${Math.min(100, Math.max(4, Math.round((bentoTimerSecs / Math.max(1, timerDurationMins * 60)) * 100)))}%`,
-                              }}
-                            />
-                          </div>
-                        )}
-                        <span className="text-[10px] font-semibold text-white/60 tracking-wide">
-                          {timerMode === 'stopwatch' ? 'Crono' : v2Enabled && v2Notch ? '⏱️ Timer V2' : 'Timer'}
+                        <span className="text-[10px] font-semibold text-[var(--ink-secondary)] tracking-wide">
+                          {timerMode === 'stopwatch' ? 'Crono' : 'Timer'}
                         </span>
                         <span className="text-xl font-bold text-amber-400 tabular-nums tracking-tight leading-none">
                           {bentoTimerSecs >= 3600
@@ -1485,13 +1683,17 @@ export const DynamicNotchOverlay: React.FC = () => {
                       {bentoWidgets.includes('music') && (
                       <div
                         style={{ order: bentoWidgets.indexOf('music') }}
-                        className="relative flex flex-col justify-between p-2.5 rounded-2xl overflow-hidden bg-gradient-to-br from-sky-950 via-neutral-900 to-black border border-white/15"
+                        className="apple-glass-medium relative flex flex-col justify-between p-2.5 overflow-hidden"
                       >
                         {mediaInfo?.artworkUrl && (
-                          <img
-                            src={mediaInfo.artworkUrl}
+                          <AnimatedCover
+                            staticUrl={mediaInfo.artworkUrl}
+                            animatedUrl={notchAnimatedArtworkUrl}
                             alt={mediaInfo.title}
-                            className="absolute inset-0 w-full h-full object-cover opacity-80"
+                            active={isMediaExpanded && activeTab === 'bento'}
+                            isPlaying={mediaInfo.state === 'playing'}
+                            className="absolute inset-0 w-full h-full overflow-hidden opacity-80"
+                            imgClassName="w-full h-full object-cover"
                           />
                         )}
                         <div className="absolute inset-0 bg-gradient-to-t from-black/88 via-black/30 to-black/20 pointer-events-none" />
@@ -1813,6 +2015,9 @@ export const DynamicNotchOverlay: React.FC = () => {
                     onChangeLedPower={setLedPower}
                     ledAudioSync={ledAudioSync}
                     onChangeLedAudioSync={setLedAudioSync}
+                    autoVinylSync={autoVinylSync}
+                    onChangeAutoVinylSync={handleChangeAutoVinylSync}
+                    effectiveVinylHex={effectiveVinylHex}
                     onClose={() => setActiveTab('bento')}
                   />
                 </div>
@@ -1864,10 +2069,14 @@ export const DynamicNotchOverlay: React.FC = () => {
                       <div className="flex items-center justify-between w-full gap-3">
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
                           {mediaInfo?.artworkUrl ? (
-                            <img
-                              src={mediaInfo.artworkUrl}
+                            <AnimatedCover
+                              staticUrl={mediaInfo.artworkUrl}
+                              animatedUrl={notchAnimatedArtworkUrl}
                               alt={mediaInfo.title}
-                              className="w-10 h-10 rounded-xl object-cover border border-white/20 shrink-0 shadow-md"
+                              active={isMediaExpanded && activeTab === 'media'}
+                              isPlaying={mediaInfo.state === 'playing'}
+                              className="w-10 h-10 rounded-xl overflow-hidden border border-white/20 shrink-0 shadow-md"
+                              imgClassName="w-full h-full object-cover"
                             />
                           ) : (
                             <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#0a84ff] to-sky-400 flex items-center justify-center shrink-0 shadow-md">

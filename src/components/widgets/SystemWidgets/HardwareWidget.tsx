@@ -143,14 +143,14 @@ export const HardwareWidget: FC<HardwareWidgetProps> = memo(({ widget, size = wi
     }
 
     return (
-      <div className="relative w-full h-full flex flex-col justify-between p-3.5 rounded-3xl bg-neutral-900/75 backdrop-blur-2xl border border-white/20 shadow-2xl overflow-hidden text-white select-none">
+      <div className="apple-glass-medium relative w-full h-full flex flex-col justify-between p-3.5 rounded-3xl overflow-hidden text-[var(--ink-primary)] select-none">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-white/90">
-            <Activity size={14} className="text-cyan-400 animate-pulse" />
+          <div className="flex items-center gap-1.5 text-xs font-semibold">
+            <Activity size={14} className="text-[#0a84ff]" />
             <span>Monitor di Sistema Apple Silicon</span>
           </div>
-          <div className="text-[10px] text-white/50 font-mono">1.0s Refresh</div>
+          <div className="text-[10px] text-[var(--ink-secondary)] ios27-tabular">1.0s</div>
         </div>
 
         {/* 3 Radial Gauges */}
@@ -159,16 +159,16 @@ export const HardwareWidget: FC<HardwareWidgetProps> = memo(({ widget, size = wi
             value={stats.cpuUsage}
             label="CPU"
             sublabel={`${Math.round(stats.cpuUsage)}%`}
-            colorClass="text-cyan-400"
-            icon={<Cpu size={13} className="text-cyan-300" />}
+            colorClass="text-[#0a84ff]"
+            icon={<Cpu size={13} className="text-[#0a84ff]" />}
           />
 
           <CircularGauge
             value={stats.memoryPercentage}
             label="RAM"
             sublabel={`${stats.memoryUsedGb.toFixed(1)}/${stats.memoryTotalGb.toFixed(0)} GB`}
-            colorClass="text-purple-400"
-            icon={<Activity size={13} className="text-purple-300" />}
+            colorClass="text-[#30d158]"
+            icon={<Activity size={13} className="text-[#30d158]" />}
           />
 
           <CircularGauge
@@ -178,7 +178,7 @@ export const HardwareWidget: FC<HardwareWidgetProps> = memo(({ widget, size = wi
             colorClass={batteryColor}
             icon={
               stats.battery?.isCharging ? (
-                <Zap size={13} className="text-amber-400 animate-bounce" />
+                <Zap size={13} className="text-[#ff9f0a]" />
               ) : (
                 <Battery size={13} className={batteryColor} />
               )
@@ -209,29 +209,29 @@ export const HardwareWidget: FC<HardwareWidgetProps> = memo(({ widget, size = wi
     const areaPoints = `0,100 ${points} 100,100`;
 
     return (
-      <div className="relative w-full h-full flex flex-col justify-between p-3.5 rounded-3xl bg-neutral-900/80 backdrop-blur-2xl border border-white/20 shadow-2xl overflow-hidden text-white select-none">
+      <div className="apple-glass-medium relative w-full h-full flex flex-col justify-between p-3.5 rounded-3xl overflow-hidden text-[var(--ink-primary)] select-none">
         <div className="flex items-center justify-between pb-1">
-          <span className="text-xs font-semibold text-white/90 flex items-center gap-1.5">
-            <Cpu size={14} className="text-blue-400" />
+          <span className="text-xs font-semibold flex items-center gap-1.5">
+            <Cpu size={14} className="text-[#0a84ff]" />
             Attività CPU Live
           </span>
-          <span className="text-sm font-mono font-bold text-blue-400">{stats.cpuUsage.toFixed(1)}%</span>
+          <span className="text-sm ios27-tabular font-bold text-[#0a84ff]">{stats.cpuUsage.toFixed(1)}%</span>
         </div>
 
         {/* SVG Area Chart */}
-        <div className="relative w-full h-20 my-1 rounded-xl bg-black/30 border border-white/5 overflow-hidden flex items-end">
+        <div className="relative w-full h-20 my-1 rounded-xl bg-black/25 border border-white/10 overflow-hidden flex items-end">
           <svg className="w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
             <defs>
               <linearGradient id="cpuGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.4" />
-                <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.0" />
+                <stop offset="0%" stopColor="#0a84ff" stopOpacity="0.4" />
+                <stop offset="100%" stopColor="#0a84ff" stopOpacity="0.0" />
               </linearGradient>
             </defs>
             <polygon points={areaPoints} fill="url(#cpuGradient)" />
             <polyline
               points={points}
               fill="none"
-              stroke="#38bdf8"
+              stroke="#0a84ff"
               strokeWidth="2.5"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -242,12 +242,12 @@ export const HardwareWidget: FC<HardwareWidgetProps> = memo(({ widget, size = wi
         {/* RAM & Battery horizontal progress bars */}
         <div className="flex flex-col gap-1.5 pt-1">
           <div className="flex items-center justify-between text-[10px]">
-            <span className="text-white/60">RAM ({stats.memoryUsedGb.toFixed(1)} / {stats.memoryTotalGb.toFixed(0)} GB)</span>
-            <span className="font-mono text-purple-300 font-bold">{Math.round(stats.memoryPercentage)}%</span>
+            <span className="text-[var(--ink-secondary)]">RAM ({stats.memoryUsedGb.toFixed(1)} / {stats.memoryTotalGb.toFixed(0)} GB)</span>
+            <span className="ios27-tabular text-[#30d158] font-bold">{Math.round(stats.memoryPercentage)}%</span>
           </div>
           <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-indigo-500 to-purple-400 rounded-full transition-all duration-500"
+              className="h-full bg-[#30d158] rounded-full transition-all duration-500"
               style={{ width: `${stats.memoryPercentage}%` }}
             />
           </div>
@@ -258,43 +258,43 @@ export const HardwareWidget: FC<HardwareWidgetProps> = memo(({ widget, size = wi
 
   // ───────────────────────── 3. MINIMAL STYLE ─────────────────────────
   return (
-    <div className="relative w-full h-full flex flex-col justify-between p-3.5 rounded-3xl bg-neutral-900/75 backdrop-blur-2xl border border-white/20 shadow-2xl overflow-hidden text-white select-none">
+    <div className="apple-glass-medium relative w-full h-full flex flex-col justify-between p-3.5 rounded-3xl overflow-hidden text-[var(--ink-primary)] select-none">
       <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
-        <span className="text-xs font-semibold text-white/90">Hardware Status</span>
-        <span className="text-[10px] text-white/50 font-mono">Apple Silicon</span>
+        <span className="text-xs font-semibold">Hardware Status</span>
+        <span className="text-[10px] text-[var(--ink-secondary)] ios27-tabular">Apple Silicon</span>
       </div>
 
       <div className="flex flex-col gap-2 my-auto py-1">
         {/* CPU row */}
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs text-white/80">
-            <Cpu size={14} className="text-cyan-400" />
+          <div className="flex items-center gap-2 text-xs text-[var(--ink-secondary)]">
+            <Cpu size={14} className="text-[#0a84ff]" />
             <span>CPU</span>
           </div>
           <div className="flex-1 max-w-[120px] h-2 bg-white/10 rounded-full overflow-hidden">
             <div
-              className="h-full bg-cyan-400 rounded-full transition-all duration-300"
+              className="h-full bg-[#0a84ff] rounded-full transition-all duration-300"
               style={{ width: `${stats.cpuUsage}%` }}
             />
           </div>
-          <span className="text-xs font-mono font-bold text-cyan-300 w-10 text-right">
+          <span className="text-xs ios27-tabular font-bold text-[#0a84ff] w-10 text-right">
             {Math.round(stats.cpuUsage)}%
           </span>
         </div>
 
         {/* RAM row */}
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs text-white/80">
-            <Activity size={14} className="text-purple-400" />
+          <div className="flex items-center gap-2 text-xs text-[var(--ink-secondary)]">
+            <Activity size={14} className="text-[#30d158]" />
             <span>RAM</span>
           </div>
           <div className="flex-1 max-w-[120px] h-2 bg-white/10 rounded-full overflow-hidden">
             <div
-              className="h-full bg-purple-400 rounded-full transition-all duration-300"
+              className="h-full bg-[#30d158] rounded-full transition-all duration-300"
               style={{ width: `${stats.memoryPercentage}%` }}
             />
           </div>
-          <span className="text-xs font-mono font-bold text-purple-300 w-10 text-right">
+          <span className="text-xs ios27-tabular font-bold text-[#30d158] w-10 text-right">
             {Math.round(stats.memoryPercentage)}%
           </span>
         </div>
