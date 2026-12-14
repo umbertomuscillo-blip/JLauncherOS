@@ -975,6 +975,25 @@ export const DynamicNotchOverlay: React.FC = () => {
         if (message) showBridgeAlert(message);
       },
     );
+    if (import.meta.env.DEV) {
+      let lastTs = 0;
+      window.setInterval(async () => {
+        try {
+          const res = await fetch(`/.dev-notch-preview.json?t=${Date.now()}`, { cache: 'no-store' });
+          if (!res.ok) return;
+          const data = (await res.json()) as { tab?: string; state?: string; ts?: number };
+          if (!data.ts || data.ts === lastTs) return;
+          lastTs = data.ts;
+          (window as Window & { __DEV_SHELF_SAMPLE__?: boolean }).__DEV_SHELF_SAMPLE__ = data.state === 'shelf_sample';
+          if (data.tab && ['bento', 'shelf', 'ross', 'timer', 'led', 'media', 'colors', 'settings'].includes(data.tab)) {
+            setActiveTab(data.tab as NotchTab);
+            setIsMediaExpanded(true);
+          }
+        } catch {
+          // ignore missing dev preview file
+        }
+      }, 500);
+    }
     const offDevNotchPreview = import.meta.env.DEV
       ? subscribe(
           'event.dev.notchPreview',
