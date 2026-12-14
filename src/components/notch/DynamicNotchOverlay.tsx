@@ -289,6 +289,21 @@ export const DynamicNotchOverlay: React.FC = () => {
     },
     [activeTab],
   );
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const params = new URLSearchParams(window.location.search);
+    const devTab = params.get('devNotchTab');
+    if (devTab && ['bento', 'shelf', 'ross', 'timer', 'led', 'media', 'colors', 'settings'].includes(devTab)) {
+      setIsMediaExpanded(true);
+      setActiveTab(devTab as typeof activeTab);
+    }
+    const devState = params.get('devState');
+    if (devState === 'timer') {
+      setBentoTimerRunning(true);
+    } else if (devState === 'ross') {
+      setPetActivity('thinking');
+    }
+  }, []);
   const [bentoWidgets, setBentoWidgets] = useState<BentoWidgetId[]>(() => {
     try {
       const raw = localStorage.getItem('jlauncheros_notch_bento_widgets_v1');
@@ -928,6 +943,25 @@ export const DynamicNotchOverlay: React.FC = () => {
         if (message) showBridgeAlert(message);
       },
     );
+    const offDevNotchPreview = import.meta.env.DEV
+      ? subscribe(
+          'event.dev.notchPreview',
+          (p: {
+            tab?: string;
+            expanded?: boolean;
+            timerRunning?: boolean;
+            petActivity?: JarvisPetActivity;
+          }) => {
+            if (typeof p.expanded === 'boolean') setIsMediaExpanded(p.expanded);
+            if (p.tab && ['bento', 'shelf', 'ross', 'timer', 'led', 'media', 'colors', 'settings'].includes(p.tab)) {
+              setActiveTab(p.tab as typeof activeTab);
+            }
+            if (typeof p.timerRunning === 'boolean') setBentoTimerRunning(p.timerRunning);
+            if (p.petActivity) setPetActivity(p.petActivity);
+          },
+        )
+      : () => {};
+    void offDevNotchPreview;
     const offBridgeFocusPlan = subscribe(
       'event.bridge.focusPlanReady',
       (p: { date?: string; summary?: string; blocks?: unknown[] }) => {

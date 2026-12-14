@@ -349,7 +349,16 @@ async def handle_pet_get_cached_state(_router: Any, raw_params: Dict[str, Any]) 
     return await run_in_thread_pool(pet_cache.get_cached_state, str(agent_id) if agent_id else None)
 
 
+async def handle_dev_notch_preview(params: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, Any]:
+    """Dev-only local IPC trigger to preview notch states for automated screenshots."""
+    broadcaster = ctx.get("broadcaster")
+    if callable(broadcaster):
+        await broadcaster("event.dev.notchPreview", dict(params or {}))
+    return {"ok": True}
+
+
 IOT_HANDLERS: Dict[str, HandlerFn] = {
+    "dev.notchPreview": handle_dev_notch_preview,
     "iot.led.getStatus": handle_led_get_status,
     "iot.led.setPower": handle_led_set_power,
     "iot.led.setColor": handle_led_set_color,
