@@ -254,6 +254,25 @@ async fn get_focus_status() -> Result<FocusStatus, String> {
 }
 
 pub fn run() {
+    #[cfg(unix)]
+    let _instance_lock = {
+        use std::os::unix::io::AsRawFd;
+        let lock_path = std::env::temp_dir().join("jlauncheros.instance.lock");
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .open(&lock_path)
+            .ok();
+        if let Some(ref f) = file {
+            let rc = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+            if rc != 0 {
+                eprintln!("[JLauncherOS] Un'altra istanza è già in esecuzione. Uscita pulita.");
+                return;
+            }
+        }
+        file
+    };
+
     let sidecar_state = SidecarState::new();
     let sidecar_state_clone = sidecar_state.clone();
     let sidecar_state_run = sidecar_state.clone();
