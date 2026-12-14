@@ -124,3 +124,23 @@ Primo test dalla tailnet: `GET /bridge/capabilities`, poi un intento
 Verifica reale 2026-12-11: adapter raggiungibile dal nodo Jarvis, test locale con Bearer da `.env` = 200, ma la credenziale protetta di Muse arriva all'adapter come surrogato non sostituito sul proxy Tailscale e viene rifiutata con 401.
 
 Per questo l'adapter accetta anche l'identità di rete: `JLAUNCHER_BRIDGE_ALLOWED_SOURCE_IPS` contiene gli IP Tailscale sorgente ammessi senza Bearer. L'autorizzazione resta a due livelli: Grants Tailscale limitano il nodo `tag:muse-agent` a questo Mac e alla porta 8876, e l'adapter accetta solo l'IP sorgente esplicitamente configurato. Il Bearer resta valido per test locali e client che possono presentare il secret reale.
+
+## Profilo mascotte e activity (v8)
+
+- `pet.profile.set` (sensibile, conferma locale): profilo dichiarativo della
+  mascotte dell'assistente Muse dell'utente. Campi: `name` obbligatorio,
+  `species`, `palette` hex (`body`, `accent`, `visor`), `accessory`,
+  `personality`, `default_mood`. Nessun codice o SVG remoto: il renderer
+  locale interpreta solo tratti allowlistati e salva il profilo approvato.
+- `pet.activity.set` (reversibile): `activity` tra `idle`, `typing`,
+  `thinking`, `focus`, `happy`, `curious`, `alert`, `sleepy`, `grooving`.
+  La notch mostra la mascotte anche a riposo e torna a `idle` dopo 30
+  secondi senza nuovi segnali.
+
+## Avatar Muse nella notch (v9)
+
+- `pet.avatar.set` (sensibile, conferma locale): invia l'avatar reale scelto
+  dall'utente in Muse come immagine raster piccola (`image/jpeg`,
+  `image/png` o `image/webp`, massimo 48 KiB), validata per magic bytes e
+  hash SHA-256. Mai SVG o codice. La notch salva l'avatar nel profilo locale
+  e lo renderizza al posto del robot pixel-art, mantenendo activity e mood.

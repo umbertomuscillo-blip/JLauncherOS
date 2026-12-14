@@ -174,3 +174,96 @@ def test_list_pending_and_default_db_path() -> None:
     assert path.name == "jarvis_bridge.db"
     assert "Application Support" in str(path)
     assert "JLauncherOS" in str(path)
+
+
+def test_pet_profile_requires_confirmation_and_validates_palette() -> None:
+    router = FakeRouter()
+    bridge = JarvisBridge(router)
+    pending = asyncio.run(
+        bridge.submit(
+            _intent(
+                "pet.profile.set",
+                {
+                    "name": "Jarvis",
+                    "species": "robot",
+                    "palette": {"body": "#38BDF8", "accent": "#34D399"},
+                    "accessory": "antenna",
+                    "personality": "curious",
+                    "default_mood": "happy",
+                },
+            )
+        )
+    )
+    assert pending["status"] == "pending_confirmation"
+    done = asyncio.run(bridge.confirm("intent-1"))
+    assert done["status"] == "done"
+    assert any(event[0] == "event.bridge.petProfile" for event in router.events)
+
+    with pytest.raises(IntentError, match="palette"):
+        parse_intent(
+            _intent(
+                "pet.profile.set",
+                {"name": "Jarvis", "palette": {"body": "red;evil"}},
+            )
+        )
+
+
+def test_pet_activity_broadcasts_and_rejects_unknown() -> None:
+    router = FakeRouter()
+    bridge = JarvisBridge(router)
+    result = asyncio.run(
+        bridge.submit(_intent("pet.activity.set", {"activity": "typing"}))
+    )
+    assert result["status"] == "done"
+    assert router.events[-1][0] == "event.bridge.petActivity"
+    with pytest.raises(IntentError, match="activity"):
+        parse_intent(_intent("pet.activity.set", {"activity": "shell"}))
+
+
+def test_pet_avatar_validates_image_and_hash() -> None:
+    import base64
+    import hashlib
+
+    image = b"\xff\xd8\xff" + b"jarvis-avatar"
+    payload = {
+        "name": "Jarvis",
+        "mime": "image/jpeg",
+        "image_base64": base64.b64encode(image).decode(),
+        "sha256": hashlib.sha256(image).hexdigest(),
+    }
+    intent = parse_intent(_intent("pet.avatar.set", payload))
+    assert intent.requires_confirmation is True
+    bad = dict(payload, sha256="0" * 64)
+    with pytest.raises(IntentError, match="sha256"):
+        parse_intent(_intent("pet.avatar.set", bad))
+
+
+def test_pet_animation_validates_mp4_magic_hash_and_caches(tmp_path) -> None:
+    import base64
+    import hashlib
+
+    video = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64
+    sha = hashlib.sha256(video).hexdigest()
+    payload = {
+        "name": "Ross",
+        "variant": "idle",
+        "mime": "video/mp4",
+        "chunk_base64": base64.b64encode(video).decode(),
+        "chunk_index": 0,
+        "total_chunks": 1,
+        "sha256": sha,
+    }
+    router = FakeRouter()
+    bridge = JarvisBridge(router)
+    bridge._avatars_dir = tmp_path / "avatars"
+
+    res = asyncio.run(bridge.submit(_intent("pet.animation.set", payload)))
+    assert res["status"] == "done"
+    assert res["result"]["cached"] is True
+    assert any(e[0] == "event.bridge.petAnimation" for e in router.events)
+    cached_files = list((tmp_path / "avatars" / "default").glob("idle_*.mp4"))
+    assert len(cached_files) == 1
+
+    bad = dict(payload, sha256="0" * 64)
+    with pytest.raises(IntentError, match="sha256"):
+        parse_intent(_intent("pet.animation.set", bad))

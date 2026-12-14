@@ -415,7 +415,7 @@ class BojiaLedService:
             return await self.set_color(255, 228, 196, brightness=85)
         if mode == "DEEP_WORK":
             return await self.set_color(255, 160, 72, brightness=65)
-        return await self.set_color(255, 190, 120, brightness=75)
+        return await self.set_color(231, 135, 56, brightness=100)
 
     def apply_focus_mode_sync(self, mode: str) -> None:
         """Hook sicuro invocabile da callback sincroni di FocusManager."""
@@ -425,7 +425,7 @@ class BojiaLedService:
         elif mode == "DEEP_WORK":
             rgb, bri = (255, 160, 72), 65
         else:
-            rgb, bri = (255, 190, 120), 75
+            rgb, bri = (231, 135, 56), 100
 
         self.strip._current_rgb = rgb
         self.strip._brightness = bri

@@ -291,6 +291,57 @@ async def handle_unihub_list_calendar_events(_router: Any, _raw_params: Dict[str
     }
 
 
+# ---------- Ross Local Request Queue ----------
+
+_ROSS_REQUEST_QUEUE: List[Dict[str, Any]] = []
+_ROSS_ALLOWED_REQUEST_TYPES = frozenset({
+    "ross.ask",
+    "ross.briefing.request",
+    "ross.reminder.create",
+})
+_ROSS_REQUEST_TTL_SECONDS = 900.0
+
+
+def _prune_ross_requests(now_ts: float) -> None:
+    for item in _ROSS_REQUEST_QUEUE:
+        if item["status"] == "pending" and now_ts >= item["expires_at"]:
+            item["status"] = "expired"
+    if len(_ROSS_REQUEST_QUEUE) > 20:
+        del _ROSS_REQUEST_QUEUE[:-20]
+
+
+async def handle_ross_enqueue_request(_router: Any, raw_params: Dict[str, Any]) -> Dict[str, Any]:
+    import time
+    import uuid
+
+    req_type = str(raw_params.get("type") or "").strip()
+    if req_type not in _ROSS_ALLOWED_REQUEST_TYPES:
+        raise ValueError(f"Tipo richiesta Ross non valido: {req_type}")
+    raw_text = raw_params.get("text")
+    text = str(raw_text).strip()[:160] if isinstance(raw_text, str) and raw_text.strip() else None
+    now_ts = time.time()
+    _prune_ross_requests(now_ts)
+    entry: Dict[str, Any] = {
+        "id": uuid.uuid4().hex[:12],
+        "type": req_type,
+        "text": text,
+        "created_at": round(now_ts, 3),
+        "expires_at": round(now_ts + _ROSS_REQUEST_TTL_SECONDS, 3),
+        "status": "pending",
+    }
+    _ROSS_REQUEST_QUEUE.append(entry)
+    return {"request": entry}
+
+
+async def handle_ross_get_pending_requests(_router: Any, _raw_params: Dict[str, Any]) -> Dict[str, Any]:
+    import time
+
+    now_ts = time.time()
+    _prune_ross_requests(now_ts)
+    pending = [dict(item) for item in _ROSS_REQUEST_QUEUE if item["status"] == "pending"]
+    return {"requests": pending}
+
+
 IOT_HANDLERS: Dict[str, HandlerFn] = {
     "iot.led.getStatus": handle_led_get_status,
     "iot.led.setPower": handle_led_set_power,
@@ -305,4 +356,6 @@ IOT_HANDLERS: Dict[str, HandlerFn] = {
     "unihub.saveState": handle_unihub_save_state,
     "unihub.startStudySession": handle_unihub_start_study_session,
     "unihub.listCalendarEvents": handle_unihub_list_calendar_events,
+    "ross.enqueueRequest": handle_ross_enqueue_request,
+    "ross.getPendingRequests": handle_ross_get_pending_requests,
 }

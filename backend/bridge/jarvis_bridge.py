@@ -15,9 +15,12 @@ locale non le conferma esplicitamente.
 from __future__ import annotations
 
 import asyncio
+import base64
 import copy
+import hashlib
 import inspect
 import json
+import re
 import logging
 import sqlite3
 import threading
@@ -70,6 +73,32 @@ ALLOWLIST: Dict[str, IntentSpec] = {
         Permission.REVERSIBLE,
         frozenset({"title"}),
         frozenset({"body", "level", "mood"}),
+    ),
+    # Profilo mascotte dichiarativo: tratti allowlistati, nessun codice remoto.
+    # Sensibile: l'utente conferma in notch prima che il profilo venga salvato.
+    "pet.profile.set": IntentSpec(
+        Permission.SENSITIVE,
+        frozenset({"name"}),
+        frozenset({"species", "palette", "accessory", "personality", "default_mood"}),
+    ),
+    # Avatar reale scelto dall'utente in Muse: immagine raster piccola,
+    # validata per mime, magic bytes, dimensione e hash. Mai SVG/codice.
+    "pet.avatar.set": IntentSpec(
+        Permission.SENSITIVE,
+        frozenset({"name", "mime", "image_base64", "sha256"}),
+        frozenset(),
+    ),
+    # Varianti video animate (idle/working/thinking/grooving) in chunk base64
+    # fino a 48 KiB/chunk (max 256 KiB totali), salvate in Application Support.
+    "pet.animation.set": IntentSpec(
+        Permission.REVERSIBLE,
+        frozenset({"name", "variant", "mime", "chunk_base64", "chunk_index", "total_chunks", "sha256"}),
+        frozenset({"agent_id"}),
+    ),
+    "pet.activity.set": IntentSpec(
+        Permission.REVERSIBLE,
+        frozenset({"activity"}),
+        frozenset({"label"}),
     ),
     "memory.search": IntentSpec(
         Permission.READ,
@@ -135,7 +164,12 @@ ALLOWLIST: Dict[str, IntentSpec] = {
 }
 
 MAX_INTENT_LIFETIME_SECONDS = 3600
-MAX_PAYLOAD_BYTES = 64 * 1024
+MAX_PAYLOAD_BYTES = 96 * 1024
+MAX_ANIMATION_BYTES = 256 * 1024
+ALLOWED_ANIMATION_VARIANTS = frozenset({
+    "idle", "working", "thinking", "grooving",
+    "happy", "curious", "alert", "sleepy",
+})
 
 
 class IntentError(ValueError):
@@ -193,6 +227,80 @@ def _validate_payload(intent_type: str, payload: Dict[str, Any]) -> None:
         "focus",
     }:
         raise IntentError("notch.notify mood non valido")
+    if intent_type == "pet.profile.set":
+        name = payload["name"]
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 32:
+            raise IntentError("pet.profile.set name non valido")
+        if payload.get("species", "robot") not in {"robot", "owl", "cat", "orb"}:
+            raise IntentError("pet.profile.set species non valida")
+        if payload.get("accessory", "antenna") not in {
+            "antenna", "headphones", "cap", "glasses", "none"
+        }:
+            raise IntentError("pet.profile.set accessory non valido")
+        if payload.get("personality", "curious") not in {
+            "curious", "calm", "playful", "focused"
+        }:
+            raise IntentError("pet.profile.set personality non valida")
+        if payload.get("default_mood", "happy") not in {
+            "happy", "curious", "alert", "sleepy", "grooving",
+            "typing", "thinking", "focus",
+        }:
+            raise IntentError("pet.profile.set default_mood non valido")
+        palette = payload.get("palette", {})
+        if not isinstance(palette, dict) or set(palette) - {"body", "accent", "visor"}:
+            raise IntentError("pet.profile.set palette non valida")
+        for value in palette.values():
+            if not isinstance(value, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
+                raise IntentError("pet.profile.set palette deve contenere colori hex")
+    if intent_type == "pet.avatar.set":
+        if payload["mime"] not in {"image/jpeg", "image/png", "image/webp"}:
+            raise IntentError("pet.avatar.set mime non valido")
+        try:
+            image = base64.b64decode(payload["image_base64"], validate=True)
+        except Exception as exc:
+            raise IntentError("pet.avatar.set base64 non valido") from exc
+        if not 1 <= len(image) <= 48 * 1024:
+            raise IntentError("pet.avatar.set immagine troppo grande")
+        magic_ok = (
+            (payload["mime"] == "image/jpeg" and image.startswith(b"\xff\xd8\xff"))
+            or (payload["mime"] == "image/png" and image.startswith(b"\x89PNG\r\n\x1a\n"))
+            or (payload["mime"] == "image/webp" and image[:4] == b"RIFF" and image[8:12] == b"WEBP")
+        )
+        if not magic_ok:
+            raise IntentError("pet.avatar.set magic bytes non validi")
+        if hashlib.sha256(image).hexdigest() != payload["sha256"]:
+            raise IntentError("pet.avatar.set sha256 non corrispondente")
+    if intent_type == "pet.animation.set":
+        if payload["variant"] not in ALLOWED_ANIMATION_VARIANTS:
+            raise IntentError("pet.animation.set variant non valida")
+        if payload["mime"] not in {"video/mp4", "video/webm"}:
+            raise IntentError("pet.animation.set mime non valido")
+        idx = payload["chunk_index"]
+        total = payload["total_chunks"]
+        if not isinstance(idx, int) or not isinstance(total, int) or not (1 <= total <= 8) or not (0 <= idx < total):
+            raise IntentError("pet.animation.set chunk_index/total_chunks non validi")
+        if not isinstance(payload["sha256"], str) or not re.fullmatch(r"[0-9a-fA-F]{64}", payload["sha256"]):
+            raise IntentError("pet.animation.set sha256 non valido")
+        try:
+            chunk = base64.b64decode(payload["chunk_base64"], validate=True)
+        except Exception as exc:
+            raise IntentError("pet.animation.set base64 non valido") from exc
+        if not 1 <= len(chunk) <= 48 * 1024:
+            raise IntentError("pet.animation.set chunk troppo grande")
+        if total == 1:
+            magic_ok = (
+                (payload["mime"] == "video/mp4" and b"ftyp" in chunk[4:12])
+                or (payload["mime"] == "video/webm" and chunk.startswith(b"\x1a\x45\xdf\xa3"))
+            )
+            if not magic_ok:
+                raise IntentError("pet.animation.set magic bytes non validi")
+            if hashlib.sha256(chunk).hexdigest() != payload["sha256"].lower():
+                raise IntentError("pet.animation.set sha256 non corrispondente")
+    if intent_type == "pet.activity.set" and payload["activity"] not in {
+        "idle", "typing", "thinking", "focus", "happy",
+        "curious", "alert", "sleepy", "grooving",
+    }:
+        raise IntentError("pet.activity.set activity non valida")
     if intent_type == "memory.search":
         limit = payload.get("limit", 8)
         if not isinstance(limit, int) or not 1 <= limit <= 50:
@@ -398,6 +506,8 @@ class JarvisBridge:
     def __init__(self, router: Any, ledger: Optional[IntentLedger] = None) -> None:
         self.router = router
         self.ledger = ledger or IntentLedger()
+        self._animation_chunks: Dict[tuple[str, str, str], Dict[int, bytes]] = {}
+        self._avatars_dir = Path.home() / "Library" / "Application Support" / "JLauncherOS" / "avatars"
 
     async def _call_rpc(self, method: str, params: Dict[str, Any]) -> Any:
         handlers = getattr(self.router, "_handlers", {})
@@ -429,6 +539,11 @@ class JarvisBridge:
                 result["led"] = await self._call_rpc("iot.led.getStatus", {})
             if intent.payload.get("include_unihub", False):
                 result["unihub"] = await self._call_rpc("unihub.getState", {})
+            if (
+                intent.payload.get("include_ross_requests", True)
+                and "ross.getPendingRequests" in getattr(self.router, "_handlers", {})
+            ):
+                result["ross_requests"] = await self._call_rpc("ross.getPendingRequests", {})
             return result
 
         if intent.type == "system.telemetry":
@@ -440,6 +555,21 @@ class JarvisBridge:
         if intent.type == "notch.notify":
             await self._broadcast("event.bridge.notification", intent.payload)
             return {"delivered": True}
+
+        if intent.type == "pet.profile.set":
+            await self._broadcast("event.bridge.petProfile", intent.payload)
+            return {"delivered": True, "profile": intent.payload}
+
+        if intent.type == "pet.avatar.set":
+            await self._broadcast("event.bridge.petAvatar", intent.payload)
+            return {"delivered": True, "name": intent.payload["name"]}
+
+        if intent.type == "pet.animation.set":
+            return await self._handle_pet_animation(intent.payload)
+
+        if intent.type == "pet.activity.set":
+            await self._broadcast("event.bridge.petActivity", intent.payload)
+            return {"delivered": True, "activity": intent.payload["activity"]}
 
         if intent.type == "focus.plan_ready":
             # Proposta, non scrittura diretta in unihub_state.json.
@@ -503,6 +633,68 @@ class JarvisBridge:
             raise IntentError(f"intent not pending confirmation: {intent_id}")
         await self.ledger.set_status(intent_id, "rejected")
         return {"id": intent_id, "status": "rejected"}
+
+    async def _handle_pet_animation(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        agent_id = re.sub(r"[^a-zA-Z0-9_-]", "_", str(payload.get("agent_id") or "default"))[:48]
+        variant = str(payload["variant"])
+        mime = str(payload["mime"])
+        sha256 = str(payload["sha256"]).lower()
+        idx = int(payload["chunk_index"])
+        total = int(payload["total_chunks"])
+        chunk = base64.b64decode(payload["chunk_base64"], validate=True)
+
+        key = (agent_id, variant, sha256)
+        bucket = self._animation_chunks.setdefault(key, {})
+        bucket[idx] = chunk
+
+        if len(bucket) < total:
+            return {"delivered": False, "received_chunks": len(bucket), "total_chunks": total}
+
+        data = b"".join(bucket[i] for i in range(total))
+        self._animation_chunks.pop(key, None)
+
+        if len(data) > MAX_ANIMATION_BYTES:
+            raise IntentError("pet.animation.set video totale troppo grande")
+        magic_ok = (
+            (mime == "video/mp4" and b"ftyp" in data[4:12])
+            or (mime == "video/webm" and data.startswith(b"\x1a\x45\xdf\xa3"))
+        )
+        if not magic_ok:
+            raise IntentError("pet.animation.set magic bytes video non validi")
+        if hashlib.sha256(data).hexdigest() != sha256:
+            raise IntentError("pet.animation.set sha256 video non corrispondente")
+
+        ext = "mp4" if mime == "video/mp4" else "webm"
+        dest_dir = self._avatars_dir / agent_id
+        dest_path = dest_dir / f"{variant}_{sha256[:12]}.{ext}"
+
+        def _write_cache() -> None:
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            tmp_path = dest_path.with_suffix(f".{ext}.tmp")
+            tmp_path.write_bytes(data)
+            tmp_path.replace(dest_path)
+
+        await asyncio.to_thread(_write_cache)
+        data_url = f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
+        await self._broadcast(
+            "event.bridge.petAnimation",
+            {
+                "name": payload["name"],
+                "agent_id": agent_id,
+                "variant": variant,
+                "mime": mime,
+                "sha256": sha256,
+                "bytes": len(data),
+                "data_url": data_url,
+            },
+        )
+        return {
+            "delivered": True,
+            "variant": variant,
+            "sha256": sha256,
+            "bytes": len(data),
+            "cached": True,
+        }
 
     @staticmethod
     def capabilities() -> Dict[str, Any]:
