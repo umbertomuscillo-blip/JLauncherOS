@@ -267,3 +267,21 @@ def test_pet_animation_validates_mp4_magic_hash_and_caches(tmp_path) -> None:
     bad = dict(payload, sha256="0" * 64)
     with pytest.raises(IntentError, match="sha256"):
         parse_intent(_intent("pet.animation.set", bad))
+
+
+def test_pet_cache_persistence_and_hash_protection() -> None:
+    import hashlib
+    from bridge import pet_cache
+
+    pet_cache.save_profile({"agent_id": "ross", "name": "Ross"})
+    valid_clip = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
+    valid_sha = hashlib.sha256(valid_clip).hexdigest()
+    pet_cache.save_animation("idle", valid_clip, "video/mp4", valid_sha, "ross")
+
+    with pytest.raises(ValueError, match="Hash mismatch"):
+        pet_cache.save_animation("idle", b"corrupted", "video/mp4", valid_sha, "ross")
+
+    cached = pet_cache.get_cached_state("ross")
+    assert cached["profile"]["name"] == "Ross"
+    assert "idle" in cached["animations"]
+    assert cached["animations"]["idle"].startswith("data:video/mp4;base64,")

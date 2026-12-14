@@ -342,6 +342,13 @@ async def handle_ross_get_pending_requests(_router: Any, _raw_params: Dict[str, 
     return {"requests": pending}
 
 
+async def handle_pet_get_cached_state(_router: Any, raw_params: Dict[str, Any]) -> Dict[str, Any]:
+    from bridge import pet_cache
+
+    agent_id = raw_params.get("agent_id")
+    return await run_in_thread_pool(pet_cache.get_cached_state, str(agent_id) if agent_id else None)
+
+
 IOT_HANDLERS: Dict[str, HandlerFn] = {
     "iot.led.getStatus": handle_led_get_status,
     "iot.led.setPower": handle_led_set_power,
@@ -358,4 +365,5 @@ IOT_HANDLERS: Dict[str, HandlerFn] = {
     "unihub.listCalendarEvents": handle_unihub_list_calendar_events,
     "ross.enqueueRequest": handle_ross_enqueue_request,
     "ross.getPendingRequests": handle_ross_get_pending_requests,
+    "pet.getCachedState": handle_pet_get_cached_state,
 }

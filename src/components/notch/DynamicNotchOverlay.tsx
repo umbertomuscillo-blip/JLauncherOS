@@ -423,6 +423,26 @@ export const DynamicNotchOverlay: React.FC = () => {
     };
   }, [activeTab, call]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void (call('pet.getCachedState', {}) as Promise<Record<string, any>>)
+      .then((res) => {
+        if (cancelled || !res) return;
+        const cachedProfile = res.profile as JarvisPetProfile | null | undefined;
+        const cachedAnims = res.animations as Record<string, string> | undefined;
+        if (cachedProfile) {
+          setPetProfile((prev) => prev ?? cachedProfile);
+        }
+        if (cachedAnims && Object.keys(cachedAnims).length > 0) {
+          setPetAnimations((prev) => (Object.keys(prev).length > 0 ? prev : cachedAnims));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [call]);
+
   const buildLocalBriefingText = useCallback(() => {
     const impegno = uniEvents[0]
       ? `${uniEvents[0].course} (${uniEvents[0].timeSlot.split('-')[0]?.trim()})`

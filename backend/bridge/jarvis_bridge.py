@@ -30,6 +30,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, FrozenSet, Optional
 
+from bridge import pet_cache
+
 logger = logging.getLogger("jlauncheros.jarvis_bridge")
 
 
@@ -557,10 +559,12 @@ class JarvisBridge:
             return {"delivered": True}
 
         if intent.type == "pet.profile.set":
+            await asyncio.to_thread(pet_cache.save_profile, intent.payload)
             await self._broadcast("event.bridge.petProfile", intent.payload)
             return {"delivered": True, "profile": intent.payload}
 
         if intent.type == "pet.avatar.set":
+            await asyncio.to_thread(pet_cache.save_avatar, intent.payload)
             await self._broadcast("event.bridge.petAvatar", intent.payload)
             return {"delivered": True, "name": intent.payload["name"]}
 
@@ -675,6 +679,7 @@ class JarvisBridge:
             tmp_path.replace(dest_path)
 
         await asyncio.to_thread(_write_cache)
+        await asyncio.to_thread(pet_cache.save_animation, variant, data, mime, sha256, agent_id)
         data_url = f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
         await self._broadcast(
             "event.bridge.petAnimation",
