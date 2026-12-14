@@ -63,3 +63,10 @@ body.launcher-paused *::after {
     animation: none !important;
   }
 }
+
+/* Liquid Glass Scuro — Design System Tokens */
+:root {
+  --lg-bg: rgba(12, 12, 16, 0.72);
+  --lg-border: rgba(255, 255, 255, 0.10);
+  --lg-radius: 20px;
+}

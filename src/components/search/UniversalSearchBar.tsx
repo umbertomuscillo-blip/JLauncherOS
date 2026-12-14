@@ -305,8 +305,8 @@ export const UniversalSearchBar: React.FC = () => {
           onKeyDown={handleKeyDown}
           placeholder={
             isJarvisMode
-              ? 'JARVIS › chiedi qualcosa e premi Invio (Esc per annullare)...'
-              : `${msg.searchPlaceholder} (⌘K, ⇧J JARVIS)...`
+              ? `${(() => { try { const p = JSON.parse(localStorage.getItem('jlauncher_pet_profile') || '{}'); return p.name || 'Ross'; } catch { return 'Ross'; } })()} › chiedi qualcosa e premi Invio (Esc per annullare)...`
+              : `${msg.searchPlaceholder} (${(() => { try { const p = JSON.parse(localStorage.getItem('jlauncher_pet_profile') || '{}'); return p.name || 'Ross'; } catch { return 'Ross'; } })()})...`
           }
           className="t-callout w-full bg-transparent text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] focus:outline-none"
         />

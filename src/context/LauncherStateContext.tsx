@@ -246,6 +246,12 @@ export const DEFAULT_INITIAL_FOLDERS: FolderItem[] = [
 
 export const DEFAULT_INITIAL_WIDGETS: WidgetConfig[] = [
   {
+    id: 'default-widget-ross',
+    type: 'pixelpet',
+    size: '2x2',
+    settings: {},
+  },
+  {
     id: 'default-widget-weather',
     type: 'weather',
     size: '1x2',
@@ -278,6 +284,16 @@ export const DEFAULT_INITIAL_WIDGETS: WidgetConfig[] = [
 ];
 
 export const DEFAULT_WIDGET_PLACEMENTS: GridCellPlacement[] = [
+  {
+    id: 'placement-default-ross',
+    pageIndex: 0,
+    row: 2,
+    col: 2,
+    rowSpan: 2,
+    colSpan: 2,
+    itemType: 'widget',
+    itemId: 'default-widget-ross',
+  },
   {
     id: 'placement-default-weather',
     pageIndex: 0,
@@ -1425,8 +1441,41 @@ export const LauncherStateProvider: FC<{ children: ReactNode }> = ({ children })
     hydratedRef.current = true;
     const res = loadLayout();
     if (res.status === 'ok' && res.data) {
+      const isEmptyLayout =
+        (!res.data.placements || res.data.placements.length === 0) &&
+        (!res.data.widgets || res.data.widgets.length === 0);
+      let hydratedData = isEmptyLayout ? defaultPersisted() : res.data;
+      if (!isEmptyLayout) {
+        try {
+          const migratedFlag = localStorage.getItem('jlauncher_full_widgets_preset_v5');
+          const activeId = hydratedData.activeSpaceId;
+          const activeSpace = (hydratedData.spaces ?? []).find((sp) => sp.id === activeId);
+          const hasWidgetPlacement = (activeSpace?.placements ?? hydratedData.placements ?? []).some(
+            (pl) => pl.itemType === 'widget'
+          );
+          if (!migratedFlag && !hasWidgetPlacement) {
+            hydratedData = {
+              ...hydratedData,
+              widgets: DEFAULT_INITIAL_WIDGETS,
+              placements: [...DEFAULT_WIDGET_PLACEMENTS, ...(hydratedData.placements ?? [])],
+              spaces: (hydratedData.spaces ?? []).map((sp) =>
+                sp.id === activeId
+                  ? {
+                      ...sp,
+                      widgets: DEFAULT_INITIAL_WIDGETS,
+                      placements: [...DEFAULT_WIDGET_PLACEMENTS, ...(sp.placements ?? [])],
+                    }
+                  : sp
+              ),
+            };
+          }
+          localStorage.setItem('jlauncher_full_widgets_preset_v5', '1');
+        } catch {
+          // ignore storage errors
+        }
+      }
       suppressNextPersistRef.current = true;
-      dispatch({ type: 'HYDRATE', data: res.data });
+      dispatch({ type: 'HYDRATE', data: hydratedData });
     } else if (res.status === 'corrupt') {
       console.warn('[LauncherState] Layout corrotto, fallback ai default');
       suppressNextPersistRef.current = true;
