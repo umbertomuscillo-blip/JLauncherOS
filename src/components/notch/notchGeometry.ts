@@ -6,7 +6,7 @@ import type {
 } from './NotchConfigPanel';
 
 export type NotchVisualState = 'jarvis' | 'alert' | 'media-expanded' | 'media' | 'idle';
-export type NotchTab = NotchConfigurableTab | 'settings' | 'led';
+export type NotchTab = NotchConfigurableTab | 'settings' | 'led' | 'ross';
 export type BentoWidgetId = BentoConfigurableWidget;
 
 export const DEFAULT_NOTCH_TABS: NotchConfigurableTab[] = ['bento', 'media', 'shelf', 'timer', 'teleprompter'];
@@ -31,6 +31,9 @@ export function computeNotchDimensions(
   bentoWidgets: BentoWidgetId[] = DEFAULT_BENTO_WIDGETS,
   hasActiveTimer = false,
   calendarSize: CalendarWidgetSize = '2x1',
+  hasPendingApproval = false,
+  hasPetPresence = false,
+  alertTextLength = 0,
 ) {
   const hasNotch = notchMetrics.hasNotch;
   const barHeight =
@@ -45,12 +48,27 @@ export function computeNotchDimensions(
         height: 160 + (hasNotch ? barHeight * 0.5 : 0),
         borderRadius: 28,
       };
-    case 'alert':
+    case 'alert': {
+      const isLongAlert = alertTextLength > 95;
+      const isMediumAlert = alertTextLength > 48;
+      const extraAlertHeight = isLongAlert ? 86 : isMediumAlert ? 64 : 42;
+      const baseWidth = hasPendingApproval
+        ? Math.max(notchMetrics.notchWidth + 220, 440)
+        : isMediumAlert
+          ? Math.min(540, Math.max(notchMetrics.notchWidth + 240, 480))
+          : Math.max(notchMetrics.notchWidth + 130, 340);
       return {
-        width: Math.max(notchMetrics.notchWidth + 130, 340),
-        height: hasNotch ? Math.max(barHeight, notchMetrics.notchHeight) + 42 : 34,
-        borderRadius: 20,
+        width: baseWidth,
+        height: hasNotch
+          ? Math.max(barHeight, notchMetrics.notchHeight) + extraAlertHeight
+          : isLongAlert
+            ? 76
+            : isMediumAlert
+              ? 56
+              : 34,
+        borderRadius: isMediumAlert ? 22 : 20,
       };
+    }
     case 'media-expanded': {
       const notchPad = hasNotch ? Math.max(barHeight, notchMetrics.notchHeight) + 12 : 0;
       if (activeTab === 'bento') {
@@ -104,6 +122,13 @@ export function computeNotchDimensions(
           borderRadius: 28,
         };
       }
+      if (activeTab === 'ross') {
+        return {
+          width: 640,
+          height: (hasPendingApproval ? 256 : 220) + notchPad,
+          borderRadius: 28,
+        };
+      }
       return {
         width: 640,
         height: 168 + notchPad,
@@ -126,7 +151,13 @@ export function computeNotchDimensions(
         };
       }
       return {
-        width: hasNotch ? notchMetrics.notchWidth : 172,
+        width: hasPetPresence
+          ? hasNotch
+            ? Math.max(notchMetrics.notchWidth + 150, 340)
+            : 220
+          : hasNotch
+            ? notchMetrics.notchWidth
+            : 172,
         height: hasNotch ? notchMetrics.notchHeight : Math.min(Math.max(barHeight, 26), 30),
         borderRadius: hasNotch ? 16 : 20,
       };

@@ -12,6 +12,7 @@ import { loadLayout, saveLayout } from '@/lib/layoutStorage';
 import { getNotchMetrics, isTauriRuntime, scanApps } from '@/services/tauriBridge';
 
 export const SHELL_SNAPSHOT_EVENT = 'shell://snapshot-updated' as const;
+export const NOTCH_METRICS_CHANGED_EVENT = 'notch://metrics-changed' as const;
 
 export interface ShellSharedState {
   apps: AppItem[];
@@ -93,6 +94,7 @@ export const useShellSharedStore = create<ShellSharedState>((set, get) => ({
 let lightSyncStarted = false;
 let unlistenPersisted: UnlistenFn | null = null;
 let unlistenSnapshot: UnlistenFn | null = null;
+let unlistenNotchMetrics: UnlistenFn | null = null;
 
 export function ensureLightShellSync(): void {
   if (lightSyncStarted) return;
@@ -114,13 +116,23 @@ export function ensureLightShellSync(): void {
     }).then((fn) => {
       unlistenSnapshot = fn;
     });
+
+    void listen<NotchMetrics>(NOTCH_METRICS_CHANGED_EVENT, (ev) => {
+      if (ev.payload) {
+        useShellSharedStore.setState({ notchMetrics: ev.payload });
+      }
+    }).then((fn) => {
+      unlistenNotchMetrics = fn;
+    });
   }
 }
 
 export function stopLightShellSync(): void {
   unlistenPersisted?.();
   unlistenSnapshot?.();
+  unlistenNotchMetrics?.();
   unlistenPersisted = null;
   unlistenSnapshot = null;
+  unlistenNotchMetrics = null;
   lightSyncStarted = false;
 }

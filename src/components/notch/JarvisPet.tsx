@@ -10,11 +10,38 @@ export type JarvisPetMood =
   | 'thinking'
   | 'focus';
 
+export interface JarvisPetProfile {
+  name: string;
+  species?: 'robot' | 'owl' | 'cat' | 'orb';
+  palette?: { body?: string; accent?: string; visor?: string };
+  accessory?: 'antenna' | 'headphones' | 'cap' | 'glasses' | 'none';
+  personality?: 'curious' | 'calm' | 'playful' | 'focused';
+  default_mood?: JarvisPetMood;
+  avatar_data_url?: string;
+}
+
+export type JarvisPetActivity = JarvisPetMood | 'idle';
+
 interface JarvisPetProps {
   mood?: JarvisPetMood;
+  activity?: JarvisPetActivity;
+  profile?: JarvisPetProfile | null;
+  animations?: Partial<Record<string, string>>;
   compact?: boolean;
   className?: string;
 }
+
+const ACTIVITY_TO_VARIANT: Record<JarvisPetActivity, string> = {
+  idle: 'idle',
+  typing: 'working',
+  focus: 'working',
+  thinking: 'thinking',
+  grooving: 'grooving',
+  happy: 'happy',
+  curious: 'curious',
+  alert: 'alert',
+  sleepy: 'sleepy',
+};
 
 /**
  * JarvisPet: mascotte originale di Jarvis per la Dynamic Notch.
@@ -22,10 +49,38 @@ interface JarvisPetProps {
  * Il mood arriva da notch.notify (campo opzionale "mood").
  */
 export const JarvisPet: React.FC<JarvisPetProps> = ({
-  mood = 'happy',
+  mood: moodProp,
+  activity,
+  profile,
+  animations,
   compact = true,
   className = '',
 }) => {
+  const mood: JarvisPetMood =
+    activity && activity !== 'idle'
+      ? activity
+      : moodProp ?? profile?.default_mood ?? 'happy';
+  const [reducedMotion, setReducedMotion] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReducedMotion(mq.matches);
+    const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  const effectiveActivity: JarvisPetActivity = activity ?? 'idle';
+  const mappedVariant = ACTIVITY_TO_VARIANT[effectiveActivity] ?? 'idle';
+  const activeVideoSrc =
+    !reducedMotion && animations
+      ? animations[mappedVariant] ?? animations.idle
+      : undefined;
+  const bodyColor = profile?.palette?.body ?? '#38BDF8';
+  const accentColor = profile?.palette?.accent ?? '#34D399';
+  const visorColor = profile?.palette?.visor ?? '#0F172A';
+  const petName = profile?.name ?? 'Jarvis';
   const [frame, setFrame] = useState(0);
 
   useEffect(() => {
@@ -43,7 +98,7 @@ export const JarvisPet: React.FC<JarvisPetProps> = ({
     return () => window.clearInterval(timer);
   }, [mood]);
 
-  const size = compact ? 26 : 52;
+  const size = compact ? 34 : 52;
   const bob = mood === 'grooving' && frame % 2 === 0 ? -1 : 0;
   const blink = mood === 'sleepy' || (mood !== 'focus' && frame === 3);
   const antennaColor =
@@ -64,10 +119,34 @@ export const JarvisPet: React.FC<JarvisPetProps> = ({
   return (
     <span
       role="img"
-      aria-label={`JarvisPet ${mood}`}
-      title={`JarvisPet: ${mood}`}
+      aria-label={`${petName} ${mood}`}
+      title={`${petName}: ${mood}`}
       className={`relative inline-flex items-center justify-center shrink-0 ${className}`}
     >
+      {activeVideoSrc ? (
+        <video
+          key={activeVideoSrc}
+          src={activeVideoSrc}
+          autoPlay
+          muted
+          loop
+          playsInline
+          width={size}
+          height={size}
+          className="rounded-full object-cover transition-opacity duration-200"
+          style={{ width: size, height: size, objectPosition: '50% 20%' }}
+        />
+      ) : profile?.avatar_data_url ? (
+        <img
+          src={profile.avatar_data_url}
+          alt={petName}
+          width={size}
+          height={size}
+          draggable={false}
+          className="rounded-full object-cover"
+          style={{ width: size, height: size, objectPosition: '50% 20%' }}
+        />
+      ) : (
       <svg
         width={size}
         height={size}
@@ -78,18 +157,38 @@ export const JarvisPet: React.FC<JarvisPetProps> = ({
           transition: 'transform 0.12s ease',
         }}
       >
+        {/* Accessorio dal profilo mascotte */}
+        {profile?.accessory === 'headphones' && (
+          <>
+            <rect x="3" y="3" width="10" height="1" fill="#1E293B" />
+            <rect x="2" y="4" width="2" height="4" fill="#1E293B" />
+            <rect x="12" y="4" width="2" height="4" fill="#1E293B" />
+          </>
+        )}
+        {profile?.accessory === 'cap' && (
+          <>
+            <rect x="4" y="3" width="8" height="1" fill={accentColor} />
+            <rect x="10" y="4" width="4" height="1" fill={accentColor} />
+          </>
+        )}
+        {profile?.accessory === 'glasses' && (
+          <>
+            <rect x="5" y="5" width="3" height="3" fill="none" stroke="#F8FAFC" />
+            <rect x="8" y="5" width="3" height="3" fill="none" stroke="#F8FAFC" />
+          </>
+        )}
         {/* Antenna con luce di stato */}
         <rect x="7" y="1" width="2" height="2" fill={antennaColor} />
         <rect x="7" y="3" width="2" height="1" fill="#64748B" />
         {/* Orecchie robot */}
-        <rect x="2" y="4" width="2" height="3" fill="#38BDF8" />
-        <rect x="12" y="4" width="2" height="3" fill="#38BDF8" />
+        <rect x="2" y="4" width="2" height="3" fill={bodyColor} />
+        <rect x="12" y="4" width="2" height="3" fill={bodyColor} />
         {/* Testa */}
         <rect x="4" y="4" width="8" height="6" fill="#E2E8F0" />
         <rect x="4" y="4" width="8" height="1" fill="#F8FAFC" />
         {mood === 'focus' && <rect x="4" y="4" width="8" height="1" fill="#7C3AED" />}
         {/* Visiera */}
-        <rect x="5" y="5" width="6" height="3" fill="#0F172A" />
+        <rect x="5" y="5" width="6" height="3" fill={visorColor} />
         {/* Occhi per mood */}
         {!blink ? (
           <>
@@ -117,7 +216,7 @@ export const JarvisPet: React.FC<JarvisPetProps> = ({
           <rect x="7" y="9" width="2" height="1" fill="#64748B" />
         )}
         {/* Corpo */}
-        <rect x="5" y="10" width="6" height="4" fill="#38BDF8" />
+        <rect x="5" y="10" width="6" height="4" fill={bodyColor} />
         <rect x="7" y="11" width="2" height="2" fill={antennaColor} />
         {/* Braccia */}
         <rect
@@ -174,6 +273,7 @@ export const JarvisPet: React.FC<JarvisPetProps> = ({
           </>
         )}
       </svg>
+      )}
     </span>
   );
 };

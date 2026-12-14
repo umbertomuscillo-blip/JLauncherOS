@@ -35,6 +35,7 @@ interface LedControlPanelProps {
 }
 
 const COLOR_PRESETS = [
+  { name: 'Stanza', hex: '#E78738', r: 231, g: 135, b: 56 },
   { name: 'Strobo Bianco', hex: '#FFFFFF', r: 255, g: 255, b: 255 },
   { name: 'Bianco Caldo', hex: '#FFD6A5', r: 255, g: 214, b: 165 },
   { name: 'Rosso Puro', hex: '#FF0000', r: 255, g: 0, b: 0 },

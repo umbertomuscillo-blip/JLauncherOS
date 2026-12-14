@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { resolveAppleSpring, SPRING_NOTCH } from '@/lib/appleSprings';
 import {
-  Activity,
   AlignLeft,
   CheckCircle2,
   ClipboardPaste,
@@ -84,7 +83,7 @@ import { useIPCBridge } from '@/context/IPCBridgeContext';
 import { invokeJarvis, onJarvisInvoke, type JarvisInvokeSource } from '@/services/jarvisBridge';
 import { speakJarvis, startWakeWordListener, stopJarvisSpeech } from '@/services/jarvisVoiceEngine';
 import { SubagentAvatars, type PendingAgentApproval, type SubagentRole, type SubagentStatus } from './SubagentAvatars';
-import { JarvisPet, type JarvisPetMood } from './JarvisPet';
+import { JarvisPet, type JarvisPetActivity, type JarvisPetMood, type JarvisPetProfile } from './JarvisPet';
 import { PocketShelf } from './PocketShelf';
 import { PrecisionTimer, type TimerMode } from './PrecisionTimer';
 import { ColorSamplingHub } from './ColorSamplingHub';
@@ -220,6 +219,17 @@ export const DynamicNotchOverlay: React.FC = () => {
     : storeMediaInfo;
   const [activeAlert, setActiveAlert] = useState<string | null>(null);
   const [bridgePetMood, setBridgePetMood] = useState<JarvisPetMood>('happy');
+  const [petProfile, setPetProfile] = useState<JarvisPetProfile | null>(() => {
+    try {
+      const raw = localStorage.getItem('jlauncheros_pet_profile');
+      return raw ? (JSON.parse(raw) as JarvisPetProfile) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [petActivity, setPetActivity] = useState<JarvisPetActivity>('idle');
+  const [petAnimations, setPetAnimations] = useState<Record<string, string>>({});
+  const petActivityTimerRef = useRef<number | null>(null);
   const [isMediaExpanded, setIsMediaExpanded] = useState(false);
   const { animatedUrl: notchAnimatedArtworkUrl } = useAnimatedArtwork({
     artist: mediaInfo?.artist,
@@ -272,7 +282,7 @@ export const DynamicNotchOverlay: React.FC = () => {
     (next: NotchConfigurableTab[]) => {
       const safe = next.length > 0 ? next : ['bento' as NotchConfigurableTab];
       setEnabledTabs(safe);
-      if (activeTab !== 'settings' && activeTab !== 'led' && !safe.includes(activeTab)) {
+      if (activeTab !== 'settings' && activeTab !== 'led' && activeTab !== 'ross' && !safe.includes(activeTab)) {
         setActiveTab(safe[0] ?? 'bento');
       }
       void usePreferencesStore.getState().patch({ jlauncheros_notch_tabs_v1: safe });
@@ -380,6 +390,93 @@ export const DynamicNotchOverlay: React.FC = () => {
   const [teleprompterOffset, setTeleprompterOffset] = useState<number>(0);
   const [pendingAgentApprovals, setPendingAgentApprovals] = useState<PendingAgentApproval[]>([]);
   const bridgeApprovalIdsRef = useRef<Set<string>>(new Set());
+  const pendingApprovalCountRef = useRef(0);
+  const [unihubDeadlineLabel, setUnihubDeadlineLabel] = useState<string | null>(null);
+  const [rossActionFeedback, setRossActionFeedback] = useState<string | null>(null);
+  const [rossPendingType, setRossPendingType] = useState<'ross.ask' | 'ross.briefing.request' | 'ross.reminder.create' | null>(null);
+  const rossPendingTimerRef = useRef<number | null>(null);
+  const localBriefingCacheRef = useRef<{ text: string; updatedAt: number } | null>(null);
+
+  useEffect(() => {
+    if (activeTab !== 'ross') return;
+    let cancelled = false;
+    void (call('unihub.getState', {}) as Promise<Record<string, any>>)
+      .then((res) => {
+        if (cancelled) return;
+        const overview = res?.academic_overview as Record<string, any> | undefined;
+        const state = res?.state as Record<string, any> | undefined;
+        const deadlines = (overview?.deadlines ?? state?.deadlines ?? []) as Array<Record<string, any>>;
+        const first = deadlines[0];
+        if (first && (first.title || first.course || first.name)) {
+          const title = String(first.title ?? first.name ?? first.course).trim();
+          const date = first.date || first.due_date ? ` · ${String(first.date ?? first.due_date).trim()}` : '';
+          setUnihubDeadlineLabel(`${title}${date}`);
+        } else {
+          setUnihubDeadlineLabel(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setUnihubDeadlineLabel(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, call]);
+
+  const buildLocalBriefingText = useCallback(() => {
+    const impegno = uniEvents[0]
+      ? `${uniEvents[0].course} (${uniEvents[0].timeSlot.split('-')[0]?.trim()})`
+      : 'Nessun impegno oggi';
+    const unihub = unihubDeadlineLabel ?? 'Nessuna scadenza UniHub';
+    return `Briefing locale: ${impegno} · ${unihub}`;
+  }, [uniEvents, unihubDeadlineLabel]);
+
+  const sendRossRequest = useCallback(
+    async (type: 'ross.ask' | 'ross.briefing.request' | 'ross.reminder.create', text?: string) => {
+      if (rossPendingType !== null) return;
+      setRossPendingType(type);
+      setPetActivity('thinking');
+      setRossActionFeedback('Ross sta preparando...');
+
+      if (type === 'ross.briefing.request') {
+        const now = Date.now();
+        const cached = localBriefingCacheRef.current;
+        const briefingText = cached && now - cached.updatedAt < 60_000 ? cached.text : buildLocalBriefingText();
+        localBriefingCacheRef.current = { text: briefingText, updatedAt: now };
+        setActiveAlert(briefingText);
+        if (alertTimerRef.current) window.clearTimeout(alertTimerRef.current);
+        alertTimerRef.current = window.setTimeout(() => setActiveAlert(null), 6500);
+      }
+
+      if (rossPendingTimerRef.current !== null) {
+        window.clearTimeout(rossPendingTimerRef.current);
+      }
+      rossPendingTimerRef.current = window.setTimeout(() => {
+        setRossPendingType(null);
+        setPetActivity((prev) => (prev === 'thinking' ? 'idle' : prev));
+        setRossActionFeedback(type === 'ross.briefing.request' ? 'Versione locale' : 'In attesa di Ross');
+        rossPendingTimerRef.current = null;
+      }, 8000);
+
+      try {
+        await call('ross.enqueueRequest', { type, text });
+        if (type === 'ross.briefing.request') {
+          setRossActionFeedback('Briefing locale · attesa Ross');
+        } else {
+          setRossActionFeedback('Richiesta inviata a Ross');
+        }
+      } catch {
+        if (rossPendingTimerRef.current !== null) {
+          window.clearTimeout(rossPendingTimerRef.current);
+          rossPendingTimerRef.current = null;
+        }
+        setRossPendingType(null);
+        setPetActivity('idle');
+        setRossActionFeedback(type === 'ross.briefing.request' ? 'Versione locale' : 'Daemon locale non raggiungibile');
+      }
+    },
+    [buildLocalBriefingText, call, rossPendingType]
+  );
 
   useEffect(() => {
     const unsubApproval = subscribe(
@@ -401,6 +498,7 @@ export const DynamicNotchOverlay: React.FC = () => {
       (params: { id?: string; type?: string }) => {
         if (!params?.id) return;
         bridgeApprovalIdsRef.current.add(params.id);
+        pendingApprovalCountRef.current += 1;
         setPendingAgentApprovals((prev) => [
           {
             id: params.id!,
@@ -409,6 +507,13 @@ export const DynamicNotchOverlay: React.FC = () => {
           },
           ...prev.filter((a) => a.id !== params.id),
         ]);
+        // La conferma deve essere visibile anche senza card Jarvis aperta:
+        // alert persistente finché l'utente approva o rifiuta.
+        setActiveAlert(`Conferma: ${params.type ?? 'azione'}`);
+        if (alertTimerRef.current !== null) {
+          window.clearTimeout(alertTimerRef.current);
+          alertTimerRef.current = null;
+        }
       },
     );
     return () => {
@@ -419,7 +524,16 @@ export const DynamicNotchOverlay: React.FC = () => {
 
   const handleResolveAgentApproval = useCallback(
     (id: string, decision: 'approve' | 'reject') => {
-      setPendingAgentApprovals((prev) => prev.filter((a) => a.id !== id));
+      setPendingAgentApprovals((prev) => {
+        const next = prev.filter((a) => a.id !== id);
+        pendingApprovalCountRef.current = next.length;
+        if (next.length === 0) {
+          setActiveAlert(null);
+        } else {
+          setActiveAlert(`Conferma: ${next[0]?.label.replace(/^Jarvis: /, '') ?? 'azione'}`);
+        }
+        return next;
+      });
       if (!isAuthenticated) return;
       if (bridgeApprovalIdsRef.current.delete(id)) {
         void call('bridge.resolveConfirmation', { intent_id: id, decision }).catch(() => {});
@@ -756,6 +870,7 @@ export const DynamicNotchOverlay: React.FC = () => {
     const offDiskAlarm = subscribe(
       'event.memory.diskAlarm',
       (p: { message?: string; recommendation?: string; available_human?: string }) => {
+        if (pendingApprovalCountRef.current > 0) return;
         const msgText =
           p.message ||
           p.recommendation ||
@@ -773,6 +888,9 @@ export const DynamicNotchOverlay: React.FC = () => {
       },
     );
     const showBridgeAlert = (message: string) => {
+      // Una conferma in attesa ha priorità: gli alert normali non devono
+      // sovrascrivere il banner con i pulsanti Approva/Rifiuta.
+      if (pendingApprovalCountRef.current > 0) return;
       setActiveAlert(message);
       if (alertTimerRef.current !== null) {
         window.clearTimeout(alertTimerRef.current);
@@ -806,6 +924,62 @@ export const DynamicNotchOverlay: React.FC = () => {
         showBridgeAlert(p.summary ? `Pulizia proposta: ${p.summary}` : 'Proposta di pulizia disco da Jarvis');
       },
     );
+    const offBridgePetProfile = subscribe(
+      'event.bridge.petProfile',
+      (p: JarvisPetProfile) => {
+        if (!p?.name) return;
+        setPetProfile(p);
+        try {
+          localStorage.setItem('jlauncheros_pet_profile', JSON.stringify(p));
+        } catch {
+          // Profilo solo in memoria se localStorage non è disponibile.
+        }
+        showBridgeAlert(`${p.name} è arrivato nella Dynamic Notch`);
+      },
+    );
+    const offBridgePetAvatar = subscribe(
+      'event.bridge.petAvatar',
+      (p: { name?: string; mime?: string; image_base64?: string }) => {
+        if (!p?.name || !p.mime || !p.image_base64) return;
+        setPetProfile((prev) => {
+          const nextProfile: JarvisPetProfile = {
+            ...(prev ?? { name: p.name! }),
+            name: p.name!,
+            avatar_data_url: `data:${p.mime};base64,${p.image_base64}`,
+          };
+          try {
+            localStorage.setItem('jlauncheros_pet_profile', JSON.stringify(nextProfile));
+          } catch {
+            // Avatar solo in memoria se localStorage non è disponibile.
+          }
+          return nextProfile;
+        });
+        showBridgeAlert(`${p.name} è arrivato nella Dynamic Notch`);
+      },
+    );
+    const offBridgePetAnimation = subscribe(
+      'event.bridge.petAnimation',
+      (p: { variant?: string; data_url?: string }) => {
+        if (!p?.variant || !p.data_url) return;
+        setPetAnimations((prev) => ({ ...prev, [p.variant!]: p.data_url! }));
+      },
+    );
+    const offBridgePetActivity = subscribe(
+      'event.bridge.petActivity',
+      (p: { activity?: JarvisPetActivity; label?: string }) => {
+        if (!p?.activity) return;
+        setPetActivity(p.activity);
+        if (p.activity !== 'idle') setBridgePetMood(p.activity);
+        if (petActivityTimerRef.current !== null) {
+          window.clearTimeout(petActivityTimerRef.current);
+        }
+        // Heartbeat implicito: senza nuovi segnali la mascotte torna a riposo.
+        petActivityTimerRef.current = window.setTimeout(() => {
+          setPetActivity('idle');
+          petActivityTimerRef.current = null;
+        }, 30000);
+      },
+    );
     return () => {
       offRun();
       offDone();
@@ -816,6 +990,14 @@ export const DynamicNotchOverlay: React.FC = () => {
       offBridgeNotification();
       offBridgeFocusPlan();
       offBridgeCleanup();
+      offBridgePetProfile();
+      offBridgePetAvatar();
+      offBridgePetAnimation();
+      offBridgePetActivity();
+      if (petActivityTimerRef.current !== null) {
+        window.clearTimeout(petActivityTimerRef.current);
+        petActivityTimerRef.current = null;
+      }
       if (alertTimerRef.current !== null) {
         window.clearTimeout(alertTimerRef.current);
         alertTimerRef.current = null;
@@ -858,31 +1040,6 @@ export const DynamicNotchOverlay: React.FC = () => {
     },
     [activeTab, ledPower, isAuthenticated, call],
   );
-
-  const handleToggleLedAudioSync = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation();
-      const next = !ledAudioSync;
-      setLedAudioSync(next);
-      setActiveTab('led');
-      if (!isAuthenticated) return;
-      const rpcMethod = next ? 'iot.led.startAudioSync' : 'iot.led.stopAudioSync';
-    const params = next
-      ? autoVinylSync
-        ? (() => {
-            const c = hexToRgb(effectiveVinylHex);
-            return { mode: 'bass_pulse', base_color: [c.r, c.g, c.b] };
-          })()
-        : { mode: 'bass_pulse' }
-      : {};
-    void call<{ audio_sync_active?: boolean }>(rpcMethod, params)
-      .then((res) => {
-        if (typeof res.result?.audio_sync_active === 'boolean') {
-          setLedAudioSync(res.result.audio_sync_active);
-        }
-      })
-      .catch((err) => console.error(`[DynamicNotch] ${rpcMethod} fallito:`, err));
-  }, [ledAudioSync, isAuthenticated, call, autoVinylSync, effectiveVinylHex]);
 
   // Auto Vinile: aggiorna automaticamente il colore LED a ogni cambio traccia/copertina anche a Notch chiuso
   const lastSyncedVinylKeyRef = useRef<string>('');
@@ -1023,39 +1180,29 @@ export const DynamicNotchOverlay: React.FC = () => {
     visualState = 'alert';
   } else if (isMediaExpanded) {
     visualState = 'media-expanded';
-  } else if (isPlaying && hasTrack) {
+  } else if (isPlaying && hasTrack && petActivity === 'idle') {
     visualState = 'media';
   } else {
     visualState = 'idle';
   }
 
   const hasActiveTimer = bentoTimerRunning || (timerMode === 'stopwatch' && bentoTimerSecs > 0);
-  const dim = computeNotchDimensions(visualState, notchMetrics, activeTab, bentoWidgets, hasActiveTimer, calendarSize);
+  const dim = computeNotchDimensions(visualState, notchMetrics, activeTab, bentoWidgets, hasActiveTimer, calendarSize, pendingAgentApprovals.length > 0, Boolean(petProfile) || petActivity !== 'idle', activeAlert?.length ?? 0);
 
   // Sincronizzazione espansione e dimensioni finestra Cocoa nativa (anti-clipping modulabile)
   useEffect(() => {
-    const expanded = isMediaExpanded || jarvisCard !== null;
+    const expanded = isMediaExpanded || jarvisCard !== null || activeAlert !== null;
     if (expanded) {
       void setNotchExpanded(true, Math.ceil(dim.width + 48), Math.ceil(dim.height + 24));
     } else {
-      void setNotchExpanded(false);
+      void setNotchExpanded(false, Math.ceil(dim.width), Math.ceil(dim.height));
     }
-  }, [isMediaExpanded, jarvisCard, dim.width, dim.height]);
+  }, [isMediaExpanded, jarvisCard, activeAlert, dim.width, dim.height]);
 
   const springTransition = resolveAppleSpring(Boolean(prefersReduced), SPRING_NOTCH);
 
   return (
     <div
-      onMouseEnter={() => {
-        if (hoverCloseTimerRef.current !== null) {
-          window.clearTimeout(hoverCloseTimerRef.current);
-          hoverCloseTimerRef.current = null;
-        }
-        if (!isMediaExpanded && !jarvisCard) {
-          openedByHoverRef.current = true;
-          setIsMediaExpanded(true);
-        }
-      }}
       onMouseLeave={() => {
         if (openedByHoverRef.current && isMediaExpanded && !jarvisCard) {
           hoverCloseTimerRef.current = window.setTimeout(() => {
@@ -1072,11 +1219,21 @@ export const DynamicNotchOverlay: React.FC = () => {
         setIsMediaExpanded(true);
       }}
       onDragOver={(e) => e.preventDefault()}
-      className={`fixed top-0 left-1/2 -translate-x-1/2 z-50 flex items-start justify-center px-6 pb-2 pointer-events-auto select-none ${
+      className={`fixed top-0 left-1/2 -translate-x-1/2 z-50 flex items-start justify-center pointer-events-none select-none ${
         !hasNotch ? 'pt-2' : ''
       }`}
     >
       <motion.div
+        onMouseEnter={() => {
+          if (hoverCloseTimerRef.current !== null) {
+            window.clearTimeout(hoverCloseTimerRef.current);
+            hoverCloseTimerRef.current = null;
+          }
+          if (!isMediaExpanded && !jarvisCard) {
+            openedByHoverRef.current = true;
+            setIsMediaExpanded(true);
+          }
+        }}
         initial={false}
         animate={{
           width: dim.width,
@@ -1102,7 +1259,7 @@ export const DynamicNotchOverlay: React.FC = () => {
             setIsMediaExpanded(false);
           }
         }}
-        className={`relative transition-colors duration-200 cursor-pointer ${
+        className={`relative pointer-events-auto transition-colors duration-200 cursor-pointer ${
           // Nessuna ombra sul notch hardware: un'ombra su un elemento fuso con
           // la cornice è la bugia che smaschera l'overlay.
           hasNotch ? 'bg-black text-white' : 'ios27-specular-rim bg-black/88 text-white backdrop-blur-3xl shadow-2xl shadow-black/80'
@@ -1210,11 +1367,35 @@ export const DynamicNotchOverlay: React.FC = () => {
               exit={{ opacity: 0, y: -6, scale: 0.95 }}
               transition={{ duration: 0.2 }}
               style={{ paddingTop: notchMetrics.hasNotch ? notchMetrics.notchHeight : 0 }}
-              className="flex items-center gap-2.5 px-4 pb-1.5 w-full h-full text-xs font-medium text-white/95"
+              className="flex items-center gap-2.5 px-4 py-1.5 w-full h-full overflow-hidden text-xs font-medium text-white/95"
             >
-              <JarvisPet compact={true} mood={bridgePetMood} className="-ml-1" />
-              {getAlertIcon(activeAlert)}
-              <span className="truncate flex-1 tracking-tight">{activeAlert}</span>
+              <JarvisPet compact={true} mood={bridgePetMood} activity={petActivity} profile={petProfile} animations={petAnimations} className="-ml-1 shrink-0" />
+              {!(petProfile?.avatar_data_url || Object.keys(petAnimations).length > 0) && getAlertIcon(activeAlert)}
+              <span className="min-w-0 flex-1 tracking-tight leading-snug break-words line-clamp-3">
+                {pendingAgentApprovals.length > 0
+                  ? `${petProfile?.name ?? 'Jarvis'} chiede conferma: ${pendingAgentApprovals[0]?.label.replace(/^Jarvis:\s*/i, '') ?? 'azione'}`
+                  : activeAlert}
+              </span>
+              {pendingAgentApprovals.length > 0 && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleResolveAgentApproval(pendingAgentApprovals[0]!.id, 'approve')}
+                    className="w-6 h-6 rounded-full bg-emerald-500/25 hover:bg-emerald-500/40 text-emerald-300 border border-emerald-400/40 flex items-center justify-center text-xs font-bold transition-colors"
+                    title="Approva"
+                  >
+                    ✓
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleResolveAgentApproval(pendingAgentApprovals[0]!.id, 'reject')}
+                    className="w-6 h-6 rounded-full bg-rose-500/25 hover:bg-rose-500/40 text-rose-300 border border-rose-400/40 flex items-center justify-center text-xs font-bold transition-colors"
+                    title="Rifiuta"
+                  >
+                    ✗
+                  </button>
+                </div>
+              )}
             </motion.div>
           )}
 
@@ -1320,7 +1501,7 @@ export const DynamicNotchOverlay: React.FC = () => {
             >
               {/* Header Tab Bar di Navigazione Rapida */}
               <div className="flex items-center justify-between w-full px-1 border-b border-white/10 pb-1 gap-2">
-                <div className="flex items-center gap-1 min-w-0">
+                <div className="flex items-center gap-1 min-w-0 overflow-x-auto no-scrollbar">
                   {enabledTabs.map((tabId) => {
                     const isActive = activeTab === tabId;
                     if (tabId === 'bento') {
@@ -1446,20 +1627,16 @@ export const DynamicNotchOverlay: React.FC = () => {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      const next = !wakeWordEnabled;
-                      setWakeWordEnabled(next);
-                      if (next) {
-                        void speakJarvis('Ascolto vocale Hey Jarvis attivo.', { forceVip: true });
-                      }
+                      setActiveTab('ross');
                     }}
-                    title={wakeWordEnabled ? 'Wake-Word "Hey Jarvis" Attiva (clicca per disattivare)' : 'Attiva Wake-Word "Hey Jarvis"'}
+                    title={`Assistente ${petProfile?.name ?? 'Ross'}`}
                     className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      wakeWordEnabled
+                      activeTab === 'ross'
                         ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50'
-                        : 'bg-white/[0.06] text-white/55 border-white/10 hover:text-white'
+                        : 'bg-white/[0.06] text-white/65 border-white/10 hover:text-white'
                     }`}
                   >
-                    <span>Hey Jarvis</span>
+                    <span>{petProfile?.name ?? 'Ross'}</span>
                   </button>
                   <button
                     type="button"
@@ -1477,20 +1654,6 @@ export const DynamicNotchOverlay: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={handleToggleLedAudioSync}
-                    aria-pressed={ledAudioSync}
-                    title="Sincronia Bassi 30-140Hz (Bass Pulse)"
-                    className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      ledAudioSync
-                        ? 'bg-sky-500/25 text-sky-200 border-sky-400/40'
-                        : 'bg-white/[0.06] text-white/55 border-white/10 hover:text-white'
-                    }`}
-                  >
-                    <Activity size={10} />
-                    <span>Bass Pulse</span>
-                  </button>
-                  <button
-                    type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       toggleNotchMode();
@@ -1498,7 +1661,7 @@ export const DynamicNotchOverlay: React.FC = () => {
                     className="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[9.5px] font-semibold text-white/80 hover:text-white transition-colors shrink-0 cursor-pointer"
                     title="Cambia stile Notch: Live Activities ⇄ Bento iOS 27"
                   >
-                    {notchMode === 'live_activity' ? 'Live Activity' : 'Bento'}
+                    {notchMode === 'live_activity' ? 'Live' : 'Griglia'}
                   </button>
                   <button
                     type="button"
@@ -2008,6 +2171,183 @@ export const DynamicNotchOverlay: React.FC = () => {
                     )}
                   </div>
                 </div>
+              ) : activeTab === 'ross' ? (
+                <div className="flex-1 w-full min-h-0 flex flex-col justify-between gap-2 px-2 py-1">
+                  {/* Alto: Avatar Ross grande + nome dinamico + stato italiano + Ascolto locale secondario */}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="shrink-0 flex items-center justify-center rounded-2xl bg-white/[0.06] border border-white/10 p-2 scale-110 origin-left">
+                        <JarvisPet
+                          compact={false}
+                          mood={bridgePetMood}
+                          activity={petActivity}
+                          profile={petProfile}
+                          animations={petAnimations}
+                        />
+                      </div>
+                      <div className="flex flex-col min-w-0 pl-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[13.5px] font-bold text-white truncate">
+                            {petProfile?.name ?? 'Ross'}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+                            Muse
+                          </span>
+                        </div>
+                        <span className="text-[10.5px] text-white/65 truncate">
+                          {({
+                            idle: 'Pronta',
+                            grooving: 'Pronta · balla',
+                            typing: 'Pronta · scrive',
+                            thinking: 'Pronta · pensa',
+                            focus: 'Pronta · concentrata',
+                          } as Record<string, string>)[petActivity] ?? 'Pronta'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex flex-col items-end gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const next = !wakeWordEnabled;
+                          setWakeWordEnabled(next);
+                          if (next) {
+                            void speakJarvis('Ascolto locale attivo.', { forceVip: true });
+                          }
+                        }}
+                        title="Attiva/disattiva ascolto vocale sul nodo locale ASUS/JARVIS"
+                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-colors cursor-pointer ${
+                          wakeWordEnabled
+                            ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50'
+                            : 'bg-white/[0.06] text-white/65 border-white/10 hover:text-white'
+                        }`}
+                      >
+                        <span>Ascolto locale: {wakeWordEnabled ? 'Attivo' : 'Spento'}</span>
+                      </button>
+                      <span className="text-[9px] text-white/40 text-right">
+                        Nodo locale ASUS/JARVIS
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Briefing rapido tre righe */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="rounded-xl bg-white/[0.04] border border-white/8 px-2.5 py-1.5 min-w-0">
+                      <div className="text-[9px] font-semibold uppercase tracking-wide text-white/45">
+                        Impegno oggi
+                      </div>
+                      <div className="text-[10.5px] text-white/90 truncate mt-0.5">
+                        {uniEvents[0]
+                          ? `${uniEvents[0].course} · ${uniEvents[0].timeSlot.split('-')[0]?.trim()}`
+                          : 'Nessun impegno oggi'}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white/[0.04] border border-white/8 px-2.5 py-1.5 min-w-0">
+                      <div className="text-[9px] font-semibold uppercase tracking-wide text-white/45">
+                        Scadenza UniHub
+                      </div>
+                      <div className="text-[10.5px] text-white/90 truncate mt-0.5">
+                        {unihubDeadlineLabel ?? 'Nessuna scadenza UniHub'}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white/[0.04] border border-white/8 px-2.5 py-1.5 min-w-0">
+                      <div className="text-[9px] font-semibold uppercase tracking-wide text-white/45">
+                        Email / WhatsApp
+                      </div>
+                      <div className="text-[10.5px] text-white/60 truncate mt-0.5">
+                        Collega email/WhatsApp
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Azioni rapide + stato collegamento / conferme */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        disabled={rossPendingType !== null}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void sendRossRequest('ross.ask', 'Richiesta rapida dal notch');
+                        }}
+                        className="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-white/[0.08] hover:bg-white/[0.15] disabled:opacity-45 disabled:cursor-not-allowed text-white border border-white/12 transition-colors cursor-pointer"
+                      >
+                        Chiedi a Ross
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setBentoTimerRunning((prev) => !prev);
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-colors cursor-pointer ${
+                          bentoTimerRunning
+                            ? 'bg-amber-500/25 text-amber-200 border-amber-400/45'
+                            : 'bg-white/[0.08] hover:bg-white/[0.15] text-white border-white/12'
+                        }`}
+                      >
+                        {bentoTimerRunning ? 'Pausa Focus' : 'Focus studio'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={rossPendingType !== null}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void sendRossRequest('ross.briefing.request');
+                        }}
+                        className="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-white/[0.08] hover:bg-white/[0.15] disabled:opacity-45 disabled:cursor-not-allowed text-white border border-white/12 transition-colors cursor-pointer"
+                      >
+                        Briefing
+                      </button>
+                      <button
+                        type="button"
+                        disabled={rossPendingType !== null}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void sendRossRequest('ross.reminder.create', 'Promemoria dal notch');
+                        }}
+                        className="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-white/[0.08] hover:bg-white/[0.15] disabled:opacity-45 disabled:cursor-not-allowed text-white border border-white/12 transition-colors cursor-pointer"
+                      >
+                        Promemoria
+                      </button>
+                    </div>
+                    <span className="text-[9.5px] text-emerald-300/80 shrink-0">
+                      {rossActionFeedback ?? 'Collegata · aggiornata ora'}
+                    </span>
+                  </div>
+
+                  {/* Basso solo se presenti: conferme in attesa */}
+                  {pendingAgentApprovals.length > 0 && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-500/12 border border-amber-400/30 px-2.5 py-1">
+                      <span className="text-[10px] text-amber-100 truncate">
+                        {pendingAgentApprovals[0]?.label.replace(/^Jarvis:\s*/i, '') ?? 'Conferma richiesta'}
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleResolveAgentApproval(pendingAgentApprovals[0]!.id, 'approve');
+                          }}
+                          className="px-2 py-0.5 rounded-full text-[9.5px] font-semibold bg-emerald-500/30 text-emerald-100 border border-emerald-400/40 cursor-pointer"
+                        >
+                          Approva
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleResolveAgentApproval(pendingAgentApprovals[0]!.id, 'reject');
+                          }}
+                          className="px-2 py-0.5 rounded-full text-[9.5px] font-semibold bg-rose-500/25 text-rose-100 border border-rose-400/40 cursor-pointer"
+                        >
+                          Rifiuta
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               ) : activeTab === 'led' ? (
                 <div className="flex-1 w-full min-h-0 flex items-stretch">
                   <LedControlPanel
@@ -2325,6 +2665,32 @@ export const DynamicNotchOverlay: React.FC = () => {
                     </span>
                   </div>
                 )
+              ) : !hasNotch && (petProfile || petActivity !== 'idle') ? (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setActiveTab('ross');
+                    setIsMediaExpanded(true);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveTab('ross');
+                      setIsMediaExpanded(true);
+                    }
+                  }}
+                  className="flex items-center justify-center w-full gap-2 cursor-pointer"
+                >
+                  <JarvisPet compact={true} activity={petActivity} profile={petProfile} />
+                  <span className="text-[11px] font-medium tracking-wider text-white/70 truncate">
+                    {petProfile?.name ?? 'Ross'}
+                    {petActivity !== 'idle' ? ` · ${petActivity}` : ''}
+                  </span>
+                </div>
               ) : !hasNotch ? (
                 <div className="flex items-center justify-center w-full gap-2">
                   <div className="w-1.5 h-1.5 rounded-full bg-emerald-400/80 shadow-[0_0_6px_rgba(52,211,153,0.4)]" />
@@ -2332,6 +2698,47 @@ export const DynamicNotchOverlay: React.FC = () => {
                     LaunchMe
                   </span>
                 </div>
+              ) : petProfile || petActivity !== 'idle' || Object.keys(petAnimations).length > 0 ? (
+                <>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActiveTab('ross');
+                      setIsMediaExpanded(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setActiveTab('ross');
+                        setIsMediaExpanded(true);
+                      }
+                    }}
+                    className="flex items-center min-w-0 flex-1 cursor-pointer"
+                  >
+                    <JarvisPet compact={true} activity={petActivity} profile={petProfile} animations={petAnimations} />
+                  </div>
+                  <div style={{ width: Math.max(notchMetrics.notchWidth + 12, 160) }} className="shrink-0 h-full" />
+                  <div className="flex items-center justify-end flex-1">
+                    {petActivity !== 'idle' && (
+                      <span className="text-[10px] font-medium text-white/70 truncate">
+                        {{
+                          typing: 'scrive',
+                          thinking: 'pensa',
+                          grooving: 'balla',
+                          focus: 'concentrata',
+                          happy: 'felice',
+                          curious: 'curiosa',
+                          alert: 'attenta',
+                          sleepy: 'riposa',
+                        }[petActivity] ?? petActivity}
+                      </span>
+                    )}
+                  </div>
+                </>
               ) : null}
             </motion.div>
           )}

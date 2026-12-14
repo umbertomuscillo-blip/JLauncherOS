@@ -1576,9 +1576,10 @@ export const LauncherStateProvider: FC<{ children: ReactNode }> = ({ children })
     return () => clearInterval(interval);
   }, [state.spaces, state.activeSpaceId]);
 
-  // 4. Inizializzazione metriche Notch hardware e ascolto resize
+  // 4. Inizializzazione metriche Notch hardware e ascolto resize / cambio risoluzione
   useEffect(() => {
     let mounted = true;
+    let unlistenMetrics: (() => void) | undefined;
     const fetchMetrics = () => {
       getNotchMetrics()
         .then((metrics) => {
@@ -1593,9 +1594,26 @@ export const LauncherStateProvider: FC<{ children: ReactNode }> = ({ children })
 
     fetchMetrics();
     window.addEventListener('resize', fetchMetrics);
+
+    if (isTauriRuntime()) {
+      listen<NotchMetrics>('notch://metrics-changed', (ev) => {
+        if (mounted && ev.payload) {
+          dispatch({ type: 'SET_NOTCH_METRICS', metrics: ev.payload });
+        }
+      })
+        .then((fn) => {
+          if (!mounted) fn();
+          else unlistenMetrics = fn;
+        })
+        .catch((err) => {
+          console.warn('[LauncherState] listen notch://metrics-changed fallito:', err);
+        });
+    }
+
     return () => {
       mounted = false;
       window.removeEventListener('resize', fetchMetrics);
+      unlistenMetrics?.();
     };
   }, []);
 
