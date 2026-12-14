@@ -88,7 +88,14 @@ export function computeNotchDimensions(
           borderRadius: 28,
         };
       }
-      if (activeTab === 'shelf' || activeTab === 'timer') {
+      if (activeTab === 'shelf') {
+        return {
+          width: 620,
+          height: 210 + notchPad,
+          borderRadius: 28,
+        };
+      }
+      if (activeTab === 'timer') {
         return {
           width: 620,
           height: 142 + notchPad,
