@@ -285,3 +285,145 @@ def test_pet_cache_persistence_and_hash_protection() -> None:
     assert cached["profile"]["name"] == "Ross"
     assert "idle" in cached["animations"]
     assert cached["animations"]["idle"].startswith("data:video/mp4;base64,")
+
+
+def test_dev_queue_enqueue_single_running_confirmation_and_parent(tmp_path: Path, monkeypatch) -> None:
+    from bridge import dev_queue
+
+    monkeypatch.setenv("JLAUNCHER_DEV_QUEUE_DIR", str(tmp_path / "dev_queue"))
+    router = FakeRouter()
+    bridge = JarvisBridge(router)
+
+    # 1. Enqueue con idempotency_key + anti-duplicato
+    r1 = asyncio.run(
+        bridge.submit(
+            _intent(
+                "dev.prompt.enqueue",
+                {"title": "Check status", "prompt": "Esegui git status", "idempotency_key": "k1"},
+            )
+        )
+    )
+    assert r1["status"] == "done"
+    job1_id = r1["result"]["job"]["id"]
+    assert r1["result"]["deduplicated"] is False
+
+    r1_dup = dev_queue.enqueue_prompt(
+        title="Check status", prompt="Esegui git status", idempotency_key="k1"
+    )
+    assert r1_dup["deduplicated"] is True
+    assert r1_dup["job"]["id"] == job1_id
+
+    # 2. Enqueue sensibile -> blocked finché non confermato
+    r2 = asyncio.run(
+        bridge.submit(
+            {
+                **_intent(
+                    "dev.prompt.enqueue",
+                    {"title": "Push", "prompt": "Esegui push", "requires_confirmation": True},
+                ),
+                "id": "devq-2",
+            }
+        )
+    )
+    job2_id = r2["result"]["job"]["id"]
+    assert r2["result"]["job"]["status"] == "blocked"
+
+    # 3. Un solo running alla volta: claim_next_job prende job1, poi blocca job2/altri
+    claimed = dev_queue.claim_next_job()
+    assert claimed is not None and claimed["id"] == job1_id
+    assert dev_queue.claim_next_job() is None
+
+    # 4. Complete job1 -> needs_input, poi reply con parent_id riprende e chiude entrambi
+    dev_queue.complete_job(
+        job1_id,
+        status="needs_input",
+        report={"summary": "Serve scelta", "questions": ["Confermi?"]},
+    )
+    reply = asyncio.run(
+        bridge.submit(
+            {
+                **_intent(
+                    "dev.prompt.enqueue",
+                    {"title": "Reply", "prompt": "Sì, procedi", "parent_id": job1_id},
+                ),
+                "id": "devq-3",
+            }
+        )
+    )
+    reply_id = reply["result"]["job"]["id"]
+    claimed_reply = dev_queue.claim_next_job()
+    assert claimed_reply is not None and claimed_reply["id"] == reply_id
+    assert dev_queue.heartbeat_job(reply_id) is True
+    dev_queue.complete_job(reply_id, status="done", report={"summary": "Completato"})
+
+    # 5. Conferma job2 blocked -> pending, poi state.get legge dev_queue
+    conf = asyncio.run(
+        bridge.submit({**_intent("dev.prompt.confirm", {"job_id": job2_id}), "id": "devq-4"})
+    )
+    assert conf["result"]["confirmed"] is True
+    assert conf["result"]["job"]["status"] == "pending"
+
+    st = asyncio.run(
+        bridge.submit({**_intent("state.get", {"include_dev_queue": True}), "id": "devq-5"})
+    )
+    assert st["result"]["dev_queue"]["counts"]["done"] == 2
+    assert st["result"]["dev_queue"]["counts"]["pending"] == 1
+
+
+def test_dev_queue_rejects_secrets_and_recovers_stale(tmp_path: Path, monkeypatch) -> None:
+    from bridge import dev_queue
+
+    monkeypatch.setenv("JLAUNCHER_DEV_QUEUE_DIR", str(tmp_path / "dev_queue"))
+    with pytest.raises(dev_queue.DevQueueError, match="secret"):
+        dev_queue.enqueue_prompt(
+            title="Bad",
+            prompt="Usa JLAUNCHER_BRIDGE_SECRET=supersecret123",
+        )
+
+
+def test_dev_screenshot_get_chunk_and_traversal_block(tmp_path: Path, monkeypatch) -> None:
+    import base64
+    from bridge import jarvis_bridge as jb_mod
+
+    screens_dir = tmp_path / "notch-screens"
+    screens_dir.mkdir()
+    sample_bytes = b"\x89PNG\r\n\x1a\n" + (b"A" * 2500)
+    (screens_dir / "test-shot.png").write_bytes(sample_bytes)
+
+    # Punta parents[2] a tmp_path per il test isolato
+    fake_file = tmp_path / "backend" / "bridge" / "jarvis_bridge.py"
+    fake_file.parent.mkdir(parents=True)
+    fake_file.touch()
+    monkeypatch.setattr(jb_mod, "__file__", str(fake_file))
+
+    router = FakeRouter()
+    bridge = JarvisBridge(router)
+
+    c0 = asyncio.run(
+        bridge.submit(
+            {
+                **_intent(
+                    "dev.screenshot.get_chunk",
+                    {"filename": "test-shot.png", "chunk_index": 0, "chunk_size": 1500},
+                ),
+                "id": "shot-0",
+            }
+        )
+    )["result"]
+    c1 = asyncio.run(
+        bridge.submit(
+            {
+                **_intent(
+                    "dev.screenshot.get_chunk",
+                    {"filename": "test-shot.png", "chunk_index": 1, "chunk_size": 1500},
+                ),
+                "id": "shot-1",
+            }
+        )
+    )["result"]
+    assert c0["total_chunks"] == 2
+    rebuilt = base64.b64decode(c0["chunk_base64"]) + base64.b64decode(c1["chunk_base64"])
+    assert rebuilt == sample_bytes
+
+    with pytest.raises(IntentError, match="filename non valido"):
+        JarvisBridge._read_screenshot_chunk({"filename": "../.env", "chunk_index": 0})

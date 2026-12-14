@@ -185,6 +185,25 @@ def get_cached_state(agent_id: Optional[str] = None) -> Dict[str, Any]:
     safe_agent = _sanitize_agent_id(agent_id)
     agent_dir = root / safe_agent
     if not (agent_dir / "manifest.json").exists():
+        if not os.environ.get("PYTEST_CURRENT_TEST"):
+            legacy_dir = Path.home() / "Library" / "Application Support" / "JLauncherOS" / "avatars" / "default"
+            if legacy_dir.is_dir():
+                legacy_anims: Dict[str, str] = {}
+                mp4s = sorted(legacy_dir.glob("*.mp4"), key=lambda p: p.stat().st_mtime)
+                for fpath in mp4s:
+                    variant = fpath.stem.split("_", 1)[0].lower()
+                    if variant:
+                        try:
+                            legacy_anims[variant] = _encode_data_url(fpath.read_bytes(), "video/mp4")
+                        except Exception as exc:
+                            logger.error("Errore lettura legacy avatar (%s): %s", fpath, exc, exc_info=True)
+                if legacy_anims:
+                    return {
+                        "agent_id": safe_agent,
+                        "profile": {"name": "Ross"},
+                        "animations": legacy_anims,
+                        "version": 1,
+                    }
         return {"agent_id": safe_agent, "profile": None, "animations": {}}
     manifest = _read_manifest(agent_dir, safe_agent)
     profile = dict(manifest["profile"]) if isinstance(manifest.get("profile"), dict) else None

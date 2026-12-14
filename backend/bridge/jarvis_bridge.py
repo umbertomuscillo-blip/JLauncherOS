@@ -30,7 +30,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, FrozenSet, Optional
 
-from bridge import pet_cache
+from bridge import dev_queue, pet_cache
 
 logger = logging.getLogger("jlauncheros.jarvis_bridge")
 
@@ -55,7 +55,22 @@ ALLOWLIST: Dict[str, IntentSpec] = {
     "state.get": IntentSpec(
         Permission.READ,
         frozenset(),
-        frozenset({"include_unihub", "include_led"}),
+        frozenset({"include_unihub", "include_led", "include_dev_queue"}),
+    ),
+    "dev.prompt.enqueue": IntentSpec(
+        Permission.REVERSIBLE,
+        frozenset({"title", "prompt"}),
+        frozenset({"parent_id", "idempotency_key", "requires_confirmation", "ttl_seconds"}),
+    ),
+    "dev.prompt.confirm": IntentSpec(
+        Permission.REVERSIBLE,
+        frozenset({"job_id"}),
+        frozenset(),
+    ),
+    "dev.screenshot.get_chunk": IntentSpec(
+        Permission.READ,
+        frozenset({"filename", "chunk_index"}),
+        frozenset({"chunk_size"}),
     ),
     "focus.status": IntentSpec(
         Permission.READ, frozenset(), frozenset(), "system.getFocusStatus"
@@ -546,7 +561,33 @@ class JarvisBridge:
                 and "ross.getPendingRequests" in getattr(self.router, "_handlers", {})
             ):
                 result["ross_requests"] = await self._call_rpc("ross.getPendingRequests", {})
+            if intent.payload.get("include_dev_queue", True):
+                result["dev_queue"] = await asyncio.to_thread(dev_queue.get_queue_summary)
             return result
+
+        if intent.type == "dev.prompt.enqueue":
+            try:
+                return await asyncio.to_thread(
+                    dev_queue.enqueue_prompt,
+                    title=intent.payload["title"],
+                    prompt=intent.payload["prompt"],
+                    parent_id=intent.payload.get("parent_id"),
+                    idempotency_key=intent.payload.get("idempotency_key"),
+                    requires_confirmation=bool(intent.payload.get("requires_confirmation", False)),
+                    ttl_seconds=int(intent.payload.get("ttl_seconds", dev_queue.DEFAULT_TTL_SECONDS)),
+                )
+            except dev_queue.DevQueueError as exc:
+                raise IntentError(str(exc)) from exc
+
+        if intent.type == "dev.prompt.confirm":
+            try:
+                job = await asyncio.to_thread(dev_queue.confirm_job, intent.payload["job_id"])
+                return {"confirmed": True, "job": job}
+            except dev_queue.DevQueueError as exc:
+                raise IntentError(str(exc)) from exc
+
+        if intent.type == "dev.screenshot.get_chunk":
+            return await asyncio.to_thread(self._read_screenshot_chunk, intent.payload)
 
         if intent.type == "system.telemetry":
             return {
@@ -699,6 +740,50 @@ class JarvisBridge:
             "sha256": sha256,
             "bytes": len(data),
             "cached": True,
+        }
+
+    @staticmethod
+    def _read_screenshot_chunk(payload: Dict[str, Any]) -> Dict[str, Any]:
+        filename = str(payload.get("filename") or "").strip()
+        if (
+            not filename
+            or "/" in filename
+            or "\\" in filename
+            or ".." in filename
+            or not re.fullmatch(r"[A-Za-z0-9._-]+\.(png|jpe?g|webp)", filename, re.IGNORECASE)
+        ):
+            raise IntentError("filename non valido: solo nomi file immagine in notch-screens/")
+
+        chunk_index = int(payload.get("chunk_index", 0))
+        chunk_size = int(payload.get("chunk_size", 32_768))
+        if chunk_index < 0 or not (1024 <= chunk_size <= 49_152):
+            raise IntentError("chunk_index o chunk_size fuori range (1024..49152)")
+
+        screens_dir = (Path(__file__).resolve().parents[2] / "notch-screens").resolve()
+        target = (screens_dir / filename).resolve()
+        if target.parent != screens_dir or not target.is_file():
+            raise IntentError(f"screenshot non trovato: {filename}")
+
+        data = target.read_bytes()
+        if len(data) > 5 * 1024 * 1024:
+            raise IntentError("screenshot supera il limite massimo di 5 MiB")
+
+        total_chunks = max(1, (len(data) + chunk_size - 1) // chunk_size)
+        if chunk_index >= total_chunks:
+            raise IntentError(f"chunk_index {chunk_index} >= total_chunks {total_chunks}")
+
+        start = chunk_index * chunk_size
+        chunk = data[start : start + chunk_size]
+        ext = target.suffix.lower()
+        mime = "image/png" if ext == ".png" else ("image/webp" if ext == ".webp" else "image/jpeg")
+        return {
+            "filename": filename,
+            "mime": mime,
+            "chunk_index": chunk_index,
+            "total_chunks": total_chunks,
+            "total_bytes": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "chunk_base64": base64.b64encode(chunk).decode("ascii"),
         }
 
     @staticmethod
