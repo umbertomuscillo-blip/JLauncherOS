@@ -1714,74 +1714,192 @@ export const DynamicNotchOverlay: React.FC = () => {
 
               {/* Contenuto Tab */}
               {activeTab === 'bento' && notchMode === 'live_activity' ? (
-                <div className="grid grid-cols-2 gap-3 w-full flex-1 min-h-0 items-stretch pt-1">
-                  <div className="apple-glass-medium flex items-center justify-between gap-3 p-3 overflow-hidden">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-11 h-11 rounded-[12px] overflow-hidden bg-white/10 shrink-0 flex items-center justify-center">
-                        {mediaInfo?.artworkUrl ? (
-                          <img src={mediaInfo.artworkUrl} alt={mediaInfo.title} className="w-full h-full object-cover" />
-                        ) : (
-                          <Music size={16} className="text-white/75" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[12.5px] font-semibold text-[var(--ink-primary)] truncate">
-                          {mediaInfo?.title || msg.noTrack}
-                        </p>
-                        <p className="text-[10.5px] text-[var(--ink-secondary)] truncate">
-                          {mediaInfo?.artist || msg.noPlayer}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button type="button" onClick={handlePrev} className="apple-glass-pill p-1.5 cursor-pointer" title="Previous">
-                        <SkipBack size={12} fill="currentColor" />
-                      </button>
-                      <button type="button" onClick={handleTogglePlay} className="apple-glass-pill p-2 cursor-pointer" title={isPlaying ? 'Pause' : 'Play'}>
-                        {isPlaying ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
-                      </button>
-                      <button type="button" onClick={handleNext} className="apple-glass-pill p-1.5 cursor-pointer" title="Next">
-                        <SkipForward size={12} fill="currentColor" />
-                      </button>
-                    </div>
-                  </div>
+                (() => {
+                  const displayName = petProfile?.name || 'Ross';
+                  const hasRossPriority = petActivity !== 'idle';
+                  const hasTimerActive = bentoTimerRunning;
+                  const hasMusicActive = Boolean(isPlaying || mediaInfo?.title);
+                  const timerText = `${Math.floor(bentoTimerSecs / 60).toString().padStart(2, '0')}:${(bentoTimerSecs % 60).toString().padStart(2, '0')}`;
+                  const nowTime = new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+                  const city =
+                    weatherReport.cityName.split(',')[0]?.trim() ||
+                    theme.wallpaper?.weatherCity?.split(',')[0] ||
+                    msg.defaultCity;
 
-                  <div className="apple-glass-medium flex items-center justify-between gap-3 p-3">
-                    <div
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveTab('timer');
-                      }}
-                      className="flex flex-col cursor-pointer"
-                      title="Apri Timer"
-                    >
-                      <span className="text-[10px] font-medium text-[var(--ink-secondary)]">
-                        {timerMode === 'stopwatch' ? 'Crono' : 'Timer Focus'}
-                      </span>
-                      <span className="text-[20px] font-bold text-[#ff9f0a] ios27-tabular leading-tight">
-                        {`${Math.floor(bentoTimerSecs / 60).toString().padStart(2, '0')}:${(bentoTimerSecs % 60).toString().padStart(2, '0')}`}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-1.5 text-[11.5px] text-[var(--ink-secondary)]">
-                        {renderWeatherIcon(weatherReport.current.weatherIcon)}
-                        <span className="ios27-tabular font-semibold text-[var(--ink-primary)]">
-                          {Math.round(weatherReport.current.temperature)}°
-                        </span>
+                  if (hasRossPriority) {
+                    return (
+                      <div className="apple-glass-medium flex items-center justify-between gap-3 w-full flex-1 min-h-0 p-3 mt-1">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-11 h-11 rounded-full overflow-hidden bg-white/10 shrink-0 flex items-center justify-center border border-white/15">
+                            <JarvisPet
+                              compact={false}
+                              mood={bridgePetMood}
+                              activity={petActivity}
+                              profile={petProfile}
+                              animations={petAnimations}
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[12.5px] font-semibold text-[var(--ink-primary)] truncate">
+                              {displayName} · In attività
+                            </p>
+                            <p className="text-[11px] text-[var(--ink-secondary)] truncate">
+                              {petActivity === 'thinking'
+                                ? 'Sta elaborando...'
+                                : petActivity === 'typing'
+                                  ? 'Sta scrivendo...'
+                                  : petActivity === 'grooving'
+                                    ? 'Ascolta con te'
+                                    : 'Pronta'}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveTab('ross');
+                          }}
+                          className="apple-glass-pill px-3 py-1.5 text-[11px] font-semibold cursor-pointer shrink-0"
+                        >
+                          Apri {displayName}
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setBentoTimerRunning((prev) => !prev);
-                        }}
-                        className="apple-glass-pill px-3 py-1 text-[11px] font-semibold cursor-pointer"
-                      >
-                        {bentoTimerRunning ? 'Pausa' : 'Studio'}
-                      </button>
+                    );
+                  }
+
+                  if (hasTimerActive) {
+                    return (
+                      <div className="apple-glass-medium flex items-center justify-between gap-3 w-full flex-1 min-h-0 p-3 mt-1">
+                        <div
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveTab('timer');
+                          }}
+                          className="flex flex-col cursor-pointer min-w-0"
+                          title="Apri Timer"
+                        >
+                          <span className="text-[10.5px] font-medium text-[var(--ink-secondary)]">
+                            {timerMode === 'stopwatch' ? 'Cronometro attivo' : 'Timer Focus attivo'}
+                          </span>
+                          <span className="text-[24px] font-bold text-[#ff9f0a] ios27-tabular leading-tight">
+                            {timerText}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {isPlaying && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveTab('media');
+                              }}
+                              className="apple-glass-pill px-2.5 py-1 text-[10.5px] font-medium text-emerald-300 border-emerald-400/30 cursor-pointer flex items-center gap-1"
+                              title="Passa al lettore musicale"
+                            >
+                              <Music size={11} />
+                              <span>Musica in corso</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setBentoTimerRunning((prev) => !prev);
+                            }}
+                            className="apple-glass-pill px-3 py-1.5 text-[11px] font-semibold cursor-pointer"
+                          >
+                            {bentoTimerRunning ? 'Pausa' : 'Riprendi'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (hasMusicActive) {
+                    return (
+                      <div className="apple-glass-medium flex items-center justify-between gap-3 w-full flex-1 min-h-0 p-3 mt-1">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-11 h-11 rounded-[12px] overflow-hidden bg-white/10 shrink-0 flex items-center justify-center">
+                            {mediaInfo?.artworkUrl ? (
+                              <img src={mediaInfo.artworkUrl} alt={mediaInfo.title} className="w-full h-full object-cover" />
+                            ) : (
+                              <Music size={16} className="text-white/75" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[12.5px] font-semibold text-[var(--ink-primary)] truncate">
+                              {mediaInfo?.title || msg.noTrack}
+                            </p>
+                            <p className="text-[10.5px] text-[var(--ink-secondary)] truncate">
+                              {mediaInfo?.artist || msg.noPlayer}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button type="button" onClick={handlePrev} className="apple-glass-pill p-1.5 cursor-pointer" title="Indietro">
+                            <SkipBack size={12} fill="currentColor" />
+                          </button>
+                          <button type="button" onClick={handleTogglePlay} className="apple-glass-pill p-2 cursor-pointer" title={isPlaying ? 'Pausa' : 'Riproduci'}>
+                            {isPlaying ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
+                          </button>
+                          <button type="button" onClick={handleNext} className="apple-glass-pill p-1.5 cursor-pointer" title="Avanti">
+                            <SkipForward size={12} fill="currentColor" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="apple-glass-medium flex items-center justify-between gap-3 w-full flex-1 min-h-0 p-3 mt-1">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="text-[20px] font-bold text-[var(--ink-primary)] ios27-tabular leading-none">
+                          {nowTime}
+                        </span>
+                        <div className="flex items-center gap-1.5 text-[11.5px] text-[var(--ink-secondary)] truncate">
+                          {renderWeatherIcon(weatherReport.current.weatherIcon)}
+                          <span className="ios27-tabular font-semibold text-[var(--ink-primary)]">
+                            {Math.round(weatherReport.current.temperature)}°
+                          </span>
+                          <span className="truncate">{city}</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setBentoTimerRunning(true);
+                          }}
+                          className="apple-glass-pill px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+                        >
+                          Avvia Focus
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveTab('shelf');
+                          }}
+                          className="apple-glass-pill px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+                        >
+                          Apri Shelf
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveTab('ross');
+                          }}
+                          className="apple-glass-pill px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+                        >
+                          Chiedi a {displayName}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                </div>
+                  );
+                })()
               ) : activeTab === 'bento' ? (
                 /* 5-Card LaunchMe Horizontal Bento Notch Strip */
                 (() => {
