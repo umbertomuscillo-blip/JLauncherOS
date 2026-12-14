@@ -291,6 +291,7 @@ pub fn run() {
             window_manager::toggle_launcher_window,
             window_manager::set_launcher_visibility,
             window_manager::set_notch_expanded,
+            window_manager::recalculate_notch_metrics,
             window_manager::set_desktop_dock_mode,
             app_indexer::scan_apps,
             app_indexer::get_app_icon,

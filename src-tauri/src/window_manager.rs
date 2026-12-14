@@ -9,6 +9,7 @@ pub const LAUNCHER_LABEL: &str = "launcher";
 pub const NOTCH_LABEL: &str = "notch";
 pub const DOCK_LABEL: &str = "dock";
 pub const VISIBILITY_EVENT: &str = "launcher://visibility-changed";
+pub const NOTCH_METRICS_CHANGED_EVENT: &str = "notch://metrics-changed";
 
 const NOTCH_WIDTH: f64 = 720.0;
 const NOTCH_COMPACT_HEIGHT: f64 = 100.0;
@@ -20,6 +21,7 @@ const TOGGLE_COOLDOWN: Duration = Duration::from_millis(200);
 
 static IS_TRANSITIONING: AtomicBool = AtomicBool::new(false);
 static LAST_TOGGLE: Mutex<Option<Instant>> = Mutex::new(None);
+static CURRENT_NOTCH_WIDTH_PT: Mutex<f64> = Mutex::new(NOTCH_WIDTH);
 
 struct TransitionGuard;
 
@@ -308,7 +310,39 @@ fn position_notch_on_primary_monitor_with_width(app: &AppHandle, width_pt: f64) 
 
 /// Posiziona il notch esattamente allineato alle metriche fisiche rilevate da Cocoa (NSScreen).
 pub fn position_notch_on_primary_monitor(app: &AppHandle) -> Result<(), String> {
-    position_notch_on_primary_monitor_with_width(app, NOTCH_WIDTH)
+    let width = CURRENT_NOTCH_WIDTH_PT
+        .lock()
+        .map(|g| *g)
+        .unwrap_or(NOTCH_WIDTH);
+    position_notch_on_primary_monitor_with_width(app, width)
+}
+
+/// Aggiorna le metriche hardware del notch, riposiziona `notch` e `dock` sul monitor primario
+/// e notifica il frontend al cambio di risoluzione o scaling macOS.
+pub fn handle_screen_parameters_changed(app: &AppHandle) {
+    let metrics = crate::notch_detector::get_notch_metrics_internal();
+    let _ = get_primary_notch_offset_pt();
+
+    if let Err(e) = position_notch_on_primary_monitor(app) {
+        log::error!("[window_manager] riposizionamento notch dopo cambio schermo fallito: {e}");
+    }
+    if get_window(app, DOCK_LABEL).is_ok() {
+        if let Err(e) = position_dock_on_primary_monitor(app) {
+            log::error!("[window_manager] riposizionamento dock dopo cambio schermo fallito: {e}");
+        }
+    }
+    if let Err(e) = app.emit(NOTCH_METRICS_CHANGED_EVENT, &metrics) {
+        log::error!("[window_manager] emissione {NOTCH_METRICS_CHANGED_EVENT} fallita: {e}");
+    } else {
+        log::info!(
+            "[window_manager] display aggiornato ({}x{}, notch {}x{} @ x={}): notch riposizionato",
+            metrics.screen_width,
+            metrics.screen_height,
+            metrics.notch_width,
+            metrics.notch_height,
+            metrics.notch_x
+        );
+    }
 }
 
 /// Ridimensiona la finestra notch (compatta/espansa) mantenendola centrata in alto.
@@ -323,17 +357,27 @@ pub fn set_notch_expanded(
     let target_width = if expanded {
         width.unwrap_or(NOTCH_WIDTH).clamp(NOTCH_WIDTH, 1100.0)
     } else {
-        NOTCH_WIDTH
+        width.unwrap_or(NOTCH_WIDTH).clamp(160.0, 480.0)
     };
     let target_height = if expanded {
         height.unwrap_or(NOTCH_EXPANDED_HEIGHT).clamp(NOTCH_EXPANDED_HEIGHT, 420.0)
     } else {
-        NOTCH_COMPACT_HEIGHT
+        height.unwrap_or(NOTCH_COMPACT_HEIGHT).clamp(28.0, 120.0)
     };
+    if let Ok(mut guard) = CURRENT_NOTCH_WIDTH_PT.lock() {
+        *guard = target_width;
+    }
     window
         .set_size(LogicalSize::new(target_width, target_height))
         .map_err(fail("set_size notch"))?;
     position_notch_on_primary_monitor_with_width(&app, target_width)
+}
+
+/// Forza il ricalcolo locale delle metriche NSScreen e riposiziona notch/dock.
+#[tauri::command]
+pub fn recalculate_notch_metrics(app: AppHandle) -> Result<(), String> {
+    handle_screen_parameters_changed(&app);
+    Ok(())
 }
 
 /// Posiziona la finestra dock al centro in basso dello schermo principale.

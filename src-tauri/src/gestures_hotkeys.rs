@@ -821,6 +821,9 @@ mod cocoa {
                 if let Some(mtm) = MainThreadMarker::new() {
                     refresh_screen_frames(mtm);
                 }
+                if let Some(app) = super::APP_HANDLE.get() {
+                    crate::window_manager::handle_screen_parameters_changed(app);
+                }
             });
             let default_center = NSNotificationCenter::defaultCenter();
             // SAFETY: come sopra.
