@@ -10,11 +10,12 @@ export type NotchTab = NotchConfigurableTab | 'settings' | 'led' | 'ross';
 export type BentoWidgetId = BentoConfigurableWidget;
 
 export const DEFAULT_NOTCH_TABS: NotchConfigurableTab[] = ['bento', 'media', 'shelf', 'timer', 'teleprompter'];
-export const DEFAULT_BENTO_WIDGETS: BentoWidgetId[] = ['timer', 'music', 'apps', 'calendar', 'weather'];
+export const DEFAULT_BENTO_WIDGETS: BentoWidgetId[] = ['timer', 'music', 'ross', 'calendar', 'weather'];
 
 export const BENTO_WIDGET_WIDTHS: Record<BentoWidgetId, number> = {
   timer: 106,
   music: 184,
+  ross: 142,
   apps: 112,
   calendar: 74,
   weather: 164,

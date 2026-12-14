@@ -8,7 +8,7 @@ import type { AppItem, ScannedAppItem } from '~types';
 type AnyAppItem = AppItem | ScannedAppItem;
 export type CalendarWidgetSize = '1x1' | '2x1';
 export type NotchConfigurableTab = 'bento' | 'media' | 'shelf' | 'timer' | 'colors' | 'teleprompter';
-export type BentoConfigurableWidget = 'timer' | 'music' | 'apps' | 'calendar' | 'weather';
+export type BentoConfigurableWidget = 'timer' | 'music' | 'ross' | 'apps' | 'calendar' | 'weather';
 
 const ALL_TABS: { id: NotchConfigurableTab; label: string }[] = [
   { id: 'bento', label: 'Bento' },
@@ -22,6 +22,7 @@ const ALL_TABS: { id: NotchConfigurableTab; label: string }[] = [
 const ALL_BENTO_WIDGETS: { id: BentoConfigurableWidget; label: string }[] = [
   { id: 'timer', label: 'Timer' },
   { id: 'music', label: 'Musica' },
+  { id: 'ross', label: 'Ross' },
   { id: 'apps', label: 'App (6)' },
   { id: 'calendar', label: 'Calendario' },
   { id: 'weather', label: 'Meteo' },

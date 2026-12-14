@@ -160,7 +160,6 @@ function summarizeTicket(t: TicketResultPayload): string {
 
 export const DynamicNotchOverlay: React.FC = () => {
   const notchMode = useAppleStyleSwitchStore((s) => s.notchMode);
-  const toggleNotchMode = useAppleStyleSwitchStore((s) => s.toggleNotchMode);
   const rawNotchMetrics = useShellSharedStore((s) => s.notchMetrics);
   const lastNotice = useShellSharedStore((s) => s.lastNotice);
   const apps = useShellSharedStore((s) => s.apps);
@@ -310,7 +309,14 @@ export const DynamicNotchOverlay: React.FC = () => {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed as BentoWidgetId[];
+          const isLegacyDefault =
+            parsed.length === 5 &&
+            parsed[0] === 'timer' &&
+            parsed[1] === 'music' &&
+            parsed[2] === 'apps' &&
+            parsed[3] === 'calendar' &&
+            parsed[4] === 'weather';
+          return isLegacyDefault ? DEFAULT_BENTO_WIDGETS : (parsed as BentoWidgetId[]);
         }
       }
     } catch {
@@ -354,6 +360,32 @@ export const DynamicNotchOverlay: React.FC = () => {
     void usePreferencesStore.getState().patch({ jlauncheros_notch_calendar_size_v1: sz });
   }, []);
   const [uniEvents, setUniEvents] = useState<UniCalendarEvent[]>([]);
+  const nextUniEvent = React.useMemo(() => {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const monthsIt: Record<string, number> = {
+      gen: 0, feb: 1, mar: 2, apr: 3, mag: 4, giu: 5,
+      lug: 6, ago: 7, set: 8, ott: 9, nov: 10, dic: 11,
+    };
+    return uniEvents.find((ev) => {
+      const anyEv = ev as UniCalendarEvent & { dateISO?: string; date?: string };
+      const iso = anyEv.dateISO || anyEv.date;
+      if (iso && /^\d{4}-\d{2}-\d{2}/.test(iso)) {
+        const d = new Date(iso.slice(0, 10) + 'T00:00:00');
+        return !Number.isNaN(d.getTime()) && d.getTime() >= todayStart;
+      }
+      const m = ev.dayLabel?.trim().match(/^(\d{1,2})\s+([A-Za-z]{3})/);
+      if (m) {
+        const day = Number(m[1]);
+        const mon = monthsIt[(m[2] ?? '').toLowerCase()];
+        if (mon !== undefined) {
+          const d = new Date(now.getFullYear(), mon, day).getTime();
+          return d >= todayStart;
+        }
+      }
+      return true;
+    });
+  }, [uniEvents]);
   const [audioProfile, setAudioProfile] = useState<'studio' | 'cinema' | 'club' | 'cuffie'>(() => {
     try {
       const saved = localStorage.getItem('jlauncheros_audio_profile_v1');
@@ -459,12 +491,12 @@ export const DynamicNotchOverlay: React.FC = () => {
   }, [call]);
 
   const buildLocalBriefingText = useCallback(() => {
-    const impegno = uniEvents[0]
-      ? `${uniEvents[0].course} (${uniEvents[0].timeSlot.split('-')[0]?.trim()})`
+    const impegno = nextUniEvent
+      ? `${nextUniEvent.course} (${nextUniEvent.timeSlot.split('-')[0]?.trim()})`
       : 'Nessun impegno oggi';
     const unihub = unihubDeadlineLabel ?? 'Nessuna scadenza UniHub';
     return `Briefing locale: ${impegno} · ${unihub}`;
-  }, [uniEvents, unihubDeadlineLabel]);
+  }, [nextUniEvent, unihubDeadlineLabel]);
 
   const sendRossRequest = useCallback(
     async (type: 'ross.ask' | 'ross.briefing.request' | 'ross.reminder.create', text?: string) => {
@@ -1710,17 +1742,6 @@ export const DynamicNotchOverlay: React.FC = () => {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      toggleNotchMode();
-                    }}
-                    className="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[9.5px] font-semibold text-white/80 hover:text-white transition-colors shrink-0 cursor-pointer"
-                    title="Cambia stile Notch: Live Activities ⇄ Bento iOS 27"
-                  >
-                    {notchMode === 'live_activity' ? 'Live' : 'Griglia'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
                       setActiveTab((prev) => (prev === 'settings' ? 'bento' : 'settings'));
                     }}
                     className={`p-1 rounded-full transition-colors shrink-0 cursor-pointer ${
@@ -1956,6 +1977,7 @@ export const DynamicNotchOverlay: React.FC = () => {
                     .map((id) => {
                       if (id === 'weather') return 'minmax(148px, 1fr)';
                       if (id === 'music') return 'minmax(150px, 184px)';
+                      if (id === 'ross') return 'minmax(126px, 146px)';
                       if (id === 'calendar') {
                         return calendarSize === '2x1' ? 'minmax(140px, 156px)' : 'minmax(68px, 78px)';
                       }
@@ -1977,9 +1999,9 @@ export const DynamicNotchOverlay: React.FC = () => {
                           setActiveTab('timer');
                         }}
                         title="Apri controlli Timer & Cronometro"
-                        className="apple-glass-medium relative flex flex-col items-center justify-between overflow-hidden p-2.5 transition-colors cursor-pointer"
+                        className="relative flex flex-col items-center justify-between overflow-hidden rounded-2xl bg-[#14110b]/95 border border-amber-500/25 hover:border-amber-400/45 p-2.5 transition-colors cursor-pointer"
                       >
-                        <span className="text-[10px] font-semibold text-[var(--ink-secondary)] tracking-wide">
+                        <span className="text-[10.5px] font-semibold text-amber-200/85 tracking-wide">
                           {timerMode === 'stopwatch' ? 'Crono' : 'Timer'}
                         </span>
                         <span className="text-xl font-bold text-amber-400 tabular-nums tracking-tight leading-none">
@@ -2018,7 +2040,12 @@ export const DynamicNotchOverlay: React.FC = () => {
                       {bentoWidgets.includes('music') && (
                       <div
                         style={{ order: bentoWidgets.indexOf('music') }}
-                        className="apple-glass-medium relative flex flex-col justify-between p-2.5 overflow-hidden"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveTab('media');
+                        }}
+                        title="Apri lettore Musica"
+                        className="apple-glass-medium relative flex flex-col justify-between p-2.5 overflow-hidden cursor-pointer"
                       >
                         {mediaInfo?.artworkUrl && (
                           <AnimatedCover
@@ -2063,7 +2090,10 @@ export const DynamicNotchOverlay: React.FC = () => {
                             <div className="flex items-center gap-3">
                               <button
                                 type="button"
-                                onClick={handlePrev}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handlePrev(e);
+                                }}
                                 className="text-white/85 hover:text-white cursor-pointer"
                                 title="Previous"
                               >
@@ -2071,7 +2101,10 @@ export const DynamicNotchOverlay: React.FC = () => {
                               </button>
                               <button
                                 type="button"
-                                onClick={handleTogglePlay}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleTogglePlay(e);
+                                }}
                                 className="text-white hover:scale-110 transition-transform cursor-pointer"
                                 title={isPlaying ? 'Pause' : 'Play'}
                               >
@@ -2079,7 +2112,10 @@ export const DynamicNotchOverlay: React.FC = () => {
                               </button>
                               <button
                                 type="button"
-                                onClick={handleNext}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleNext(e);
+                                }}
                                 className="text-white/85 hover:text-white cursor-pointer"
                                 title="Next"
                               >
@@ -2092,7 +2128,69 @@ export const DynamicNotchOverlay: React.FC = () => {
                       </div>
                       )}
 
-                      {/* 3. Quick Apps Grid (3x2) */}
+                      {/* 3. Ross Card (Centrale: Avatar animato + Stato + Prossimo impegno o Chiedi a Ross) */}
+                      {bentoWidgets.includes('ross') && (
+                      <button
+                        type="button"
+                        style={{ order: bentoWidgets.indexOf('ross') }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveTab('ross');
+                        }}
+                        title={`Apri ${petProfile?.name || 'Ross'}`}
+                        className="relative flex flex-col justify-between p-2 rounded-2xl bg-[#121116]/95 border border-white/12 hover:border-white/25 transition-colors cursor-pointer text-left overflow-hidden"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/12 flex items-center justify-center shrink-0 overflow-hidden">
+                            <JarvisPet
+                              compact={true}
+                              mood={bridgePetMood}
+                              activity={petActivity}
+                              profile={petProfile}
+                              animations={petAnimations}
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[11.5px] font-bold text-white truncate leading-tight">
+                              {petProfile?.name || 'Ross'}
+                            </p>
+                            <p className="text-[9.5px] font-medium text-emerald-300/90 truncate leading-tight">
+                              {petActivity === 'focus'
+                                ? 'Concentrata'
+                                : petActivity === 'typing'
+                                  ? 'Scrive'
+                                  : petActivity === 'grooving'
+                                    ? 'Balla'
+                                    : petActivity === 'curious'
+                                      ? 'Pensa'
+                                      : petActivity === 'alert'
+                                        ? 'Avviso'
+                                        : petActivity === 'sleepy'
+                                          ? 'A riposo'
+                                          : 'Pronta'}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="mt-1 pt-1 border-t border-white/8 min-w-0">
+                          {nextUniEvent ? (
+                            <>
+                              <p className="text-[8px] uppercase tracking-wider text-white/45 leading-none mb-0.5">
+                                Prossimo
+                              </p>
+                              <p className="text-[9.5px] font-medium text-white/85 line-clamp-2 leading-tight">
+                                {nextUniEvent.title || nextUniEvent.course}
+                              </p>
+                            </>
+                          ) : (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-white/[0.08] border border-white/10 text-[9.5px] font-medium text-white/85">
+                              Chiedi a {petProfile?.name || 'Ross'}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                      )}
+
+                      {/* 3b. Quick Apps Grid (3x2, opzionale/configurabile) */}
                       {bentoWidgets.includes('apps') && (
                       <div
                         style={{ order: bentoWidgets.indexOf('apps') }}
@@ -2152,20 +2250,20 @@ export const DynamicNotchOverlay: React.FC = () => {
                               {now.getDate()}
                             </span>
                             <div className="flex flex-col min-w-0 border-l border-white/12 pl-2">
-                              {uniEvents[0] ? (
+                              {nextUniEvent ? (
                                 <>
                                   <span className="text-[9.5px] font-bold text-rose-300 truncate">
-                                    {uniEvents[0].dayLabel} · {uniEvents[0].timeSlot.split('-')[0]?.trim()}
+                                    {nextUniEvent.dayLabel} · {nextUniEvent.timeSlot.split('-')[0]?.trim()}
                                   </span>
                                   <span className="text-[10px] font-semibold text-white/90 truncate leading-tight">
-                                    {uniEvents[0].course}
+                                    {nextUniEvent.course}
                                   </span>
-                                  <span className="text-[8.5px] text-white/55 truncate">
-                                    {uniEvents[0].title}
+                                  <span className="text-[8.5px] text-white/60 line-clamp-2 leading-tight">
+                                    {nextUniEvent.title}
                                   </span>
                                 </>
                               ) : (
-                                <span className="text-[10px] text-white/60 truncate">Nessun evento</span>
+                                <span className="text-[10px] text-white/60 leading-tight">Nessun impegno</span>
                               )}
                             </div>
                           </div>
@@ -2410,8 +2508,8 @@ export const DynamicNotchOverlay: React.FC = () => {
                         Impegno oggi
                       </div>
                       <div className="text-[10.5px] text-white/90 truncate mt-0.5">
-                        {uniEvents[0]
-                          ? `${uniEvents[0].course} · ${uniEvents[0].timeSlot.split('-')[0]?.trim()}`
+                        {nextUniEvent
+                          ? `${nextUniEvent.course} · ${nextUniEvent.timeSlot.split('-')[0]?.trim()}`
                           : 'Nessun impegno oggi'}
                       </div>
                     </div>
